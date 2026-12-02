@@ -25,7 +25,7 @@
     {
       "binding": "DB",
       "database_name": "t-flora-db",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "database_id": "943dd294-06ef-43d0-95f7-d93e03c6a36c",
       "migrations_dir": "migrations"
     }
   ]
