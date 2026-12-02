@@ -162,11 +162,12 @@ export async function handleResourceRoutes(
   const isAi = ctx.kind === 'ai';
   const actorLabel = isAi ? `${ctx.token.name} (${ctx.token.prefix})` : String(ctx.user.email);
 
-  const requirePerm = async (adminPerm: string, aiScope: string) => {
+  const requirePerm = async (adminPerm: string, aiScope: string | string[]) => {
+    const allowedScopes = Array.isArray(aiScope) ? aiScope : [aiScope];
     if (isAi) {
-      if (!ctx.scopes.includes(aiScope)) {
-        await logApi(env, 'ai', actorLabel, m, p, aiScope, 403, ctx.ip, 'Forbidden scope');
-        throw bad(`AI Token không có quyền: ${aiScope}`, 403);
+      if (!allowedScopes.some((sc) => ctx.scopes.includes(sc))) {
+        await logApi(env, 'ai', actorLabel, m, p, allowedScopes[0], 403, ctx.ip, 'Forbidden scope');
+        throw bad(`AI Token không có quyền: ${allowedScopes[0]}`, 403);
       }
     } else if (!hasPerm(ctx.perms, adminPerm)) {
       throw bad('Bạn không có quyền thực hiện thao tác này', 403);
@@ -657,7 +658,7 @@ export async function handleResourceRoutes(
   // =========================================================================
   if (sub === '/post-categories') {
     if (m === 'GET') {
-      await requirePerm('posts.read', 'posts:read');
+      await requirePerm('posts.read', ['post_categories:read', 'posts:read']);
       return J(
         (
           await db
@@ -669,7 +670,7 @@ export async function handleResourceRoutes(
       );
     }
     if (m === 'POST') {
-      await requirePerm('posts.update', 'posts:write');
+      await requirePerm('posts.update', ['post_categories:write', 'posts:write']);
       const b = await body(req);
       const nm = s(b.name, 100);
       const sl = slugify(s(b.slug, 100) || nm);
@@ -695,7 +696,7 @@ export async function handleResourceRoutes(
   if ((mm = /^\/post-categories\/(\d+)$/.exec(sub))) {
     const id = +mm[1];
     if (m === 'GET') {
-      await requirePerm('posts.read', 'posts:read');
+      await requirePerm('posts.read', ['post_categories:read', 'posts:read']);
       const row = await db
         .prepare(
           "SELECT c.*, (SELECT COUNT(*) FROM posts p WHERE p.category_id=c.id AND COALESCE(p.deleted_at,'')='') post_count FROM post_categories c WHERE c.id=?"
@@ -705,7 +706,7 @@ export async function handleResourceRoutes(
       return row ? J(row) : bad('Không tìm thấy chuyên mục bài viết', 404);
     }
     if (m === 'PUT' || m === 'PATCH') {
-      await requirePerm('posts.update', 'posts:write');
+      await requirePerm('posts.update', ['post_categories:write', 'posts:write']);
       const cur = await db.prepare('SELECT * FROM post_categories WHERE id=?').bind(id).first<Row>();
       if (!cur) return bad('Không tìm thấy chuyên mục bài viết', 404);
       const b = await body(req);
@@ -728,7 +729,7 @@ export async function handleResourceRoutes(
       }
     }
     if (m === 'DELETE') {
-      await requirePerm('posts.delete', 'posts:delete');
+      await requirePerm('posts.delete', ['post_categories:delete', 'posts:delete']);
       const cur = await db.prepare('SELECT id FROM post_categories WHERE id=?').bind(id).first();
       if (!cur) return bad('Không tìm thấy chuyên mục bài viết', 404);
       const c = await db.prepare("SELECT COUNT(*) c FROM posts WHERE category_id=? AND COALESCE(deleted_at,'')=''").bind(id).first<{ c: number }>();
@@ -741,7 +742,7 @@ export async function handleResourceRoutes(
   }
 
   if ((mm = /^\/post-categories\/(\d+)\/assign-posts$/.exec(sub)) && m === 'POST') {
-    await requirePerm('posts.update', 'posts:write');
+    await requirePerm('posts.update', ['post_categories:write', 'posts:write']);
     const id = +mm[1];
     const cat = await db.prepare('SELECT id FROM post_categories WHERE id=?').bind(id).first();
     if (!cat) return bad('Không tìm thấy chuyên mục bài viết', 404);
@@ -857,7 +858,254 @@ export async function handleResourceRoutes(
   }
 
   // =========================================================================
-  // 7. READ-ONLY ORDERS SUMMARY (NO PII)
+  // 7. BANNERS
+  // =========================================================================
+  if (sub === '/banners') {
+    if (m === 'GET') {
+      await requirePerm('banners.read', 'banners:read');
+      return J((await db.prepare('SELECT * FROM banners ORDER BY sort, id').all()).results);
+    }
+    if (m === 'POST') {
+      await requirePerm('banners.write', 'banners:write');
+      const b = await body(req);
+      const title = s(b.title, 200);
+      const img = normImg(b.image, true);
+      if (!title || !img) return bad('Cần nhập tiêu đề và đường dẫn ảnh banner');
+      if (!isImgUrl(img)) return bad('Ảnh banner phải là đường dẫn https hoặc /assets/');
+      const res = await db
+        .prepare('INSERT INTO banners(title,subtitle,image,link,btn,sort,active) VALUES(?,?,?,?,?,?,?)')
+        .bind(title, s(b.subtitle, 400), img, s(b.link, 300), s(b.btn, 80), n(b.sort), b.active === undefined || b.active ? 1 : 0)
+        .run();
+      const newId = Number(res.meta?.last_row_id || 0);
+      await record('banner.create', title);
+      const created = await db.prepare('SELECT * FROM banners WHERE id=?').bind(newId).first<Row>();
+      return J({ ok: true, id: newId, banner: created }, 201);
+    }
+  }
+
+  if ((mm = /^\/banners\/(\d+)$/.exec(sub))) {
+    const id = +mm[1];
+    if (m === 'GET') {
+      await requirePerm('banners.read', 'banners:read');
+      const row = await db.prepare('SELECT * FROM banners WHERE id=?').bind(id).first<Row>();
+      return row ? J(row) : bad('Không tìm thấy banner', 404);
+    }
+    if (m === 'PUT' || m === 'PATCH') {
+      await requirePerm('banners.write', 'banners:write');
+      const cur = await db.prepare('SELECT * FROM banners WHERE id=?').bind(id).first<Row>();
+      if (!cur) return bad('Không tìm thấy banner', 404);
+      const b = await body(req);
+      const title = s(b.title !== undefined ? b.title : cur.title, 200);
+      const img = b.image !== undefined ? normImg(b.image, true) : cur.image;
+      if (!title || !img) return bad('Cần nhập tiêu đề và ảnh banner');
+      if (!isImgUrl(img)) return bad('Ảnh banner không hợp lệ');
+      await db
+        .prepare('UPDATE banners SET title=?,subtitle=?,image=?,link=?,btn=?,sort=?,active=? WHERE id=?')
+        .bind(
+          title,
+          b.subtitle !== undefined ? s(b.subtitle, 400) : cur.subtitle || '',
+          img,
+          b.link !== undefined ? s(b.link, 300) : cur.link || '',
+          b.btn !== undefined ? s(b.btn, 80) : cur.btn || '',
+          b.sort !== undefined ? n(b.sort) : cur.sort,
+          b.active !== undefined ? (b.active ? 1 : 0) : cur.active,
+          id
+        )
+        .run();
+      await record('banner.update', String(id));
+      const updated = await db.prepare('SELECT * FROM banners WHERE id=?').bind(id).first<Row>();
+      return J({ ok: true, banner: updated });
+    }
+    if (m === 'DELETE') {
+      await requirePerm('banners.write', 'banners:write');
+      const cur = await db.prepare('SELECT id FROM banners WHERE id=?').bind(id).first();
+      if (!cur) return bad('Không tìm thấy banner', 404);
+      await db.prepare('DELETE FROM banners WHERE id=?').bind(id).run();
+      await record('banner.delete', String(id));
+      return J({ ok: true });
+    }
+  }
+
+  // =========================================================================
+  // 8. PARTNERS
+  // =========================================================================
+  if (sub === '/partners') {
+    if (m === 'GET') {
+      await requirePerm('partners.read', 'partners:read');
+      return J((await db.prepare('SELECT * FROM partners ORDER BY sort, id').all()).results);
+    }
+    if (m === 'POST') {
+      await requirePerm('partners.write', 'partners:write');
+      const b = await body(req);
+      const name = s(b.name, 200);
+      const logo = normImg(b.logo, true);
+      if (!name || !logo) return bad('Cần nhập tên và logo đối tác');
+      if (!isImgUrl(logo)) return bad('Logo đối tác phải là đường dẫn https hoặc /assets/');
+      const res = await db
+        .prepare('INSERT INTO partners(name,logo,link,sort,active) VALUES(?,?,?,?,?)')
+        .bind(name, logo, s(b.link, 300), n(b.sort), b.active === undefined || b.active ? 1 : 0)
+        .run();
+      const newId = Number(res.meta?.last_row_id || 0);
+      await record('partner.create', name);
+      const created = await db.prepare('SELECT * FROM partners WHERE id=?').bind(newId).first<Row>();
+      return J({ ok: true, id: newId, partner: created }, 201);
+    }
+  }
+
+  if ((mm = /^\/partners\/(\d+)$/.exec(sub))) {
+    const id = +mm[1];
+    if (m === 'GET') {
+      await requirePerm('partners.read', 'partners:read');
+      const row = await db.prepare('SELECT * FROM partners WHERE id=?').bind(id).first<Row>();
+      return row ? J(row) : bad('Không tìm thấy đối tác', 404);
+    }
+    if (m === 'PUT' || m === 'PATCH') {
+      await requirePerm('partners.write', 'partners:write');
+      const cur = await db.prepare('SELECT * FROM partners WHERE id=?').bind(id).first<Row>();
+      if (!cur) return bad('Không tìm thấy đối tác', 404);
+      const b = await body(req);
+      const name = s(b.name !== undefined ? b.name : cur.name, 200);
+      const logo = b.logo !== undefined ? normImg(b.logo, true) : cur.logo;
+      if (!name || !logo) return bad('Cần nhập tên và logo đối tác');
+      if (!isImgUrl(logo)) return bad('Logo đối tác không hợp lệ');
+      await db
+        .prepare('UPDATE partners SET name=?,logo=?,link=?,sort=?,active=? WHERE id=?')
+        .bind(
+          name,
+          logo,
+          b.link !== undefined ? s(b.link, 300) : cur.link || '',
+          b.sort !== undefined ? n(b.sort) : cur.sort,
+          b.active !== undefined ? (b.active ? 1 : 0) : cur.active,
+          id
+        )
+        .run();
+      await record('partner.update', String(id));
+      const updated = await db.prepare('SELECT * FROM partners WHERE id=?').bind(id).first<Row>();
+      return J({ ok: true, partner: updated });
+    }
+    if (m === 'DELETE') {
+      await requirePerm('partners.write', 'partners:write');
+      const cur = await db.prepare('SELECT id FROM partners WHERE id=?').bind(id).first();
+      if (!cur) return bad('Không tìm thấy đối tác', 404);
+      await db.prepare('DELETE FROM partners WHERE id=?').bind(id).run();
+      await record('partner.delete', String(id));
+      return J({ ok: true });
+    }
+  }
+
+  // =========================================================================
+  // 9. PROMOTIONS
+  // =========================================================================
+  if (sub === '/promotions') {
+    if (m === 'GET') {
+      await requirePerm('promotions.read', 'promotions:read');
+      return J((await db.prepare('SELECT * FROM promotions ORDER BY id DESC').all()).results);
+    }
+    if (m === 'POST') {
+      await requirePerm('promotions.write', 'promotions:write');
+      const b = await body(req);
+      const pc = n(b.percent);
+      const nm = s(b.name, 100);
+      if (!nm || pc < 1 || pc > 90) return bad('Cần nhập tên và mức giảm từ 1 đến 90%');
+      if (b.starts && b.ends && b.ends < b.starts) return bad('Ngày kết thúc phải sau ngày bắt đầu');
+      const cid = n(b.category_id) || null;
+      if (cid) {
+        const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(cid).first();
+        if (!cat) return bad('Danh mục áp dụng khuyến mãi không tồn tại', 400);
+      }
+      const res = await db
+        .prepare('INSERT INTO promotions(name,percent,category_id,starts,ends,active) VALUES(?,?,?,?,?,?)')
+        .bind(nm, pc, cid, s(b.starts, 10), s(b.ends, 10), b.active === undefined || b.active ? 1 : 0)
+        .run();
+      const newId = Number(res.meta?.last_row_id || 0);
+      await record('promo.create', nm);
+      const created = await db.prepare('SELECT * FROM promotions WHERE id=?').bind(newId).first<Row>();
+      return J({ ok: true, id: newId, promotion: created }, 201);
+    }
+  }
+
+  if ((mm = /^\/promotions\/(\d+)$/.exec(sub))) {
+    const id = +mm[1];
+    if (m === 'GET') {
+      await requirePerm('promotions.read', 'promotions:read');
+      const row = await db.prepare('SELECT * FROM promotions WHERE id=?').bind(id).first<Row>();
+      return row ? J(row) : bad('Không tìm thấy khuyến mãi', 404);
+    }
+    if (m === 'PUT' || m === 'PATCH') {
+      await requirePerm('promotions.write', 'promotions:write');
+      const cur = await db.prepare('SELECT * FROM promotions WHERE id=?').bind(id).first<Row>();
+      if (!cur) return bad('Không tìm thấy khuyến mãi', 404);
+      const b = await body(req);
+      const nm = b.name !== undefined ? s(b.name, 100) : String(cur.name);
+      const pc = b.percent !== undefined ? n(b.percent) : Number(cur.percent);
+      if (!nm || pc < 1 || pc > 90) return bad('Cần nhập tên và mức giảm từ 1 đến 90%');
+      const starts = b.starts !== undefined ? s(b.starts, 10) : String(cur.starts || '');
+      const ends = b.ends !== undefined ? s(b.ends, 10) : String(cur.ends || '');
+      if (starts && ends && ends < starts) return bad('Ngày kết thúc phải sau ngày bắt đầu');
+      const cid = b.category_id !== undefined ? n(b.category_id) || null : cur.category_id;
+      const active = b.active !== undefined ? (b.active ? 1 : 0) : cur.active;
+      await db
+        .prepare('UPDATE promotions SET name=?,percent=?,category_id=?,starts=?,ends=?,active=? WHERE id=?')
+        .bind(nm, pc, cid, starts, ends, active, id)
+        .run();
+      await record('promo.update', String(id));
+      const updated = await db.prepare('SELECT * FROM promotions WHERE id=?').bind(id).first<Row>();
+      return J({ ok: true, promotion: updated });
+    }
+    if (m === 'DELETE') {
+      await requirePerm('promotions.write', 'promotions:write');
+      const cur = await db.prepare('SELECT id FROM promotions WHERE id=?').bind(id).first();
+      if (!cur) return bad('Không tìm thấy khuyến mãi', 404);
+      await db.prepare('DELETE FROM promotions WHERE id=?').bind(id).run();
+      await record('promo.delete', String(id));
+      return J({ ok: true });
+    }
+  }
+
+  // =========================================================================
+  // 10. STOREFRONT SETTINGS (BRAND, CONTACT, POLICIES)
+  // =========================================================================
+  if (sub === '/settings') {
+    const ALLOWED_KEYS = [
+      'brand',
+      'tagline',
+      'phone',
+      'zalo',
+      'facebook',
+      'tiktok',
+      'email',
+      'address',
+      'hours',
+      'bank',
+      'ship_fee',
+      'payments',
+      'perks',
+      'policy_shipping',
+      'policy_return',
+      'policy_privacy',
+      'policy_terms',
+    ];
+    if (m === 'GET') {
+      await requirePerm('settings.read', 'settings:read');
+      const r = await db.prepare('SELECT k,v FROM settings').all<Row>();
+      return J(Object.fromEntries(r.results.map((x) => [x.k, x.v])));
+    }
+    if (m === 'PUT' || m === 'PATCH') {
+      await requirePerm('settings.write', 'settings:write');
+      const b = await body(req);
+      const updates = ALLOWED_KEYS.filter((k) => k in b);
+      if (!updates.length) return bad('Không có trường cấu hình hợp lệ để cập nhật');
+      await db.batch(
+        updates.map((k) => db.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, s(b[k], 1000)))
+      );
+      await record('settings.update', updates.join(','));
+      const r = await db.prepare('SELECT k,v FROM settings').all<Row>();
+      return J({ ok: true, settings: Object.fromEntries(r.results.map((x) => [x.k, x.v])) });
+    }
+  }
+
+  // =========================================================================
+  // 11. READ-ONLY ORDERS SUMMARY (NO PII)
   // =========================================================================
   if (sub === '/orders/summary' && m === 'GET') {
     await requirePerm('orders.read', 'orders:stats');

@@ -19,4 +19,4 @@ for (const file of fs.readdirSync(root).filter((f) => /^[0-9]{4}_.*\.sql$/.test(
   fs.copyFileSync(path.join(root, file), path.join(migrationsDir, file));
 }
 
-console.log('Prepared Cloudflare assets (public/) and D1 migrations (migrations/).');
+console.log('Prepared Cloudflare assets (public/) and verified migrations/ directory.');

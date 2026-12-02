@@ -35,7 +35,9 @@ function createSqliteD1(dbPath: string): D1Database {
   sqlite.exec('PRAGMA foreign_keys = ON;');
   sqlite.exec('CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at TEXT DEFAULT CURRENT_TIMESTAMP);');
 
-  const migrations = fs.readdirSync(ROOT)
+  const migrationsDir = path.join(ROOT, 'migrations');
+  const migSource = fs.existsSync(migrationsDir) ? migrationsDir : ROOT;
+  const migrations = fs.readdirSync(migSource)
     .filter((file) => /^[0-9]{4}_.*\.sql$/.test(file))
     .sort();
   const checkStmt = sqlite.prepare('SELECT 1 FROM _migrations WHERE name = ?');
@@ -44,7 +46,7 @@ function createSqliteD1(dbPath: string): D1Database {
   for (const file of migrations) {
     const already = checkStmt.get(file);
     if (already) continue;
-    const sqlPath = path.join(ROOT, file);
+    const sqlPath = path.join(migSource, file);
     if (!fs.existsSync(sqlPath)) continue;
     const sql = fs.readFileSync(sqlPath, 'utf8');
     sqlite.exec('BEGIN');

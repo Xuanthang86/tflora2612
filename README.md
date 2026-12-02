@@ -11,15 +11,15 @@ Website bán hàng chuẩn SEO, hệ thống Admin RBAC phân cấp vai trò và
 ├── worker.ts                  # Entrypoint Cloudflare Worker (router Public, AI v1, Admin, SSR/SEO)
 ├── src/
 │   ├── types.ts               # Định nghĩa kiểu dữ liệu D1, Env, AuthCtx
-│   ├── rbac.ts                # Khai báo Roles, Permissions & 14 AI Token Scopes
+│   ├── rbac.ts                # Khai báo Roles, Permissions & 25 AI Token Scopes
 │   ├── utils.ts               # Helpers bảo mật (PBKDF2, SHA-256, rate limit), validate, upload ImageKit
-│   ├── resources.ts           # Router dùng chung cho Admin & AI v1 (Sản phẩm, Ảnh, Media, Danh mục, Chuyên mục bài viết, Bài viết, Thống kê)
+│   ├── resources.ts           # Router dùng chung cho Admin & AI v1 (Sản phẩm, Ảnh, Media, Danh mục, Chuyên mục, Bài viết, Banner, Đối tác, Khuyến mãi, Cấu hình, Thống kê)
 │   ├── seo.ts                 # SSR HTML meta, canonical, OpenGraph, Twitter Card, JSON-LD, sitemap.xml, robots.txt
 │   └── openapi.ts             # Sinh OpenAPI 3.1.0 Spec động tại GET /api/ai/openapi.json
 ├── index.html                 # Giao diện khách hàng (SPA + hydration trên SSR)
 ├── admin.html                 # Trang quản trị & quản lý AI Token
-├── 0001_init.sql → 0013_*.sql # Các migration SQL tuần tự cho Cloudflare D1
-├── prepare-cf.mjs             # Script đồng bộ public/ và migrations/ khi build
+├── migrations/                # Các file migration SQL tuần tự cho Cloudflare D1 (0001_init.sql → 0013_*.sql)
+├── prepare-cf.mjs             # Script đồng bộ public/ khi build Cloudflare Workers
 └── wrangler.jsonc             # Cấu hình Cloudflare Workers & D1
 ```
 
@@ -70,11 +70,16 @@ Website bán hàng chuẩn SEO, hệ thống Admin RBAC phân cấp vai trò và
   - AI Token bị chặn hoàn toàn khi gọi `/api/admin/*` (`403`).
   - Session cookie quản trị bị từ chối khi gọi `/api/ai/v1/*` (`401`).
   - Kiểm tra **rate limit** theo cấu hình từng token (`429`), kiểm tra `active` & `expires_at` (`403`), và lưu vết toàn bộ vào bảng `api_logs`.
-- **14 Scopes chi tiết**:
+- **25 Scopes chi tiết**:
   - `products:read`, `products:write`, `products:delete`
   - `categories:read`, `categories:write`, `categories:delete`
   - `media:read`, `media:write`, `media:delete`
   - `posts:read`, `posts:write`, `posts:publish`, `posts:delete`
+  - `post_categories:read`, `post_categories:write`, `post_categories:delete`
+  - `banners:read`, `banners:write`
+  - `partners:read`, `partners:write`
+  - `promotions:read`, `promotions:write`
+  - `settings:read`, `settings:write`
   - `orders:stats` *(chỉ đọc số liệu tổng hợp, không chứa họ tên/SĐT/địa chỉ khách hàng)*
 
 ### Các nhóm Endpoint AI (`/api/ai/v1`)
@@ -103,6 +108,11 @@ Website bán hàng chuẩn SEO, hệ thống Admin RBAC phân cấp vai trò và
   - `GET / POST /posts` *(lọc `q`, `status`, `category_id`, `tag`, `deleted`, `page`, `limit`)*
   - `GET / PUT / PATCH / DELETE /posts/{id}`
   - `POST /posts/{id}/publish`, `POST /posts/{id}/unpublish`, `POST /posts/{id}/restore`
+- **Banner, Đối tác, Khuyến mãi & Cấu hình cửa hàng**:
+  - `GET / POST /banners`, `GET / PUT / PATCH / DELETE /banners/{id}`
+  - `GET / POST /partners`, `GET / PUT / PATCH / DELETE /partners/{id}`
+  - `GET / POST /promotions`, `GET / PUT / PATCH / DELETE /promotions/{id}`
+  - `GET / PUT / PATCH /settings`
 - **Thống kê đơn hàng (không PII)**: `GET /orders/summary`
 
 ---
@@ -121,7 +131,7 @@ Website bán hàng chuẩn SEO, hệ thống Admin RBAC phân cấp vai trò và
 ## 6. Triển khai lên Cloudflare Workers + D1
 
 1. Cấu hình `database_id` trong `wrangler.jsonc`.
-2. Đồng bộ assets & migrations: `npm run build` *(tạo `public/` và `migrations/0001_...` → `0013_...`)*.
+2. Đồng bộ assets vào `public/`: `npm run build` *(giữ các file migration trong `migrations/0001_...` → `0013_...`)*.
 3. Áp dụng migration lên D1 remote:
    ```bash
    npx wrangler d1 migrations apply t-flora-db --remote

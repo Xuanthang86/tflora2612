@@ -179,6 +179,8 @@ html,body{margin:0;padding:0;min-height:100vh}
 #a #amenu{position:absolute;right:0;top:calc(100% + 8px);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;min-width:270px;padding:10px;display:none;flex-direction:column;gap:4px;box-shadow:0 14px 36px rgba(24,42,30,.2);z-index:40}
 #a .am-head{display:flex;align-items:center;gap:10px;padding:6px 8px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
 #a .am-head img{width:38px;height:38px;border-radius:50%;object-fit:cover;border:1.5px solid var(--leaf);background:var(--stone);flex-shrink:0}
+#a .am-av{width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--leaf),var(--leaf-d));color:#fff;font-family:'Playfair Display',Georgia,serif;font-weight:700;font-size:18px;border:2px solid #d5e5d9;box-shadow:0 2px 8px rgba(37,70,48,.16);flex-shrink:0;text-transform:uppercase;user-select:none}
+#a .ac-av{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#e4f0e7;color:var(--leaf-d);font-family:'Playfair Display',Georgia,serif;font-weight:700;font-size:13px;border:1.5px solid rgba(255,255,255,.85);flex-shrink:0;text-transform:uppercase;user-select:none}
 #a .am-head-txt{min-width:0;flex:1}
 #a .am-head-txt b{display:block;font-size:13.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #a .am-head-txt small{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -264,6 +266,7 @@ const opt=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}" ${k==v?'se
 
 let me,cats=[],previewPath='/',prodFilter={q:'',cat:'',status:'',deleted:''},postFilter={q:'',status:'',deleted:''},lastAiRaw='';
 const CUS=window.CUSTOMER_URL||'/',norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').toLowerCase().trim();
+const acctInitial=u=>{const t=String(u?.name||u?.email||'A').trim();return(Array.from(t)[0]||'A').toLocaleUpperCase('vi-VN')};
 const RULES=[['Ít nhất 10 ký tự',p=>p.length>=10],['Có chữ in hoa',p=>/[A-Z]/.test(p)],['Có chữ in thường',p=>/[a-z]/.test(p)],['Có chữ số',p=>/\d/.test(p)],['Có ký tự đặc biệt',p=>/[^A-Za-z0-9]/.test(p)]];
 const RL={
   super_admin:'Super Admin',
@@ -375,7 +378,7 @@ async function login(msg=''){
       ${msg?`<span class="e">${esc(msg)}</span>`:''}
       <a class="lk-btn" href="${CUS}">← Về giao diện khách hàng</a>
     </form>
-    <details ${firstRun?'open':''} style="margin-top:8px">
+    ${firstRun?`<details open style="margin-top:8px">
       <summary style="cursor:pointer;color:var(--leaf-d);font-weight:600;font-size:14px">Khởi tạo tài khoản Super Admin (chỉ lần đầu)</summary>
       <form class="f" id="sf" style="margin-top:10px">
         ${init.setupTokenRequired?'<label>Mã khởi tạo (SETUP_TOKEN)<input name="token" type="password" required></label>':''}
@@ -386,9 +389,10 @@ async function login(msg=''){
         <button>Tạo tài khoản Super Admin</button>
         <span id="so"></span>
       </form>
-    </details>
+    </details>`:''}
   </div></div>`;
-  pwBind($('#lf'));pwBind($('#sf'));
+  pwBind($('#lf'));
+  if($('#sf'))pwBind($('#sf'));
   $('#lf').onsubmit=async e=>{
     e.preventDefault();
     const fd=new FormData(e.target),payload=Object.fromEntries(fd),rem=fd.has('remember');
@@ -404,7 +408,7 @@ async function login(msg=''){
       shell();
     }catch(x){login(x.message)}
   };
-  $('#sf').onsubmit=async e=>{e.preventDefault();const m=pwErr(e.target);if(m)return $('#so').innerHTML=`<span class="e">${m}</span>`;const data=Object.fromEntries(new FormData(e.target));try{await call('/api/admin/setup','POST',data);const res=await call('/api/admin/login','POST',{email:data.email,password:data.password});if(res.token)setTok(res.token);me=res;shell()}catch(x){$('#so').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
+  if($('#sf'))$('#sf').onsubmit=async e=>{e.preventDefault();const m=pwErr(e.target);if(m)return $('#so').innerHTML=`<span class="e">${m}</span>`;const data=Object.fromEntries(new FormData(e.target));try{await call('/api/admin/setup','POST',data);const res=await call('/api/admin/login','POST',{email:data.email,password:data.password});if(res.token)setTok(res.token);me=res;shell()}catch(x){$('#so').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
 }
 
 const normImgClient=(raw,keepRatio=false)=>{let v=String(raw||'').trim();if(!v)return'';if(v.startsWith('data:image/'))return v;const gd=/^https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/.exec(v)||/^https:\/\/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/.exec(v);if(gd)v='https://drive.google.com/uc?export=view&id='+gd[1];if(/^https:\/\/ik\.imagekit\.io\//.test(v)){if(keepRatio){v=v.replace(/\?tr=w-900,h-720,fo-auto,q-85(&|$)/,(_,t)=>t?'?':'').replace(/&tr=w-900,h-720,fo-auto,q-85/g,'')}else if(!/[?&]tr=/.test(v)&&!/\/tr:/.test(v)){v+=(v.includes('?')?'&':'?')+'tr=w-900,h-720,fo-auto,q-85'}}return v};
@@ -561,10 +565,10 @@ function shell(initTab){
     </div>
     <span class="sp"></span>
     <div class="am">
-      <button class="ic" id="ac" aria-label="Thông tin tài khoản" title="Tài khoản">${IC.user}<span class="hm" id="ac-name" style="font-size:13px;font-weight:600">${esc(me.name||me.email)}</span></button>
+      <button class="ic" id="ac" aria-label="Thông tin tài khoản" title="Tài khoản"><span class="ac-av" id="ac-av" aria-hidden="true">${esc(acctInitial(me))}</span><span class="hm" id="ac-name" style="font-size:13px;font-weight:600">${esc(me.name||me.email)}</span></button>
       <div id="amenu">
         <div class="am-head">
-          <img src="/assets/aistudio/image_1ca35161.png" alt="Logo T Flora">
+          <span class="am-av" id="am-av" aria-hidden="true">${esc(acctInitial(me))}</span>
           <div class="am-head-txt">
             <b id="am-name">${esc(me.name||me.email)}</b>
             <small>${esc(me.email)}</small>
@@ -934,12 +938,14 @@ async usr(editId){
 
 async ai(){
   const data=await call('/api/admin/ai-tokens');
-  const tokens=data.tokens||[],catalog=data.catalog||{};
+  const tokens=data.tokens||[],catalog=data.catalog||{},allScopes=Object.keys(catalog);
   const specUrl=location.origin+'/api/ai/openapi.json';
   const presets={
-    read:['products:read','categories:read','media:read','posts:read','orders:stats'],
-    content:['posts:read','posts:write','posts:publish','media:read','media:write','products:read','categories:read'],
-    product:['products:read','products:write','categories:read','categories:write','media:read','media:write','orders:stats']
+    all:allScopes,
+    none:[],
+    read:['products:read','categories:read','media:read','posts:read','post_categories:read','banners:read','partners:read','promotions:read','settings:read','orders:stats'],
+    content:['posts:read','posts:write','posts:publish','post_categories:read','post_categories:write','media:read','media:write','banners:read','banners:write','partners:read','partners:write','products:read','categories:read'],
+    product:['products:read','products:write','categories:read','categories:write','media:read','media:write','promotions:read','promotions:write','orders:stats']
   };
   $('#v').innerHTML=`${pageHd('API Token Tích hợp AI','Cấp và thu hồi token cho ChatGPT / AI Agent thao tác theo phạm vi quyền (Scope) tách biệt khỏi phiên đăng nhập trình duyệt.')}
   ${lastAiRaw?`<div class="tok-box"><b>Token mới vừa tạo (chỉ hiển thị 1 lần duy nhất — hãy sao chép và lưu bảo mật ngay):</b><div class="tok-val"><span id="ai-raw">${esc(lastAiRaw)}</span><button type="button" id="ai-copy-raw">Sao chép Token</button><button type="button" class="g" id="ai-hide-raw">Đã lưu xong</button></div></div>`:''}
@@ -964,8 +970,13 @@ async ai(){
     <label>Giới hạn tốc độ (request / phút)<input name="rate_limit_per_min" type="number" min="5" max="300" value="60"></label>
     <div class="perm-box">
       <div class="row" style="justify-content:space-between">
-        <b>Phạm vi quyền (Scopes) của AI Token</b>
+        <div class="row" style="gap:14px">
+          <b>Phạm vi quyền (Scopes) của AI Token</b>
+          <label class="rem-row" style="font-size:13px;font-weight:700;color:var(--leaf-d)"><input type="checkbox" id="ai-scope-all"><span>Chọn tất cả (${allScopes.length} quyền)</span></label>
+        </div>
         <div class="row">
+          <button type="button" class="g" data-pr="all">Chọn tất cả</button>
+          <button type="button" class="g" data-pr="none">Bỏ chọn</button>
           <button type="button" class="g" data-pr="read">Mẫu: Chỉ đọc & Thống kê</button>
           <button type="button" class="g" data-pr="content">Mẫu: Content AI</button>
           <button type="button" class="g" data-pr="product">Mẫu: Product AI</button>
@@ -989,13 +1000,24 @@ async ai(){
   if($('#ai-copy-raw'))$('#ai-copy-raw').onclick=async()=>{try{await navigator.clipboard.writeText(lastAiRaw);toast('Đã sao chép AI Token!')}catch{prompt('Sao chép Token:',lastAiRaw)}};
   if($('#ai-hide-raw'))$('#ai-hide-raw').onclick=()=>{lastAiRaw='';V.ai()};
   $('#copy-spec').onclick=async()=>{try{await navigator.clipboard.writeText(specUrl);toast('Đã sao chép URL OpenAPI!')}catch{prompt('OpenAPI URL:',specUrl)}};
+  const scopeCbs=[...document.querySelectorAll('#aif input[name=scope]')];
+  const scopeAll=$('#ai-scope-all');
+  const syncAllCb=()=>{
+    if(!scopeAll)return;
+    const cnt=scopeCbs.filter(c=>c.checked).length;
+    scopeAll.checked=cnt>0&&cnt===scopeCbs.length;
+    scopeAll.indeterminate=cnt>0&&cnt<scopeCbs.length;
+  };
+  if(scopeAll)scopeAll.onchange=()=>{scopeCbs.forEach(cb=>{cb.checked=scopeAll.checked});syncAllCb()};
+  scopeCbs.forEach(cb=>cb.onchange=syncAllCb);
   $('#aif').querySelectorAll('[data-pr]').forEach(btn=>btn.onclick=()=>{
     const list=presets[btn.dataset.pr]||[];
-    document.querySelectorAll('#aif input[name=scope]').forEach(cb=>{cb.checked=list.includes(cb.value)});
+    scopeCbs.forEach(cb=>{cb.checked=list.includes(cb.value)});
+    syncAllCb();
   });
   $('#aif').onsubmit=async e=>{
     e.preventDefault();
-    const scopes=[...document.querySelectorAll('#aif input[name=scope]:checked')].map(c=>c.value);
+    const scopes=scopeCbs.filter(c=>c.checked).map(c=>c.value);
     if(!scopes.length)return toast('Vui lòng chọn ít nhất 1 scope','err');
     const payload={name:e.target.name.value,expires_days:Number(e.target.expires_days.value||0),rate_limit_per_min:Number(e.target.rate_limit_per_min.value||60),scopes};
     try{const res=await call('/api/admin/ai-tokens','POST',payload);lastAiRaw=res.token||'';await V.ai();toast('Đã tạo AI Token mới!')}catch(x){toast(x.message,'err')}
@@ -1078,7 +1100,7 @@ async acc(){
     </form>
   </div>`;
   pwBind($('#wf'));
-  $('#af').onsubmit=async e=>{e.preventDefault();const n=e.target.name.value;try{await call('/api/admin/profile','PUT',{name:n});me.name=n;if($('#ac-name'))$('#ac-name').textContent=n||me.email;if($('#am-name'))$('#am-name').textContent=n||me.email;toast('Đã lưu thay đổi!')}catch(x){toast(x.message,'err')}};
+  $('#af').onsubmit=async e=>{e.preventDefault();const n=e.target.name.value;try{await call('/api/admin/profile','PUT',{name:n});me.name=n;const ini=acctInitial(me);if($('#ac-name'))$('#ac-name').textContent=n||me.email;if($('#am-name'))$('#am-name').textContent=n||me.email;if($('#ac-av'))$('#ac-av').textContent=ini;if($('#am-av'))$('#am-av').textContent=ini;toast('Đã lưu thay đổi!')}catch(x){toast(x.message,'err')}};
   $('#wf').onsubmit=async e=>{e.preventDefault();const m=pwErr(e.target);if(m)return toast(m,'err');try{await call('/api/admin/password','POST',Object.fromEntries(new FormData(e.target)));e.target.reset();pwBind(e.target);toast('Đã đổi mật khẩu thành công!')}catch(x){toast(x.message,'err')}};
 },
 
@@ -1087,18 +1109,18 @@ async pw(){return V.acc()},
 async dash(){
   const s=await call('/api/admin/stats');
   const cards=[
-    ['revenue','Doanh thu (đơn hoàn thành)',(s.revenue||0).toLocaleString('vi-VN')+'đ',''],
-    ['orders_new','Đơn hàng mới',(s.orders_new||0).toLocaleString('vi-VN'),(s.orders_new||0)>0?'rose':''],
-    ['consult_new','Yêu cầu tư vấn mới',(s.consult_new||0).toLocaleString('vi-VN'),(s.consult_new||0)>0?'rose':''],
-    ['orders_processing','Đơn đang xử lý',(s.orders_processing||0).toLocaleString('vi-VN'),'gold'],
-    ['orders_done','Đơn hoàn thành',(s.orders_done||0).toLocaleString('vi-VN'),''],
-    ['products','Tổng sản phẩm',(s.products||0).toLocaleString('vi-VN'),''],
-    ['visible','Đang hiển thị',(s.visible||0).toLocaleString('vi-VN'),''],
-    ['fixed','Sản phẩm giá cụ thể',(s.fixed||0).toLocaleString('vi-VN'),''],
-    ['contact','Sản phẩm giá liên hệ',(s.contact||0).toLocaleString('vi-VN'),'']
+    ['revenue','Doanh thu (đơn hoàn thành)',(s.revenue||0).toLocaleString('vi-VN')+'đ'],
+    ['orders_new','Đơn hàng mới',(s.orders_new||0).toLocaleString('vi-VN')],
+    ['consult_new','Yêu cầu tư vấn mới',(s.consult_new||0).toLocaleString('vi-VN')],
+    ['orders_processing','Đơn đang xử lý',(s.orders_processing||0).toLocaleString('vi-VN')],
+    ['orders_done','Đơn hoàn thành',(s.orders_done||0).toLocaleString('vi-VN')],
+    ['products','Tổng sản phẩm',(s.products||0).toLocaleString('vi-VN')],
+    ['visible','Đang hiển thị',(s.visible||0).toLocaleString('vi-VN')],
+    ['fixed','Sản phẩm giá cụ thể',(s.fixed||0).toLocaleString('vi-VN')],
+    ['contact','Sản phẩm giá liên hệ',(s.contact||0).toLocaleString('vi-VN')]
   ];
   $('#v').innerHTML=`${pageHd('Tổng quan hoạt động')}
-   <div class="k">${cards.map(([,t,v,cls])=>`<div class="k-card ${cls}"><span class="k-lbl">${t}</span><b>${v}</b></div>`).join('')}</div>`;
+   <div class="k">${cards.map(([,t,v])=>`<div class="k-card"><span class="k-lbl">${t}</span><b>${v}</b></div>`).join('')}</div>`;
 },
 
 async prod(editId){

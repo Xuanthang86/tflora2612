@@ -137,6 +137,17 @@ export const AI_SCOPES: Record<string, string> = {
   'posts:write': 'Tạo & chỉnh sửa bài viết (lưu bản nháp)',
   'posts:publish': 'Xuất bản hoặc chuyển bài viết về nháp',
   'posts:delete': 'Xóa mềm bài viết',
+  'post_categories:read': 'Xem chuyên mục bài viết',
+  'post_categories:write': 'Tạo, sửa chuyên mục bài viết & gán bài viết',
+  'post_categories:delete': 'Xóa chuyên mục bài viết trống',
+  'banners:read': 'Xem danh sách banner trang chủ',
+  'banners:write': 'Tạo, sửa & xóa banner trang chủ',
+  'partners:read': 'Xem danh sách đối tác',
+  'partners:write': 'Tạo, sửa & xóa đối tác',
+  'promotions:read': 'Xem danh sách khuyến mãi',
+  'promotions:write': 'Tạo, bật/tắt & xóa khuyến mãi',
+  'settings:read': 'Xem cấu hình cửa hàng & chính sách',
+  'settings:write': 'Cập nhật cấu hình cửa hàng & chính sách',
   'orders:stats': 'Xem thống kê đơn hàng tổng hợp (chỉ đọc, không lộ dữ liệu cá nhân khách)',
 };
 
