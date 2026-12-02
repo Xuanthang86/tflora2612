@@ -116,9 +116,10 @@ async function route(req:Request,env:Env,u:URL,p:string):Promise<Response>{
   const salt=rnd(16);await db.prepare('INSERT INTO users(email,name,pw_hash,salt,role) VALUES(?,?,?,?,?)').bind(s(b.email).toLowerCase(),s(b.name,100)||'Super Admin',await pbkdf2(s(b.password,200),salt),salt,'super_admin').run();return J({ok:true},201)}
  if(m==='POST'&&p==='/api/admin/login'){await limit(env,'login:'+ip,8,15);const b=await body(req);const us=await db.prepare('SELECT * FROM users WHERE email=?').bind(s(b.email).toLowerCase()).first<Row>();
   if(!us||(await pbkdf2(s(b.password,200),us.salt))!==us.pw_hash)return bad('Email hoặc mật khẩu không đúng',401);
-  const t=rnd(32);await db.batch([db.prepare('DELETE FROM sessions WHERE expires<?').bind(Date.now()),db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await sha(t),us.id,Date.now()+864e5)]);
+  const rem=!!b.remember,maxSec=rem?2592000:86400;
+  const t=rnd(32);await db.batch([db.prepare('DELETE FROM sessions WHERE expires<?').bind(Date.now()),db.prepare('INSERT INTO sessions VALUES(?,?,?)').bind(await sha(t),us.id,Date.now()+maxSec*1000)]);
   const isHttps=req.headers.get('x-forwarded-proto')==='https'||u.protocol==='https:';const cAttr=isHttps?'HttpOnly; Secure; SameSite=None; Path=/':'HttpOnly; SameSite=Lax; Path=/';
-  return J({id:us.id,email:us.email,name:us.name||'',role:us.role,token:t},200,{'set-cookie':`s=${t}; ${cAttr}; Max-Age=86400`})}
+  return J({id:us.id,email:us.email,name:us.name||'',role:us.role,token:t,remember:rem},200,{'set-cookie':`s=${t}; ${cAttr}; Max-Age=${maxSec}`})}
  if(m==='POST'&&p==='/api/admin/logout'){const c=/(?:^|; )s=([^;]+)/.exec(req.headers.get('cookie')||'');const bh=/^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization')||'');const tok=c?.[1]||bh?.[1];if(tok)await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha(tok)).run();const isHttps=req.headers.get('x-forwarded-proto')==='https'||u.protocol==='https:';const cAttr=isHttps?'HttpOnly; Secure; SameSite=None; Path=/':'HttpOnly; SameSite=Lax; Path=/';return J({ok:true},200,{'set-cookie':`s=; ${cAttr}; Max-Age=0`})}
  if(p==='/api/admin/me'&&m==='GET')return J(await auth(req,env));
  if(p==='/api/admin/stats'){const u2=await auth(req,env);const q=async(sql:string)=>(await db.prepare(sql).first<{c:number}>())!.c;

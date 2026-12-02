@@ -4,70 +4,158 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Quản trị T Flora</title>
+<title>Cổng Quản trị – T Flora</title>
 <link rel="icon" type="image/png" href="/assets/aistudio/image_1ca35161.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+:root{
+  --bg:#f5f0e9;
+  --surface:#ffffff;
+  --stone:#f8f5f0;
+  --line:#e5ddd1;
+  --ink:#222a24;
+  --mut:#5d6960;
+  --leaf:#355e43;
+  --leaf-d:#254630;
+  --hdr:#2c4e38;
+  --rose:#c74b68;
+  --rose-soft:#faedf0;
+}
 #a,#a *{box-sizing:border-box}
 html,body{margin:0;padding:0;min-height:100vh}
-#a{font:14.5px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;color:#222a24;background:#f4efe8;min-height:100vh;display:flex;flex-direction:column;width:100%}
-#a .tb{display:flex;align-items:center;gap:12px;padding:10px clamp(12px,2vw,28px);background:#2c4e38;color:#fff;border-bottom:1px solid rgba(255,255,255,.14);position:sticky;top:0;z-index:20}
+#a{font:14.5px/1.5 'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--ink);background:var(--bg);min-height:100vh;display:flex;flex-direction:column;width:100%;-webkit-font-smoothing:antialiased}
+
+/* Header */
+#a .tb{display:flex;align-items:center;gap:12px;padding:10px clamp(14px,2.5vw,28px);background:var(--hdr);color:#fff;border-bottom:1px solid rgba(255,255,255,.14);box-shadow:0 2px 12px rgba(24,42,30,.14);position:sticky;top:0;z-index:30}
 #a .brand{display:flex;align-items:center;gap:10px;white-space:nowrap}
-#a .brand img{width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,.8)}
-#a .tb b{color:#fff;font-size:17px}
+#a .brand img{width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,.88);background:var(--stone);box-shadow:0 2px 8px rgba(0,0,0,.16);flex-shrink:0}
+#a .brand-txt{display:flex;align-items:center;gap:9px}
+#a .brand-name{font-family:'Playfair Display',Georgia,serif;font-weight:700;font-size:21px;letter-spacing:-.01em;color:#fff;line-height:1.1}
+#a .portal-badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:8px;background:rgba(244,167,185,.22);border:1px solid rgba(244,167,185,.55);color:#fff;font-size:12px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
 #a .sp{flex:1}
-#a .lk-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border-radius:9px;background:#eef4ef;color:#254630;border:1.5px solid #355e43;font-weight:600;font-size:13.5px;text-decoration:none;white-space:nowrap;transition:background .15s,color .15s}
-#a .lk-btn:hover{background:#355e43;color:#fff}
-#a .tb .lk-btn{background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.35)}
-#a .tb .lk-btn:hover{background:#fff;color:#254630}
+#a .lk-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 14px;border-radius:10px;background:#eef4ef;color:var(--leaf-d);border:1.5px solid var(--leaf);font-weight:600;font-size:13.5px;text-decoration:none;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}
+#a .lk-btn:hover{background:var(--leaf);color:#fff}
+#a .tb .lk-btn{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.35)}
+#a .tb .lk-btn:hover{background:#fff;color:var(--leaf-d);border-color:#fff}
+
+/* Layout & Sidebar */
 #a .lay{display:flex;flex:1;min-width:0}
-#a aside{width:236px;flex:none;background:#fff;padding:14px;display:flex;flex-direction:column;gap:5px;border-right:1px solid #e5ddd1}
-#a aside button{text-align:left;background:transparent;color:#222a24;white-space:nowrap}
-#a aside button:hover{background:#f4efe8}
-#a aside button.on{background:#e3efe6;color:#254630;font-weight:700}
-#a main{flex:1;min-width:0;padding:clamp(12px,2vw,26px)}
-#a .ft{margin-top:auto;padding:12px 16px;text-align:center;color:#59665c;font-size:12.5px;background:#fff;border-top:1px solid #e5ddd1}
-#a button,#a .b{border:0;border-radius:9px;padding:8px 14px;background:#355e43;color:#fff;cursor:pointer;font:inherit;white-space:nowrap}
-#a button:hover{background:#254630}
-#a button.g{background:#fff;color:#222a24;border:1px solid #d8d0c4}
-#a button.g:hover{background:#f4efe8}
+#a aside{width:248px;flex:none;background:var(--surface);padding:14px 12px;display:flex;flex-direction:column;gap:4px;border-right:1px solid var(--line)}
+#a aside .nav-lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);padding:10px 12px 4px}
+#a aside button{display:flex;align-items:center;gap:10px;text-align:left;background:transparent;color:var(--ink);padding:9px 12px;border-radius:10px;font-weight:500;font-size:13.5px;white-space:nowrap;transition:background .15s,color .15s}
+#a aside button svg{flex-shrink:0;opacity:.72}
+#a aside button:hover{background:var(--stone);color:var(--leaf-d)}
+#a aside button.on{background:#e4f0e7;color:var(--leaf-d);font-weight:700;box-shadow:inset 3px 0 0 var(--leaf)}
+#a aside button.on svg{opacity:1;color:var(--leaf)}
+#a main{flex:1;min-width:0;padding:clamp(16px,2.2vw,28px);max-width:1440px}
+#a .ft{margin-top:auto;padding:13px 16px;text-align:center;color:var(--leaf-d);font-weight:700;font-size:12.5px;background:var(--surface);border-top:1px solid var(--line)}
+
+/* Page Header inside main */
+#a .pg-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px;padding:14px 18px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 8px rgba(34,42,36,.03)}
+#a .pg-hd h2{margin:0;font-family:'Playfair Display',Georgia,serif;font-size:21px;color:var(--leaf-d);line-height:1.25}
+#a .pg-hd p{margin:3px 0 0;font-size:13px;color:var(--mut)}
+
+/* Buttons & Controls */
+#a button,#a .b{border:0;border-radius:9px;padding:8px 14px;background:var(--leaf);color:#fff;cursor:pointer;font:inherit;font-weight:600;white-space:nowrap;transition:background .15s,border-color .15s}
+#a button:hover{background:var(--leaf-d)}
+#a button.g{background:#fff;color:var(--ink);border:1px solid #d8d0c4}
+#a button.g:hover{background:var(--stone);border-color:var(--leaf)}
 #a button.dg{background:#b3261e}
-#a button.ic{padding:6px 10px;background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);font-size:17px;line-height:1}
+#a button.ic{padding:7px 11px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.32);font-size:14px;line-height:1;display:inline-flex;align-items:center;gap:8px;border-radius:10px}
+#a button.ic:hover{background:rgba(255,255,255,.24)}
 #a #mn{display:none}
-#a.m #mn{display:inline-block}
+#a.m #mn{display:inline-flex}
 #a.m .lay{flex-direction:column}
-#a.m aside{display:none;width:auto;border-right:0;border-bottom:1px solid #e5ddd1}
+#a.m aside{display:none;width:auto;border-right:0;border-bottom:1px solid var(--line)}
 #a.m aside.open{display:flex}
 #a.m .hm{display:none}
 #a .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-#a input,#a select,#a textarea{font:inherit;padding:9px 10px;border:1px solid #d8d0c4;border-radius:8px;width:100%;background:#fff;color:#222a24}
-#a input[type=checkbox]{width:auto}
-#a label{display:grid;gap:4px;font-size:13px;color:#59665c}
-#a .f{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));background:#fff;padding:16px;border-radius:14px;border:1px solid #e5ddd1;margin:0 0 16px;align-items:end;max-width:none}
-#a table{display:block;overflow-x:auto;width:100%;background:#fff;border-radius:12px;border:1px solid #e5ddd1;border-collapse:collapse}
-#a td,#a th{padding:10px;border-bottom:1px solid #eee;text-align:left;vertical-align:top;font-variant-numeric:tabular-nums}
-#a .k{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-#a .k div{background:#fff;padding:14px;border-radius:12px;border:1px solid #e5ddd1}
-#a .k b{font-size:24px;display:block;color:#254630;font-variant-numeric:tabular-nums}
-#a .e{color:#b3261e}
-#a .ok{color:#2e7d32}
-#a small{color:#59665c}
+#a input,#a select,#a textarea{font:inherit;padding:9px 11px;border:1px solid #d8d0c4;border-radius:9px;width:100%;background:#fff;color:var(--ink);transition:border-color .15s}
+#a input:focus,#a select:focus,#a textarea:focus{outline:none;border-color:var(--leaf)}
+#a input:disabled{background:var(--stone);color:var(--mut)}
+#a input[type=checkbox]{width:auto;accent-color:var(--leaf)}
+#a label{display:grid;gap:5px;font-size:13px;font-weight:600;color:#455249}
+
+/* Forms */
+#a .f{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));background:var(--surface);padding:18px;border-radius:14px;border:1px solid var(--line);box-shadow:0 2px 8px rgba(34,42,36,.03);margin:0 0 18px;align-items:start;max-width:none}
+#a .f-act{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:4px}
+#a .f-2col{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+#a .f-3col{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:900px){#a .f-2col,#a .f-3col{grid-template-columns:1fr}}
+
+/* Bulk import card */
+#a .bulk-box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:18px;display:grid;gap:10px;box-shadow:0 2px 8px rgba(34,42,36,.03)}
+#a .bulk-top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+#a .bulk-top label{flex:1 1 280px}
+#a .bulk-note{font-size:12.5px;color:var(--mut);background:var(--stone);padding:9px 12px;border-radius:9px;border:1px solid var(--line)}
+
+/* Tables (full width inside scrollable wrapper) */
+#a .tw{width:100%;overflow-x:auto;background:var(--surface);border-radius:14px;border:1px solid var(--line);box-shadow:0 2px 10px rgba(34,42,36,.04);margin-bottom:16px}
+#a table{display:table;width:100%;min-width:640px;border-collapse:collapse}
+#a th{background:var(--stone);color:var(--leaf-d);font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+#a td{padding:11px 12px;border-bottom:1px solid #f0ebe3;text-align:left;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:13.5px}
+#a tr:last-child td{border-bottom:0}
+#a tbody tr:hover td{background:#fcfaf6}
+
+/* KPI Dashboard */
+#a .k{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:20px}
+#a .k-card{background:var(--surface);padding:16px 18px;border-radius:14px;border:1px solid var(--line);border-top:3px solid var(--leaf);box-shadow:0 2px 10px rgba(34,42,36,.04);display:grid;gap:6px}
+#a .k-card.rose{border-top-color:var(--rose)}
+#a .k-card.gold{border-top-color:#c98a2c}
+#a .k-card.hero{background:linear-gradient(135deg,#2c4e38,#3a6649);color:#fff;border-color:#2c4e38;border-top-color:#f4a7b9}
+#a .k-card.hero .k-lbl{color:rgba(255,255,255,.85)}
+#a .k-card.hero b{color:#fff}
+#a .k-lbl{font-size:12.5px;font-weight:600;color:var(--mut)}
+#a .k-card b{font-size:26px;line-height:1.15;color:var(--leaf-d);font-variant-numeric:tabular-nums}
+#a .qa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+#a .qa-btn{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-radius:12px;background:var(--surface);border:1px solid var(--line);color:var(--ink);font-weight:600;text-align:left;cursor:pointer;transition:border-color .15s,transform .15s,background .15s}
+#a .qa-btn:hover{border-color:var(--leaf);background:var(--stone);transform:translateY(-1px)}
+
+#a .e{color:#b3261e;font-size:13px}
+#a .ok{color:#2e7d32;font-size:13px;font-weight:600}
+#a small{color:var(--mut)}
+
+/* Password & Inline Rules */
 #a .pw{position:relative;display:block}
-#a .pw input{padding-right:46px}
-#a .pw .eye{position:absolute;right:3px;top:3px;background:transparent;color:#555;padding:6px 9px;font-size:16px}
+#a .pw input{padding-right:44px}
+#a .pw .eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:transparent;color:#59665c;padding:6px 8px;display:inline-flex;align-items:center;justify-content:center;border-radius:7px}
+#a .pw .eye:hover{background:var(--stone);color:var(--leaf-d)}
+#a .rl{display:flex;flex-wrap:wrap;gap:5px 12px;margin-top:6px;font-size:12px;line-height:1.35}
+#a .rl-item{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-weight:500}
+#a .mm{display:block;margin-top:5px;font-size:12px}
+#a .rem-row{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink);cursor:pointer;grid-template-columns:none}
+
+/* Account Menu Dropdown */
 #a .am{position:relative}
-#a #amenu{position:absolute;right:0;top:46px;background:#fff;color:#222a24;border:1px solid #e5ddd1;border-radius:12px;min-width:250px;padding:10px;display:none;flex-direction:column;gap:6px;box-shadow:0 8px 24px #0002;z-index:30}
-#a #amenu button{text-align:left;background:transparent;color:#222a24}
-#a #amenu button:hover{background:#f4efe8}
+#a #amenu{position:absolute;right:0;top:calc(100% + 8px);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;min-width:270px;padding:10px;display:none;flex-direction:column;gap:4px;box-shadow:0 14px 36px rgba(24,42,30,.2);z-index:40}
+#a .am-head{display:flex;align-items:center;gap:10px;padding:6px 8px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
+#a .am-head img{width:38px;height:38px;border-radius:50%;object-fit:cover;border:1.5px solid var(--leaf);background:var(--stone);flex-shrink:0}
+#a .am-head-txt{min-width:0;flex:1}
+#a .am-head-txt b{display:block;font-size:13.5px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#a .am-head-txt small{display:block;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#a .am-role{display:inline-block;margin-top:3px;padding:1px 7px;border-radius:6px;background:#e3efe6;color:var(--leaf-d);font-size:11px;font-weight:700}
+#a #amenu button{display:flex;align-items:center;gap:9px;text-align:left;background:transparent;color:var(--ink);padding:8px 10px;border-radius:9px;font-weight:500;font-size:13.5px;width:100%}
+#a #amenu button:hover{background:var(--stone);color:var(--leaf-d)}
+#a #amenu button.danger{color:#b3261e}
+#a #amenu button.danger:hover{background:#fdecee;color:#931b15}
+
+/* Gallery & Preview */
 #a .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
-#a .gi{background:#fff;padding:10px;border-radius:12px;border:1px solid #e5ddd1;display:grid;gap:8px}
-#a .gi img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#f4efe8}
+#a .gi{background:#fff;padding:10px;border-radius:12px;border:1px solid var(--line);display:grid;gap:8px}
+#a .gi img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--stone)}
 #a textarea{min-height:90px}
 #a .tbar{display:flex;gap:6px;flex-wrap:wrap}
 #a .lg{display:grid;place-items:center;flex:1;padding:24px}
-#a .lg .f{width:min(480px,100%);grid-template-columns:1fr}
-#a .notice{background:#eef4ef;border:1px solid #bfd4c3;color:#254630;padding:10px 14px;border-radius:10px;font-size:13.5px;margin-bottom:12px}
-#a .pv-box{display:flex;flex-direction:column;gap:12px;height:calc(100vh - 150px);min-height:540px}
-#a .pv-tb{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#fff;padding:10px 14px;border-radius:12px;border:1px solid #e5ddd1}
+#a .lg .f{width:min(460px,100%);grid-template-columns:1fr;padding:24px}
+#a .lg-head{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:2px}
+#a .lg-head img{width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--leaf);background:var(--stone)}
+#a .lg-head b{font-family:'Playfair Display',Georgia,serif;font-size:20px;color:var(--leaf-d);display:block;line-height:1.15}
+#a .lg-badge{display:inline-block;margin-top:3px;padding:2px 8px;border-radius:6px;background:#e4f0e7;color:var(--leaf-d);font-size:11.5px;font-weight:700}
+#a .notice{background:#eef4ef;border:1px solid #bfd4c3;color:var(--leaf-d);padding:10px 14px;border-radius:10px;font-size:13.5px;margin-bottom:12px}
+#a .pv-box{display:flex;flex-direction:column;gap:12px;height:calc(100vh - 160px);min-height:540px}
+#a .pv-tb{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#fff;padding:10px 14px;border-radius:12px;border:1px solid var(--line)}
 #a .pv-tb select{width:auto;min-width:160px;padding:7px 10px}
 #a .pv-frame-wrap{flex:1;display:flex;justify-content:center;background:#e8e1d7;border-radius:14px;padding:12px;overflow:auto;border:1px solid #d8d0c4}
 #a .pv-frame{width:100%;height:100%;border:1px solid #cfc6b8;border-radius:10px;background:#fff;transition:width .2s}
@@ -78,8 +166,8 @@ html,body{margin:0;padding:0;min-height:100vh}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const $=s=>document.querySelector(s),A=$('#a'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const getTok=()=>{try{return sessionStorage.getItem('tf_adm_tok')||''}catch{return''}};
-const setTok=v=>{try{v?sessionStorage.setItem('tf_adm_tok',v):sessionStorage.removeItem('tf_adm_tok')}catch{}};
+const getTok=()=>{try{return sessionStorage.getItem('tf_adm_tok')||localStorage.getItem('tf_adm_tok')||''}catch{return''}};
+const setTok=(v,rem=false)=>{try{if(!v){sessionStorage.removeItem('tf_adm_tok');localStorage.removeItem('tf_adm_tok');return}if(rem){localStorage.setItem('tf_adm_tok',v);sessionStorage.removeItem('tf_adm_tok')}else{sessionStorage.setItem('tf_adm_tok',v);localStorage.removeItem('tf_adm_tok')}}catch{}};
 const call=async(u,m='GET',b)=>{
   const headers={'content-type':'application/json'};
   const tok=getTok();
@@ -94,28 +182,69 @@ const opt=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}" ${k==v?'se
 let me,cats=[],previewPath='/';
 const CUS=window.CUSTOMER_URL||'/',norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').toLowerCase().trim();
 const RULES=[['Ít nhất 10 ký tự',p=>p.length>=10],['Có chữ in hoa',p=>/[A-Z]/.test(p)],['Có chữ in thường',p=>/[a-z]/.test(p)],['Có chữ số',p=>/\d/.test(p)],['Có ký tự đặc biệt',p=>/[^A-Za-z0-9]/.test(p)]],RL={super_admin:'Super Admin',admin:'Quản lý',orders:'Nhân viên đơn hàng',content:'Nhân viên nội dung'};
-const pwField=(name,label,mode,ac='new-password')=>`<label>${label}<span class="pw"><input type="password" name="${name}" autocomplete="${ac}" required><button type="button" class="eye" aria-label="Hiện hoặc ẩn mật khẩu">👁</button></span>${mode==='rules'?'<small class="rl"></small>':''}${mode==='confirm'?'<small class="mm"></small>':''}</label>`;
+const EYE_OPEN='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_HIDE='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+const IC={
+  dash:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
+  prod:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+  promo:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+  post:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+  ord:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+  con:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  cus:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  cat:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
+  pcat:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+  ban:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
+  par:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>',
+  usr:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  set:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  prev:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
+  user:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  key:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>',
+  home:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+  out:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>'
+};
+const pageHd=(t,d,ex='')=>`<div class="pg-hd"><div><h2>${t}</h2>${d?`<p>${d}</p>`:''}</div>${ex?`<div class="row">${ex}</div>`:''}</div>`;
+const pwField=(name,label,mode,ac='new-password')=>`<label>${label}<span class="pw"><input type="password" name="${name}" autocomplete="${ac}" required><button type="button" class="eye" aria-label="Hiện mật khẩu" title="Hiện mật khẩu" aria-pressed="false">${EYE_OPEN}</button></span>${mode==='rules'?'<div class="rl"></div>':''}${mode==='confirm'?'<small class="mm"></small>':''}</label>`;
 const pwErr=f=>{const n=f.querySelector('[name=password],[name=new]'),c=f.querySelector('[name=confirm]');if(n&&f.querySelector('.rl')){const bad=RULES.filter(([,fn])=>!fn(n.value));if(bad.length)return'Mật khẩu chưa đạt: '+bad.map(x=>x[0].toLowerCase()).join(', ')}return n&&c&&n.value!==c.value?'Mật khẩu nhập lại không khớp':''};
-function pwBind(f){if(!f)return;f.querySelectorAll('.eye').forEach(b=>b.onclick=()=>{const i=b.previousElementSibling;i.type=i.type==='password'?'text':'password'});
- const n=f.querySelector('[name=password],[name=new]'),c=f.querySelector('[name=confirm]'),rl=f.querySelector('.rl'),mm=f.querySelector('.mm');
- const up=()=>{if(rl&&n)rl.innerHTML=RULES.map(([t,fn])=>`<span class="${fn(n.value)?'ok':'e'}">${fn(n.value)?'✓':'✗'} ${t}</span>`).join('<br>');if(mm&&c)mm.innerHTML=!c.value?'':c.value===n.value?'<span class="ok">✓ Mật khẩu khớp</span>':'<span class="e">✗ Mật khẩu nhập lại không khớp</span>'};f.addEventListener('input',up);up()}
+function pwBind(f){
+  if(!f)return;
+  f.querySelectorAll('.eye').forEach(b=>b.onclick=()=>{
+    const i=b.previousElementSibling;
+    const show=i.type==='password';
+    i.type=show?'text':'password';
+    b.innerHTML=show?EYE_HIDE:EYE_OPEN;
+    b.setAttribute('aria-pressed',String(show));
+    b.setAttribute('aria-label',show?'Ẩn mật khẩu':'Hiện mật khẩu');
+    b.setAttribute('title',show?'Ẩn mật khẩu':'Hiện mật khẩu');
+  });
+  const n=f.querySelector('[name=password],[name=new]'),c=f.querySelector('[name=confirm]'),rl=f.querySelector('.rl'),mm=f.querySelector('.mm');
+  const up=()=>{
+    if(rl&&n)rl.innerHTML=RULES.map(([t,fn])=>`<span class="rl-item ${fn(n.value)?'ok':'e'}">${fn(n.value)?'✓':'✗'} ${t}</span>`).join('');
+    if(mm&&c)mm.innerHTML=!c.value?'':c.value===n.value?'<span class="ok">✓ Mật khẩu khớp</span>':'<span class="e">✗ Mật khẩu nhập lại không khớp</span>';
+  };
+  f.addEventListener('input',up);up();
+}
 
 async function login(msg=''){
   let init={hasUsers:true,setupTokenRequired:true};
   try{init=await call('/api/admin/init-status')}catch{}
   const firstRun=!init.hasUsers;
-  A.innerHTML=`<div class="lg"><div style="width:min(480px,100%)">
+  let savedEmail='',savedRem=false;
+  try{savedRem=localStorage.getItem('tf_adm_rem')==='1';if(savedRem)savedEmail=localStorage.getItem('tf_adm_email')||''}catch{}
+  A.innerHTML=`<div class="lg"><div style="width:min(460px,100%)">
     ${firstRun?'<div class="notice"><b>Khởi tạo hệ thống lần đầu:</b> Chưa có tài khoản quản trị nào. Hãy tạo tài khoản Super Admin bên dưới để bắt đầu đăng nhập.</div>':''}
     <form class="f" id="lf">
-      <div class="brand" style="margin-bottom:4px"><img src="/assets/aistudio/image_1ca35161.png" alt="Logo T Flora"><b style="color:#254630">Quản trị T Flora</b></div>
-      <label>Email<input name="email" type="email" autocomplete="username" required placeholder="admin@tflora.vn"></label>
+      <div class="lg-head"><img src="/assets/aistudio/image_1ca35161.png" alt="Logo T Flora"><div><b>T Flora</b><span class="lg-badge">Cổng Quản trị</span></div></div>
+      <label>Email<input name="email" type="email" autocomplete="username" required placeholder="admin@tflora.vn" value="${esc(savedEmail)}"></label>
       ${pwField('password','Mật khẩu','','current-password')}
+      <label class="rem-row"><input type="checkbox" name="remember" value="1" ${savedRem?'checked':''}><span>Ghi nhớ tài khoản</span></label>
       <button>Đăng nhập</button>
-      <span class="e">${esc(msg)}</span>
+      ${msg?`<span class="e">${esc(msg)}</span>`:''}
       <a class="lk-btn" href="${CUS}">← Về giao diện khách hàng</a>
     </form>
     <details ${firstRun?'open':''} style="margin-top:8px">
-      <summary style="cursor:pointer;color:#254630;font-weight:600;font-size:14px">Khởi tạo tài khoản Super Admin (chỉ lần đầu)</summary>
+      <summary style="cursor:pointer;color:var(--leaf-d);font-weight:600;font-size:14px">Khởi tạo tài khoản Super Admin (chỉ lần đầu)</summary>
       <form class="f" id="sf" style="margin-top:10px">
         ${init.setupTokenRequired?'<label>Mã khởi tạo (SETUP_TOKEN)<input name="token" type="password" required></label>':''}
         <label>Họ tên hiển thị<input name="name" placeholder="Quản trị T Flora"></label>
@@ -128,60 +257,88 @@ async function login(msg=''){
     </details>
   </div></div>`;
   pwBind($('#lf'));pwBind($('#sf'));
-  $('#lf').onsubmit=async e=>{e.preventDefault();try{const res=await call('/api/admin/login','POST',Object.fromEntries(new FormData(e.target)));if(res.token)setTok(res.token);me=res;shell()}catch(x){login(x.message)}};
-  $('#sf').onsubmit=async e=>{e.preventDefault();const m=pwErr(e.target);if(m)return $('#so').innerHTML=`<span class="e">${m}</span>`;const data=Object.fromEntries(new FormData(e.target));try{await call('/api/admin/setup','POST',data);const res=await call('/api/admin/login','POST',{email:data.email,password:data.password});if(res.token)setTok(res.token);me=res;shell()}catch(x){$('#so').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
+  $('#lf').onsubmit=async e=>{
+    e.preventDefault();
+    const fd=new FormData(e.target),payload=Object.fromEntries(fd),rem=fd.has('remember');
+    payload.remember=rem;
+    try{
+      const res=await call('/api/admin/login','POST',payload);
+      try{
+        if(rem){localStorage.setItem('tf_adm_rem','1');localStorage.setItem('tf_adm_email',String(payload.email||'').trim())}
+        else{localStorage.removeItem('tf_adm_rem');localStorage.removeItem('tf_adm_email')}
+      }catch{}
+      if(res.token)setTok(res.token,rem);
+      me=res;
+      shell();
+    }catch(x){login(x.message)}
+  };
+  $('#sf').onsubmit=async e=>{e.preventDefault();const m=pwErr(e.target);if(m)return $('#so').innerHTML=`<span class="e">${m}</span>`;const data=Object.fromEntries(new FormData(e.target));try{await call('/api/admin/setup','POST',data);const res=await call('/api/admin/login','POST',{email:data.email,password:data.password});if(res.token)setTok(res.token,false);me=res;shell()}catch(x){$('#so').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
 }
 
 const normImgClient=raw=>{let v=String(raw||'').trim();if(!v)return'';const gd=/^https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/.exec(v)||/^https:\/\/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/.exec(v);if(gd)v='https://drive.google.com/uc?export=view&id='+gd[1];if(/^https:\/\/ik\.imagekit\.io\//.test(v)&&!/[?&]tr=/.test(v)&&!/\/tr:/.test(v))v+=(v.includes('?')?'&':'?')+'tr=w-900,h-720,fo-auto,q-85';return v};
 const prepImageFile=file=>new Promise(resolve=>{if(!file||!file.type.startsWith('image/')||file.type==='image/svg+xml'||file.type==='image/gif')return resolve(file);const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{URL.revokeObjectURL(u);const sw=img.naturalWidth,sh=img.naturalHeight;if(!sw||!sh)return resolve(file);const targetRatio=1.25,srcRatio=sw/sh;let sx=0,sy=0,cw=sw,ch=sh;if(srcRatio>targetRatio*1.12){cw=Math.round(sh*targetRatio);sx=Math.round((sw-cw)/2)}else if(srcRatio<targetRatio*0.88){ch=Math.round(sw/targetRatio);sy=Math.round((sh-ch)*0.32)}const maxW=1000,scale=cw>maxW?maxW/cw:1,dw=Math.max(1,Math.round(cw*scale)),dh=Math.max(1,Math.round(ch*scale));const c=document.createElement('canvas');c.width=dw;c.height=dh;const ctx=c.getContext('2d');if(!ctx)return resolve(file);ctx.drawImage(img,sx,sy,cw,ch,0,0,dw,dh);c.toBlob(blob=>{if(!blob)return resolve(file);const outName=(file.name||'image').replace(/\.[^.]+$/,'')+'.jpg';resolve(new File([blob],outName,{type:'image/jpeg'}))},'image/jpeg',0.88)};img.onerror=()=>{URL.revokeObjectURL(u);resolve(file)};img.src=u});
 const ikUpload=async rawFile=>{const f=await prepImageFile(rawFile);const a=await call('/api/admin/imagekit-auth'),fd=new FormData();fd.append('file',f);fd.append('fileName',f.name);fd.append('publicKey',a.publicKey);fd.append('signature',a.signature);fd.append('expire',a.expire);fd.append('token',a.token);const r=await fetch('https://upload.imagekit.io/api/v1/files/upload',{method:'POST',body:fd}),d=await r.json();if(!r.ok)throw new Error(d.message||'Tải ảnh thất bại');return normImgClient(d.url)};
-const crud=(kind,fields)=>{const run=async()=>{const rows=await call('/api/admin/x/'+kind);
+const crud=(kind,title,desc,fields)=>{const run=async()=>{const rows=await call('/api/admin/x/'+kind);
  const inp=(k,ty,v,ch)=>ty==='check'?`<input type="checkbox" ${ch?'checked':''} ${v}>`:`<input ${ty==='number'?'type="number"':''} ${v}>`;
- $('#v').innerHTML=`<form class="f" id="xf">${fields.map(([k,t,ty])=>ty==='check'?`<label><span><input type="checkbox" name="${k}" checked> ${t}</span></label>`:`<label>${t}<input name="${k}" ${ty==='number'?'type="number" value="0"':''}></label>`).join('')}<div class="row"><button>Thêm</button></div><span id="xo" class="e"></span></form>
- <table><tr>${fields.map(f=>`<th>${f[1]}</th>`).join('')}<th></th></tr>${rows.map(r=>`<tr data-id="${r.id}">${fields.map(([k,t,ty])=>`<td>${inp(k,ty,`data-k="${k}" value="${esc(r[k])}"`,r[k])}</td>`).join('')}<td><div class="row"><button data-a="s">Lưu</button><button class="g" data-a="d">Xóa</button></div></td></tr>`).join('')||'<tr><td colspan="8">Chưa có dữ liệu.</td></tr>'}</table>`;
+ $('#v').innerHTML=`${pageHd(title,desc)}
+ <form class="f" id="xf">${fields.map(([k,t,ty])=>ty==='check'?`<label><span><input type="checkbox" name="${k}" checked> ${t}</span></label>`:`<label>${t}<input name="${k}" ${ty==='number'?'type="number" value="0"':''}></label>`).join('')}<div class="f-act"><button>Thêm mới</button><span id="xo" class="e"></span></div></form>
+ <div class="tw"><table><thead><tr>${fields.map(f=>`<th>${f[1]}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map(r=>`<tr data-id="${r.id}">${fields.map(([k,t,ty])=>`<td>${inp(k,ty,`data-k="${k}" value="${esc(r[k])}"`,r[k])}</td>`).join('')}<td><div class="row"><button data-a="s">Lưu</button><button class="g" data-a="d">Xóa</button></div></td></tr>`).join('')||'<tr><td colspan="8">Chưa có dữ liệu.</td></tr>'}</tbody></table></div>`;
  const col=tr=>{const o={};tr.querySelectorAll('[data-k]').forEach(i=>o[i.dataset.k]=i.type==='checkbox'?i.checked:i.value);return o};
  $('#xf').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);fields.filter(f=>f[2]==='check').forEach(f=>o[f[0]]=fd.has(f[0]));try{await call('/api/admin/x/'+kind,'POST',o);run()}catch(x){$('#xo').textContent=x.message}};
  $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k)return;const tr=e.target.closest('tr');try{if(k==='d'){if(!confirm('Xóa mục này?'))return;await call('/api/admin/x/'+kind+'/'+tr.dataset.id,'DELETE');run()}else{await call('/api/admin/x/'+kind+'/'+tr.dataset.id,'PUT',col(tr));e.target.textContent='Đã lưu ✓'}}catch(x){alert(x.message)}}};return run};
 const tbi=(ta,k)=>{const s=ta.selectionStart,e=ta.selectionEnd,sel=ta.value.slice(s,e),m={h2:['\n\n## ',sel||'Tiêu đề','\n\n'],ul:['\n\n- ',sel||'Ý chính','\n- Ý tiếp theo\n\n'],b:['**',sel||'in đậm','**'],a:['[',sel||'Nội dung liên kết','](https://)'],img:['![',sel||'Mô tả ảnh','](/assets/images/)']}[k];ta.setRangeText(m.join(''),s,e,'end');ta.focus()};
-const mq=matchMedia('(max-width:800px)'),ap=()=>A.classList.toggle('m',mq.matches);ap();mq.onchange=ap;
+const mq=matchMedia('(max-width:860px)'),ap=()=>A.classList.toggle('m',mq.matches);ap();mq.onchange=ap;
 
 let goTab;
-function shell(){
+function shell(initTab){
   const T=[['dash','Tổng quan'],['prod','Sản phẩm'],['promo','Khuyến mãi'],['post','Bài viết'],['ord','Đơn hàng'],['con','Tư vấn'],['cus','Khách hàng'],['cat','Danh mục'],['pcat','Danh mục bài viết'],['ban','Banner'],['par','Đối tác'],...(me.role==='super_admin'?[['usr','Tài khoản']]:[]),['set','Cấu hình'],['prev','Xem trước giao diện']];
   const go=k=>{
     document.querySelectorAll('#sd button').forEach(b=>b.classList.toggle('on',b.dataset.t===k));
-    $('#sd').classList.remove('open');
-    $('#amenu').style.display='none';
-    V[k]().catch(err=>{$('#v').innerHTML=`<p class="e">${esc(err.message)}</p>`;if(err.status===401)login('Phiên đã hết hạn')});
+    $('#sd')?.classList.remove('open');
+    const am=$('#amenu');if(am)am.style.display='none';
+    (V[k]||V.dash)().catch(err=>{$('#v').innerHTML=`<p class="e">${esc(err.message)}</p>`;if(err.status===401)login('Phiên đã hết hạn')});
   };
   goTab=go;
   A.innerHTML=`<header class="tb">
     <button class="ic" id="mn" aria-label="Mở menu">☰</button>
-    <div class="brand"><img src="/assets/aistudio/image_1ca35161.png" alt="Logo T Flora"><b>T Flora</b><span class="hm" style="color:rgba(255,255,255,.8);font-size:13.5px">Quản trị</span></div>
+    <div class="brand">
+      <img src="/assets/aistudio/image_1ca35161.png" alt="Logo T Flora">
+      <div class="brand-txt"><span class="brand-name">T Flora</span><span class="portal-badge">Cổng Quản trị</span></div>
+    </div>
     <span class="sp"></span>
-    <button type="button" class="g" id="pvbtn" style="padding:7px 12px;font-size:13px">Xem trước giao diện</button>
     <a class="lk-btn hm" href="${CUS}">← Về giao diện khách hàng</a>
-    <div class="am"><button class="ic" id="ac" aria-label="Tài khoản">👤</button>
+    <div class="am">
+      <button class="ic" id="ac" aria-label="Thông tin tài khoản" title="Tài khoản">${IC.user}<span class="hm" style="font-size:13px;font-weight:600">${esc(me.name||me.email)}</span></button>
       <div id="amenu">
-        <div><b>${esc(me.name||me.email)}</b><br><small>${esc(me.email)} · ${RL[me.role]||me.role}</small></div>
-        <button data-m="acc">Thông tin tài khoản</button>
-        <button data-m="pw">Đổi mật khẩu</button>
-        <button data-m="prev">Xem trước giao diện</button>
-        <button data-m="dash">Quản lý</button>
-        <button data-m="cus">Về giao diện khách hàng</button>
-        <button data-m="out">Đăng xuất</button>
+        <div class="am-head">
+          <img src="/assets/aistudio/image_1ca35161.png" alt="Logo T Flora">
+          <div class="am-head-txt">
+            <b>${esc(me.name||me.email)}</b>
+            <small>${esc(me.email)}</small>
+            <span class="am-role">${esc(RL[me.role]||me.role)}</span>
+          </div>
+        </div>
+        <button data-m="acc">${IC.user}<span>Thông tin tài khoản</span></button>
+        <button data-m="pw">${IC.key}<span>Đổi mật khẩu</span></button>
+        <button data-m="prev">${IC.prev}<span>Xem trước giao diện</span></button>
+        <button data-m="dash">${IC.dash}<span>Tổng quan quản lý</span></button>
+        <button data-m="cus">${IC.home}<span>Về giao diện khách hàng</span></button>
+        <button class="danger" data-m="out">${IC.out}<span>Đăng xuất</span></button>
       </div>
     </div>
   </header>
-  <div class="lay"><aside id="sd">${T.map(([k,t])=>`<button data-t="${k}">${t}</button>`).join('')}</aside><main id="v"></main></div>
-  <footer class="ft">Copyright © ${(()=>{const y=new Date().getFullYear();return y>2026?'2026-'+y:'2026'})()} by T Flora · Khu vực quản trị</footer>`;
+  <div class="lay"><aside id="sd">${T.map(([k,t])=>`<button data-t="${k}">${IC[k]||''}<span>${t}</span></button>`).join('')}</aside><main id="v"></main></div>
+  <footer class="ft">Copyright © ${(()=>{const y=new Date().getFullYear();return y>2026?'2026-'+y:'2026'})()} by T Flora</footer>`;
   $('#mn').onclick=()=>$('#sd').classList.toggle('open');
-  $('#ac').onclick=()=>{const m=$('#amenu');m.style.display=m.style.display==='flex'?'none':'flex'};
-  $('#pvbtn').onclick=()=>{previewPath='/';go('prev')};
-  $('#sd').onclick=e=>{if(e.target.dataset.t){if(e.target.dataset.t==='prev')previewPath='/';go(e.target.dataset.t)}};
-  $('#amenu').onclick=async e=>{const k=e.target.dataset.m;if(!k)return;if(k==='out'){await call('/api/admin/logout','POST');setTok('');login()}else if(k==='cus')location.href=CUS;else{if(k==='prev')previewPath='/';go(k)}};
-  go('dash');
+  $('#ac').onclick=e=>{e.stopPropagation();const m=$('#amenu');m.style.display=m.style.display==='flex'?'none':'flex'};
+  $('#sd').onclick=e=>{const b=e.target.closest('button[data-t]');if(b){if(b.dataset.t==='prev')previewPath='/';go(b.dataset.t)}};
+  $('#amenu').onclick=async e=>{const b=e.target.closest('button[data-m]');if(!b)return;const k=b.dataset.m;if(k==='out'){await call('/api/admin/logout','POST');setTok('');login()}else if(k==='cus')location.href=CUS;else{if(k==='prev')previewPath='/';go(k)}};
+  const reqTab=initTab||new URLSearchParams(location.search).get('tab');
+  go(reqTab&&V[reqTab]?reqTab:'dash');
 }
+
+document.addEventListener('click',e=>{const m=$('#amenu');if(m&&m.style.display==='flex'&&!e.target.closest('.am'))m.style.display='none'});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('#amenu');if(m&&m.style.display==='flex')m.style.display='none'}});
 
 const pvUrl=p=>{
   if(window.PREVIEW)return'#'+p;
@@ -215,88 +372,128 @@ prev(){
   $('#v').querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{fr.style.width=b.dataset.w});
   return Promise.resolve();
 },
-ban:crud('banners',[['title','Tiêu đề'],['subtitle','Mô tả ngắn'],['image','Ảnh (https hoặc /assets/)'],['link','Liên kết (vd /san-pham)'],['btn','Chữ trên nút'],['sort','Thứ tự','number'],['active','Hiển thị','check']]),
-par:crud('partners',[['name','Tên đơn vị'],['logo','Logo (https hoặc /assets/)'],['link','Liên kết'],['sort','Thứ tự','number'],['active','Hiển thị','check']]),
-pcat:crud('post-categories',[['name','Tên danh mục'],['slug','Slug'],['sort','Thứ tự','number'],['active','Hiển thị','check']]),
+ban:crud('banners','Banner trang chủ','Quản lý ảnh bìa, tiêu đề và nút kêu gọi hành động trên trang chủ.',[['title','Tiêu đề'],['subtitle','Mô tả ngắn'],['image','Ảnh (https hoặc /assets/)'],['link','Liên kết (vd /san-pham)'],['btn','Chữ trên nút'],['sort','Thứ tự','number'],['active','Hiển thị','check']]),
+par:crud('partners','Đơn vị đối tác','Quản lý logo các đơn vị đồng hành hiển thị trên trang chủ.',[['name','Tên đơn vị'],['logo','Logo (https hoặc /assets/)'],['link','Liên kết'],['sort','Thứ tự','number'],['active','Hiển thị','check']]),
+pcat:crud('post-categories','Danh mục bài viết','Quản lý nhóm bài viết như Cách chọn hoa, Kinh nghiệm...',[['name','Tên danh mục'],['slug','Slug'],['sort','Thứ tự','number'],['active','Hiển thị','check']]),
 async post(id){const [ps,cs]=await Promise.all([call('/api/admin/posts'),call('/api/admin/x/post-categories')]);const p=id?await call('/api/admin/posts/'+id):{status:'draft'};
  const cn=cid=>(cs.find(c=>c.id==cid)||{}).name||'—';
  const nowVn=new Date(Date.now()+7*3600000).toISOString().slice(0,16).replace('T',' ');
  const pubRaw=String(p.published_at||p.created_at||nowVn).replace(' ','T').slice(0,16);
  const stLabel=x=>{if(x.status!=='published')return'Bản nháp (ẩn)';const dt=String(x.published_at||x.created_at||'').replace('T',' ').slice(0,16);return dt>nowVn?'Đã lên lịch ('+dt+')':'Đã xuất bản'};
- $('#v').innerHTML=`<form class="f" id="qf"><label>Tiêu đề<input name="title" value="${esc(p.title)}" required></label><label>Slug (để trống sẽ tự tạo)<input name="slug" value="${esc(p.slug)}"></label><label>Danh mục<select name="category_id">${cs.map(c=>`<option value="${c.id}" ${c.id==p.category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label><label>Trạng thái<select name="status"><option value="draft" ${p.status!=='published'?'selected':''}>Bản nháp (chưa hiển thị công khai)</option><option value="published" ${p.status==='published'?'selected':''}>Đăng bài / Lên lịch tự động</option></select></label><label>Ngày & giờ đăng (chọn tương lai để lên lịch)<input type="datetime-local" name="published_at" value="${esc(pubRaw)}"></label>
+ $('#v').innerHTML=`${pageHd('Quản lý bài viết','Soạn thảo, lên lịch xuất bản và tối ưu SEO cho mục Kinh nghiệm chọn hoa.')}
+ <form class="f" id="qf"><label>Tiêu đề<input name="title" value="${esc(p.title)}" required></label><label>Slug (để trống sẽ tự tạo)<input name="slug" value="${esc(p.slug)}"></label><label>Danh mục<select name="category_id">${cs.map(c=>`<option value="${c.id}" ${c.id==p.category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label><label>Trạng thái<select name="status"><option value="draft" ${p.status!=='published'?'selected':''}>Bản nháp (chưa hiển thị công khai)</option><option value="published" ${p.status==='published'?'selected':''}>Đăng bài / Lên lịch tự động</option></select></label><label>Ngày & giờ đăng (chọn tương lai để lên lịch)<input type="datetime-local" name="published_at" value="${esc(pubRaw)}"></label>
  <label>Ảnh đại diện (https hoặc /assets/)<input name="image" id="qi" value="${esc(p.image)}"></label><label>Tải ảnh lên ImageKit<input type="file" id="qu" accept="image/*"></label><label style="grid-column:1/-1">Mô tả ngắn<input name="excerpt" value="${esc(p.excerpt)}"></label>
  <div style="grid-column:1/-1"><div class="tbar"><button type="button" class="g" data-t="h2">Tiêu đề</button><button type="button" class="g" data-t="b">Đậm</button><button type="button" class="g" data-t="ul">Danh sách</button><button type="button" class="g" data-t="a">Liên kết</button><button type="button" class="g" data-t="img">Hình ảnh</button></div><textarea name="content" id="qc" rows="12" style="margin-top:6px">${esc(p.content)}</textarea></div>
- <label>SEO title<input name="seo_title" value="${esc(p.seo_title)}"></label><label>SEO description<input name="seo_desc" value="${esc(p.seo_desc)}"></label><div class="row"><button>${id?'Lưu bài viết':'Tạo bài viết'}</button>${id?'<button type="button" class="g" id="qn">Bài mới</button>':''}</div><span id="qo"></span></form>
- <table><tr><th>Tiêu đề</th><th>Danh mục</th><th>Trạng thái</th><th>Ngày đăng</th><th></th></tr>${ps.map(x=>`<tr data-id="${x.id}" data-slug="${esc(x.slug)}"><td>${esc(x.title)}</td><td>${esc(cn(x.category_id))}</td><td>${esc(stLabel(x))}</td><td>${esc(String(x.published_at||x.created_at||'').replace('T',' ').slice(0,16))}</td><td><div class="row"><button class="g" data-a="e">Sửa</button><button class="g" data-a="pv">Xem trước</button><button class="g" data-a="d">Xóa</button></div></td></tr>`).join('')||'<tr><td colspan="5">Chưa có bài viết.</td></tr>'}</table>`;
+ <label>SEO title<input name="seo_title" value="${esc(p.seo_title)}"></label><label>SEO description<input name="seo_desc" value="${esc(p.seo_desc)}"></label><div class="f-act"><button>${id?'Lưu bài viết':'Tạo bài viết'}</button>${id?'<button type="button" class="g" id="qn">Bài mới</button>':''}<span id="qo"></span></div></form>
+ <div class="tw"><table><thead><tr><th>Tiêu đề</th><th>Danh mục</th><th>Trạng thái</th><th>Ngày đăng</th><th></th></tr></thead><tbody>${ps.map(x=>`<tr data-id="${x.id}" data-slug="${esc(x.slug)}"><td>${esc(x.title)}</td><td>${esc(cn(x.category_id))}</td><td>${esc(stLabel(x))}</td><td>${esc(String(x.published_at||x.created_at||'').replace('T',' ').slice(0,16))}</td><td><div class="row"><button class="g" data-a="e">Sửa</button><button class="g" data-a="pv">Xem trước</button><button class="g" data-a="d">Xóa</button></div></td></tr>`).join('')||'<tr><td colspan="5">Chưa có bài viết.</td></tr>'}</tbody></table></div>`;
  $('.tbar').onclick=e=>{if(e.target.dataset.t)tbi($('#qc'),e.target.dataset.t)};if($('#qn'))$('#qn').onclick=()=>V.post();
  $('#qu').onchange=async e=>{try{$('#qi').value=await ikUpload(e.target.files[0])}catch(x){$('#qo').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
  $('#qf').onsubmit=async e=>{e.preventDefault();try{await call('/api/admin/posts'+(id?'/'+id:''),id?'PUT':'POST',Object.fromEntries(new FormData(e.target)));V.post()}catch(x){$('#qo').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
  $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k)return;const tr=e.target.closest('tr'),i=tr.dataset.id;if(k==='e')V.post(i);else if(k==='pv'){previewPath='/bai-viet/'+tr.dataset.slug;goTab('prev')}else if(confirm('Xóa bài viết này?')){await call('/api/admin/posts/'+i,'DELETE');V.post()}}},
 
 async img(id){const [p,ims]=await Promise.all([call('/api/admin/products').then(l=>l.find(x=>x.id==id)),call('/api/admin/products/'+id+'/images')]);
- $('#v').innerHTML=`<p class="row"><button class="g" id="bk">← Về danh sách sản phẩm</button><button class="g" id="pvp">Xem trước sản phẩm</button></p><h3>Thư viện ảnh: ${esc(p.name)}</h3>
+ $('#v').innerHTML=`${pageHd('Thư viện ảnh sản phẩm',esc(p.name),'<button class="g" id="bk">← Về danh sách sản phẩm</button><button class="g" id="pvp">Xem trước sản phẩm</button>')}
  ${p.image?`<div class="f" style="grid-template-columns:96px 1fr;align-items:center"><img src="${esc(p.image)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px"><div><b>Ảnh đại diện hiện tại</b><br><small>${esc(p.image)}</small></div></div>`:''}
- <div class="f"><label>Thêm ảnh bằng URL (https hoặc /assets/)<input id="iu" placeholder="/assets/images/... hoặc https://..."></label><label>Hoặc tải lên ImageKit<input type="file" id="if" accept="image/*"></label><div class="row"><button id="ia">Thêm ảnh vào thư viện</button></div><span id="io"></span></div>
+ <div class="f"><label>Thêm ảnh bằng URL (https hoặc /assets/)<input id="iu" placeholder="/assets/images/... hoặc https://..."></label><label>Hoặc tải lên ImageKit<input type="file" id="if" accept="image/*"></label><div class="f-act"><button id="ia">Thêm ảnh vào thư viện</button><span id="io"></span></div></div>
  <div class="gal">${ims.map((m,i)=>`<div class="gi" data-id="${m.id}"><img src="${esc(m.url)}" alt=""><div class="row"><button class="g" data-a="up" ${i?'':'disabled'}>↑</button><button class="g" data-a="down" ${i<ims.length-1?'':'disabled'}>↓</button></div><div class="row"><button class="g" data-a="cover">${m.url===p.image?'Ảnh đại diện ✓':'Đặt làm đại diện'}</button><button class="g" data-a="del">Xóa</button></div></div>`).join('')||'<p>Chưa có ảnh trong bộ sưu tập.</p>'}</div>`;
  const add=async u=>{try{await call('/api/admin/products/'+id+'/images','POST',{url:u});V.img(id)}catch(x){$('#io').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
  $('#bk').onclick=()=>V.prod();$('#pvp').onclick=()=>{previewPath='/p/'+p.slug;goTab('prev')};$('#ia').onclick=()=>add($('#iu').value.trim());$('#if').onchange=async e=>{try{add(await ikUpload(e.target.files[0]))}catch(x){$('#io').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
  $('#v').onclick=async e=>{const k=e.target.dataset.a,g=e.target.closest('.gi');if(!k||!g)return;try{if(k==='del'){if(!confirm('Xóa ảnh này?'))return;await call('/api/admin/images/'+g.dataset.id,'DELETE')}else await call('/api/admin/images/'+g.dataset.id,'PUT',{action:k});V.img(id)}catch(x){alert(x.message)}}},
 
 async promo(){const [ps,cs]=await Promise.all([call('/api/admin/promotions'),call('/api/admin/categories')]);const cn=id=>id?esc((cs.find(c=>c.id==id)||{}).name):'Tất cả sản phẩm giá cụ thể';
- $('#v').innerHTML=`<form class="f" id="pf2"><label>Tên chương trình<input name="name" required></label><label>Giảm (%)<input name="percent" type="number" min="1" max="90" required></label><label>Áp dụng cho<select name="category_id"><option value="">Tất cả sản phẩm giá cụ thể</option>${cs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label><label>Từ ngày<input name="starts" type="date"></label><label>Đến ngày<input name="ends" type="date"></label><div class="row"><button>Tạo chương trình</button></div><span id="po" class="e"></span></form>
- <table><tr><th>Chương trình</th><th>Giảm</th><th>Áp dụng</th><th>Thời gian</th><th>Trạng thái</th><th></th></tr>${ps.map(x=>`<tr data-id="${x.id}"><td>${esc(x.name)}</td><td>${x.percent}%</td><td>${cn(x.category_id)}</td><td>${esc(x.starts||'—')} → ${esc(x.ends||'—')}</td><td>${x.active?'Đang bật':'Đã tắt'}</td><td><div class="row"><button class="g" data-a="t" data-v="${x.active?0:1}">${x.active?'Tắt':'Bật'}</button><button class="g" data-a="d">Xóa</button></div></td></tr>`).join('')||'<tr><td colspan="6">Chưa có chương trình khuyến mãi.</td></tr>'}</table><p><small>Giá khuyến mãi được tính lại ở máy chủ khi hiển thị và khi đặt hàng. Nếu sản phẩm đã có giá khuyến mãi riêng, hệ thống lấy mức thấp hơn.</small></p>`;
+ $('#v').innerHTML=`${pageHd('Chương trình khuyến mãi','Thiết lập mức giảm giá theo danh mục và thời gian áp dụng.')}
+ <form class="f" id="pf2"><label>Tên chương trình<input name="name" required></label><label>Giảm (%)<input name="percent" type="number" min="1" max="90" required></label><label>Áp dụng cho<select name="category_id"><option value="">Tất cả sản phẩm giá cụ thể</option>${cs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label><label>Từ ngày<input name="starts" type="date"></label><label>Đến ngày<input name="ends" type="date"></label><div class="f-act"><button>Tạo chương trình</button><span id="po" class="e"></span></div></form>
+ <div class="tw"><table><thead><tr><th>Chương trình</th><th>Giảm</th><th>Áp dụng</th><th>Thời gian</th><th>Trạng thái</th><th></th></tr></thead><tbody>${ps.map(x=>`<tr data-id="${x.id}"><td>${esc(x.name)}</td><td>${x.percent}%</td><td>${cn(x.category_id)}</td><td>${esc(x.starts||'—')} → ${esc(x.ends||'—')}</td><td>${x.active?'Đang bật':'Đã tắt'}</td><td><div class="row"><button class="g" data-a="t" data-v="${x.active?0:1}">${x.active?'Tắt':'Bật'}</button><button class="g" data-a="d">Xóa</button></div></td></tr>`).join('')||'<tr><td colspan="6">Chưa có chương trình khuyến mãi.</td></tr>'}</tbody></table></div><p><small>Giá khuyến mãi được tính lại ở máy chủ khi hiển thị và khi đặt hàng. Nếu sản phẩm đã có giá khuyến mãi riêng, hệ thống lấy mức thấp hơn.</small></p>`;
  $('#pf2').onsubmit=async e=>{e.preventDefault();try{await call('/api/admin/promotions','POST',Object.fromEntries(new FormData(e.target)));V.promo()}catch(x){$('#po').textContent=x.message}};
  $('#v').onclick=async e=>{const a=e.target.dataset.a;if(!a)return;const id=e.target.closest('tr').dataset.id;try{if(a==='d'){if(!confirm('Xóa chương trình này?'))return;await call('/api/admin/promotions/'+id,'DELETE')}else await call('/api/admin/promotions/'+id,'PUT',{active:+e.target.dataset.v});V.promo()}catch(x){alert(x.message)}}},
 
-async usr(){const us=await call('/api/admin/users');$('#v').innerHTML=`<form class="f" id="uf"><label>Email đăng nhập<input name="email" type="email" required></label><label>Họ tên<input name="name"></label><label>Vai trò<select name="role"><option value="admin">Quản lý</option><option value="orders">Nhân viên đơn hàng</option><option value="content">Nhân viên nội dung</option></select></label>${pwField('password','Mật khẩu','rules')}${pwField('confirm','Nhập lại mật khẩu','confirm')}<div class="row"><button>Tạo tài khoản</button></div><span id="uo"></span></form>
- <table><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th></th></tr>${us.map(u=>`<tr data-id="${u.id}"><td>${esc(u.email)}</td><td>${esc(u.name)}</td><td>${RL[u.role]}</td><td>${u.role==='super_admin'||u.email===me.email?'':'<button class="g">Xóa</button>'}</td></tr>`).join('')}</table>`;pwBind($('#uf'));
+async usr(){const us=await call('/api/admin/users');$('#v').innerHTML=`${pageHd('Tài khoản quản trị','Phân quyền nhân viên và tạo tài khoản quản trị mới.')}
+ <form class="f" id="uf">
+   <div class="f-3col">
+     <label>Email đăng nhập<input name="email" type="email" required placeholder="nhanvien@tflora.vn"></label>
+     <label>Họ tên<input name="name" placeholder="Nguyễn Văn A"></label>
+     <label>Vai trò<select name="role"><option value="admin">Quản lý</option><option value="orders">Nhân viên đơn hàng</option><option value="content">Nhân viên nội dung</option></select></label>
+   </div>
+   <div class="f-2col">
+     ${pwField('password','Mật khẩu','rules')}
+     ${pwField('confirm','Nhập lại mật khẩu','confirm')}
+   </div>
+   <div class="f-act"><button>Tạo tài khoản</button><span id="uo"></span></div>
+ </form>
+ <div class="tw"><table><thead><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th></th></tr></thead><tbody>${us.map(u=>`<tr data-id="${u.id}"><td>${esc(u.email)}</td><td>${esc(u.name||'—')}</td><td>${RL[u.role]||esc(u.role)}</td><td>${u.role==='super_admin'||u.email===me.email?'':'<button class="g">Xóa</button>'}</td></tr>`).join('')}</tbody></table></div>`;pwBind($('#uf'));
  $('#uf').onsubmit=async e=>{e.preventDefault();const m=pwErr(e.target);if(m)return $('#uo').innerHTML=`<span class="e">${m}</span>`;try{await call('/api/admin/users','POST',Object.fromEntries(new FormData(e.target)));V.usr()}catch(x){$('#uo').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
  $('#v').onclick=async e=>{if(e.target.tagName==='BUTTON'&&e.target.closest('tr')&&confirm('Xóa tài khoản này?')){try{await call('/api/admin/users/'+e.target.closest('tr').dataset.id,'DELETE');V.usr()}catch(x){alert(x.message)}}}},
 
-async acc(){$('#v').innerHTML=`<form class="f" id="af"><label>Email<input value="${esc(me.email)}" disabled></label><label>Vai trò<input value="${RL[me.role]||me.role}" disabled></label><label>Họ tên hiển thị<input name="name" value="${esc(me.name)}"></label><div class="row"><button>Lưu thay đổi</button></div><span id="ao"></span></form>`;
- $('#af').onsubmit=async e=>{e.preventDefault();const n=e.target.name.value;try{await call('/api/admin/profile','PUT',{name:n});me.name=n;$('#ao').innerHTML='<span class="ok">Đã lưu</span>'}catch(x){$('#ao').innerHTML=`<span class="e">${esc(x.message)}</span>`}}},
+async acc(){$('#v').innerHTML=`${pageHd('Thông tin tài khoản','Cập nhật tên hiển thị của tài khoản đang đăng nhập.')}<form class="f" id="af" style="max-width:680px"><label>Email<input value="${esc(me.email)}" disabled></label><label>Vai trò<input value="${RL[me.role]||me.role}" disabled></label><label style="grid-column:1/-1">Họ tên hiển thị<input name="name" value="${esc(me.name)}"></label><div class="f-act"><button>Lưu thay đổi</button><span id="ao"></span></div></form>`;
+ $('#af').onsubmit=async e=>{e.preventDefault();const n=e.target.name.value;try{await call('/api/admin/profile','PUT',{name:n});me.name=n;$('#ao').innerHTML='<span class="ok">Đã lưu thay đổi</span>'}catch(x){$('#ao').innerHTML=`<span class="e">${esc(x.message)}</span>`}}},
 
-async pw(){$('#v').innerHTML=`<form class="f" id="wf" style="max-width:520px;grid-template-columns:1fr">${pwField('current','Mật khẩu hiện tại','','current-password')}${pwField('new','Mật khẩu mới','rules')}${pwField('confirm','Nhập lại mật khẩu mới','confirm')}<div class="row"><button>Đổi mật khẩu</button></div><span id="wo"></span></form>`;pwBind($('#wf'));
+async pw(){$('#v').innerHTML=`${pageHd('Đổi mật khẩu','Thay đổi mật khẩu đăng nhập Cổng Quản trị.')}<form class="f" id="wf" style="max-width:560px;grid-template-columns:1fr">${pwField('current','Mật khẩu hiện tại','','current-password')}${pwField('new','Mật khẩu mới','rules')}${pwField('confirm','Nhập lại mật khẩu mới','confirm')}<div class="f-act"><button>Đổi mật khẩu</button><span id="wo"></span></div></form>`;pwBind($('#wf'));
  $('#wf').onsubmit=async e=>{e.preventDefault();const m=pwErr(e.target);if(m)return $('#wo').innerHTML=`<span class="e">${m}</span>`;try{await call('/api/admin/password','POST',Object.fromEntries(new FormData(e.target)));e.target.reset();pwBind(e.target);$('#wo').innerHTML='<span class="ok">Đã đổi mật khẩu</span>'}catch(x){$('#wo').innerHTML=`<span class="e">${esc(x.message)}</span>`}}},
 
-async dash(){const s=await call('/api/admin/stats'),L={products:'Tổng sản phẩm',visible:'Đang hiển thị',fixed:'Giá cụ thể',contact:'Giá liên hệ',orders_new:'Đơn mới',orders_processing:'Đơn đang xử lý',orders_done:'Đơn hoàn thành',orders_cancelled:'Đơn đã hủy',consult_new:'Tư vấn mới',revenue:'Doanh thu (đơn hoàn thành, đ)'};$('#v').innerHTML=`<div class="k">${Object.entries(L).map(([k,t])=>`<div>${t}<b>${(s[k]||0).toLocaleString('vi-VN')}</b></div>`).join('')}</div>`},
+async dash(){
+ const s=await call('/api/admin/stats');
+ const cards=[
+  ['revenue','Doanh thu (đơn hoàn thành)',(s.revenue||0).toLocaleString('vi-VN')+'đ','hero'],
+  ['orders_new','Đơn hàng mới',(s.orders_new||0).toLocaleString('vi-VN'),(s.orders_new||0)>0?'rose':''],
+  ['consult_new','Yêu cầu tư vấn mới',(s.consult_new||0).toLocaleString('vi-VN'),(s.consult_new||0)>0?'rose':''],
+  ['orders_processing','Đơn đang xử lý',(s.orders_processing||0).toLocaleString('vi-VN'),'gold'],
+  ['orders_done','Đơn hoàn thành',(s.orders_done||0).toLocaleString('vi-VN'),''],
+  ['products','Tổng sản phẩm',(s.products||0).toLocaleString('vi-VN'),''],
+  ['visible','Đang hiển thị',(s.visible||0).toLocaleString('vi-VN'),''],
+  ['fixed','Sản phẩm giá cụ thể',(s.fixed||0).toLocaleString('vi-VN'),''],
+  ['contact','Sản phẩm giá liên hệ',(s.contact||0).toLocaleString('vi-VN'),'']
+ ];
+ $('#v').innerHTML=`${pageHd('Tổng quan hoạt động','Chào mừng trở lại, '+esc(me.name||me.email)+' · '+esc(RL[me.role]||me.role))}
+  <div class="k">${cards.map(([,t,v,cls])=>`<div class="k-card ${cls}"><span class="k-lbl">${t}</span><b>${v}</b></div>`).join('')}</div>
+  <h3 style="margin:0 0 10px;font-size:16px;color:var(--leaf-d)">Thao tác nhanh</h3>
+  <div class="qa-grid">
+    <button type="button" class="qa-btn" data-go="ord"><span>Quản lý đơn hàng</span><span>→</span></button>
+    <button type="button" class="qa-btn" data-go="prod"><span>Thêm & sửa sản phẩm</span><span>→</span></button>
+    <button type="button" class="qa-btn" data-go="con"><span>Xem yêu cầu tư vấn</span><span>→</span></button>
+    <button type="button" class="qa-btn" data-go="prev"><span>Xem trước giao diện khách</span><span>→</span></button>
+  </div>`;
+ $('#v').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{if(b.dataset.go==='prev')previewPath='/';goTab(b.dataset.go)});
+},
 
 async prod(){cats=await (await fetch('/api/categories')).json();const ps=await call('/api/admin/products');const form=(p={})=>`<form class="f" id="pf"><label>Tên<input name="name" value="${esc(p.name)}" required></label><label>Mã<input name="code" value="${esc(p.code)}" required></label><label>Slug (a-z, 0-9, dấu gạch)<input name="slug" value="${esc(p.slug)}" required></label>
 <label>Danh mục<select name="category_id">${cats.map(c=>`<option value="${c.id}" ${c.id==p.category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label><label>Loại giá<select name="price_mode" id="pm"><option value="fixed" ${p.price_mode==='fixed'?'selected':''}>Giá cụ thể</option><option value="contact" ${p.price_mode!=='fixed'?'selected':''}>Giá liên hệ</option></select></label>
 <label class="px">Giá bán<input name="price" type="number" value="${p.price||''}"></label><label class="px">Giá khuyến mãi<input name="sale_price" type="number" value="${p.sale_price||''}"></label><label>Ảnh (https hoặc /assets/)<input name="image" id="im" value="${esc(p.image)}"></label><label>Tải ảnh lên ImageKit (tự căn chỉnh 5:4)<input type="file" id="fi" accept="image/jpeg,image/png,image/webp"></label>
 <div style="display:flex;align-items:center;gap:10px"><img id="im-prev" src="${esc(p.image||'')}" alt="" style="width:90px;aspect-ratio:5/4;object-fit:cover;border-radius:8px;border:1px solid #d8d0c4;background:#f4efe8;${p.image?'':'display:none'}"><small id="im-note">${p.image?'Ảnh được tự động căn chỉnh hiển thị 5:4':'Chưa chọn ảnh'}</small></div>
 <label>Mô tả ngắn<input name="short_desc" value="${esc(p.short_desc)}"></label><label>Tình trạng<select name="stock"><option value="in_stock">Còn hàng</option><option value="preorder" ${p.stock==='preorder'?'selected':''}>Nhận đặt trước</option></select></label>
-<label style="grid-column:1/-1">Mô tả chi tiết<textarea name="description" rows="4">${esc(p.description)}</textarea></label><label><span><input type="checkbox" name="visible" style="width:auto" ${p.visible!==0?'checked':''}> Hiển thị</span></label><label><span><input type="checkbox" name="featured" style="width:auto" ${p.featured?'checked':''}> Nổi bật</span></label><label><span><input type="checkbox" name="is_new" style="width:auto" ${p.is_new?'checked':''}> Mới</span></label>
-<button>${p.id?'Lưu thay đổi':'Thêm sản phẩm'}</button><span id="po"></span></form>`;
- const BULK=`<div class="f"><label>Thêm hàng loạt từ file Excel (.xlsx, .xls, .csv)<input type="file" id="bf" accept=".xlsx,.xls,.csv"></label><small>Hàng đầu là tiêu đề: Mã, Tên, Danh mục, Loại giá (Giá cụ thể hoặc Liên hệ), Giá bán, Giá khuyến mãi, Mô tả ngắn, Ảnh (https), Slug (có thể bỏ trống). Ảnh được tự động căn chỉnh phù hợp khi hiển thị. Tối đa 500 dòng.</small><div id="bo"></div></div>`;
+<label style="grid-column:1/-1">Mô tả chi tiết<textarea name="description" rows="4">${esc(p.description)}</textarea></label>
+<div class="f-act"><label class="rem-row"><input type="checkbox" name="visible" ${p.visible!==0?'checked':''}><span>Hiển thị</span></label><label class="rem-row"><input type="checkbox" name="featured" ${p.featured?'checked':''}><span>Nổi bật</span></label><label class="rem-row"><input type="checkbox" name="is_new" ${p.is_new?'checked':''}><span>Mới</span></label></div>
+<div class="f-act"><button>${p.id?'Lưu thay đổi':'Thêm sản phẩm'}</button>${p.id?'<button type="button" class="g" id="pnew">Thêm sản phẩm mới</button>':''}<span id="po"></span></div></form>`;
+ const BULK=`<div class="bulk-box"><div class="bulk-top"><label>Thêm hàng loạt từ file Excel (.xlsx, .xls, .csv)<input type="file" id="bf" accept=".xlsx,.xls,.csv"></label><div id="bo"></div></div><div class="bulk-note">Hàng đầu là tiêu đề: Mã, Tên, Danh mục, Loại giá (Giá cụ thể hoặc Liên hệ), Giá bán, Giá khuyến mãi, Mô tả ngắn, Ảnh (https), Slug (có thể bỏ trống). Ảnh được tự động căn chỉnh phù hợp khi hiển thị. Tối đa 500 dòng.</div></div>`;
  const HM={'ma':'code','ma san pham':'code','ten':'name','ten san pham':'name','danh muc':'category','loai gia':'price_mode','gia':'price','gia ban':'price','gia khuyen mai':'sale_price','mo ta ngan':'short_desc','anh':'image','hinh anh':'image','slug':'slug'};
- const show=(p)=>{$('#v').innerHTML=BULK+form(p)+`<table><tr><th>Ảnh</th><th>Mã</th><th>Tên</th><th>Giá</th><th>Hiển thị</th><th></th></tr>${ps.map(x=>`<tr><td>${x.image?`<img src="${esc(x.image)}" alt="" style="width:52px;aspect-ratio:5/4;object-fit:cover;border-radius:6px;background:#f4efe8">`:'—'}</td><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${x.price_mode==='fixed'?x.price.toLocaleString('vi-VN')+'đ':'Liên hệ'}</td><td>${x.visible?'Có':'Ẩn'}</td><td><div class="row"><button class="g" data-e="${x.id}">Sửa</button><button class="g" data-i="${x.id}">Ảnh</button><button class="g" data-pv="${esc(x.slug)}">Xem trước</button><button class="g" data-x="${x.id}">Xóa</button></div></td></tr>`).join('')}</table>`;
+ const show=(p)=>{$('#v').innerHTML=`${pageHd('Quản lý sản phẩm','Thêm, sửa sản phẩm, nhập hàng loạt từ Excel và quản lý thư viện ảnh.')}`+BULK+form(p)+`<div class="tw"><table><thead><tr><th>Ảnh</th><th>Mã</th><th>Tên</th><th>Giá</th><th>Hiển thị</th><th></th></tr></thead><tbody>${ps.map(x=>`<tr><td>${x.image?`<img src="${esc(x.image)}" alt="" style="width:54px;aspect-ratio:5/4;object-fit:cover;border-radius:6px;background:#f4efe8">`:'—'}</td><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${x.price_mode==='fixed'?x.price.toLocaleString('vi-VN')+'đ':'Liên hệ'}</td><td>${x.visible?'Có':'Ẩn'}</td><td><div class="row"><button class="g" data-e="${x.id}">Sửa</button><button class="g" data-i="${x.id}">Ảnh</button><button class="g" data-pv="${esc(x.slug)}">Xem trước</button><button class="g" data-x="${x.id}">Xóa</button></div></td></tr>`).join('')||'<tr><td colspan="6">Chưa có sản phẩm.</td></tr>'}</tbody></table></div>`;
   const pm=()=>document.querySelectorAll('.px').forEach(l=>l.style.display=$('#pm').value==='fixed'?'':'none');$('#pm').onchange=pm;pm();
   const syncPrev=()=>{const pv=$('#im-prev'),nt=$('#im-note'),val=normImgClient($('#im').value);if(!pv)return;if(val){pv.src=val;pv.style.display='block';if(nt)nt.textContent='Ảnh tự căn chỉnh khung 5:4'}else{pv.style.display='none';if(nt)nt.textContent='Chưa chọn ảnh'}};
   $('#im').oninput=syncPrev;
+  if($('#pnew'))$('#pnew').onclick=()=>show();
   $('#bf').onchange=async e=>{const f=e.target.files[0],o=$('#bo');if(!f)return;if(!window.XLSX){o.innerHTML='<span class="e">Không tải được thư viện đọc Excel. Hãy kiểm tra kết nối mạng.</span>';return}o.textContent='Đang đọc file...';try{const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(r=>{const x={};for(const k in r)if(HM[norm(k)])x[HM[norm(k)]]=r[k];if(x.image)x.image=normImgClient(x.image);return x});
    if(!rows.length)throw new Error('File không có dữ liệu');const d=await call('/api/admin/products/bulk','POST',{rows});o.innerHTML=`<span class="ok">Đã thêm ${d.created}/${rows.length} sản phẩm.</span>${d.errors.length?'<br><span class="e">'+d.errors.map(esc).join('<br>')+'</span>':''}`;if(d.created)setTimeout(V.prod,2500)}catch(x){o.innerHTML=`<span class="e">${esc(x.message)}</span>`}};
   $('#fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#po').textContent='Đang căn chỉnh & tải ảnh...';try{const url=await ikUpload(f);$('#im').value=url;syncPrev();$('#po').textContent='Đã tải & căn chỉnh ảnh'}catch(x){$('#po').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
   $('#pf').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);o.image=normImgClient(o.image);['visible','featured','is_new'].forEach(k=>o[k]=fd.has(k));try{await call('/api/admin/products'+(p?.id?'/'+p.id:''),p?.id?'PUT':'POST',o);V.prod()}catch(x){$('#po').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
   $('#v').onclick=async e=>{if(e.target.dataset.i)return V.img(e.target.dataset.i);if(e.target.dataset.pv){previewPath='/p/'+e.target.dataset.pv;return goTab('prev')}if(e.target.dataset.e)show(ps.find(x=>x.id==e.target.dataset.e));if(e.target.dataset.x&&confirm('Xóa sản phẩm này?')){await call('/api/admin/products/'+e.target.dataset.x,'DELETE');V.prod()}}};show()},
 
-async ord(){const os=await call('/api/admin/orders');$('#v').innerHTML=`<table><tr><th>Mã</th><th>Ngày</th><th>Khách</th><th>Sản phẩm</th><th>Tổng</th><th>Thanh toán</th><th>Trạng thái / ghi chú</th></tr>${os.map(o=>`<tr data-c="${o.code}"><td>${o.code}</td><td>${esc(o.created_at)}</td><td>${esc(o.buyer_name)}<br>${esc(o.buyer_phone)}<br><small>Nhận: ${esc(o.rcv_name)}, ${esc(o.rcv_address)}<br>${esc(o.deliver_date||'')} ${esc(o.deliver_time||'')}</small></td><td>${esc(o.items)}<br><small>Thiệp: ${esc(o.card_msg)}</small></td><td>${(o.total||0).toLocaleString('vi-VN')}đ</td><td>${esc(o.payment)}</td><td><select>${opt(ST,o.status)}</select><input placeholder="Ghi chú nội bộ" value="${esc(o.admin_note)}"><button>Lưu</button></td></tr>`).join('')||'<tr><td colspan="7">Chưa có đơn hàng.</td></tr>'}</table>`;
+async ord(){const os=await call('/api/admin/orders');$('#v').innerHTML=`${pageHd('Quản lý đơn hàng','Theo dõi trạng thái xử lý, địa chỉ giao nhận và ghi chú đơn hàng.')}<div class="tw"><table><thead><tr><th>Mã</th><th>Ngày</th><th>Khách</th><th>Sản phẩm</th><th>Tổng</th><th>Thanh toán</th><th>Trạng thái / ghi chú</th></tr></thead><tbody>${os.map(o=>`<tr data-c="${o.code}"><td><b>${o.code}</b></td><td>${esc(o.created_at)}</td><td>${esc(o.buyer_name)}<br>${esc(o.buyer_phone)}<br><small>Nhận: ${esc(o.rcv_name)}, ${esc(o.rcv_address)}<br>${esc(o.deliver_date||'')} ${esc(o.deliver_time||'')}</small></td><td>${esc(o.items)}<br><small>Thiệp: ${esc(o.card_msg)}</small></td><td><b>${(o.total||0).toLocaleString('vi-VN')}đ</b></td><td>${esc(o.payment)}</td><td><div class="row"><select style="min-width:140px;flex:1">${opt(ST,o.status)}</select><input style="min-width:140px;flex:1" placeholder="Ghi chú nội bộ" value="${esc(o.admin_note)}"><button>Lưu</button></div></td></tr>`).join('')||'<tr><td colspan="7">Chưa có đơn hàng.</td></tr>'}</tbody></table></div>`;
  $('#v').onclick=async e=>{if(e.target.tagName!=='BUTTON')return;const tr=e.target.closest('tr');try{await call('/api/admin/orders/'+tr.dataset.c,'PUT',{status:tr.querySelector('select').value,admin_note:tr.querySelector('input').value});e.target.textContent='Đã lưu ✓'}catch(x){alert(x.message)}}},
 
-async con(){const cs=await call('/api/admin/consultations');$('#v').innerHTML=`<table><tr><th>Thời gian</th><th>Khách</th><th>Yêu cầu</th><th>Trạng thái / ghi chú</th></tr>${cs.map(c=>`<tr data-c="${c.id}"><td>${esc(c.created_at)}</td><td>${esc(c.name)}<br>${esc(c.phone)}</td><td>${esc(c.product)}<br>Ngân sách: ${esc(c.budget)} · Dịp: ${esc(c.occasion)} · Nhận: ${esc(c.deliver_time||'—')} ${esc(c.need_date||'')}<br>${esc(c.message)}</td><td><select>${opt(CS,c.status)}</select><input placeholder="Ghi chú" value="${esc(c.admin_note)}"><button>Lưu</button></td></tr>`).join('')||'<tr><td colspan="4">Chưa có yêu cầu.</td></tr>'}</table>`;
+async con(){const cs=await call('/api/admin/consultations');$('#v').innerHTML=`${pageHd('Yêu cầu tư vấn','Quản lý các yêu cầu thiết kế mẫu hoa và giỏ quà theo ngân sách.')}<div class="tw"><table><thead><tr><th>Thời gian</th><th>Khách</th><th>Yêu cầu</th><th>Trạng thái / ghi chú</th></tr></thead><tbody>${cs.map(c=>`<tr data-c="${c.id}"><td>${esc(c.created_at)}</td><td><b>${esc(c.name)}</b><br>${esc(c.phone)}</td><td>${esc(c.product)}<br><small>Ngân sách: ${esc(c.budget)} · Dịp: ${esc(c.occasion)} · Nhận: ${esc(c.deliver_time||'—')} ${esc(c.need_date||'')}</small><br>${esc(c.message)}</td><td><div class="row"><select style="min-width:140px;flex:1">${opt(CS,c.status)}</select><input style="min-width:140px;flex:1" placeholder="Ghi chú" value="${esc(c.admin_note)}"><button>Lưu</button></div></td></tr>`).join('')||'<tr><td colspan="4">Chưa có yêu cầu.</td></tr>'}</tbody></table></div>`;
  $('#v').onclick=async e=>{if(e.target.tagName!=='BUTTON')return;const tr=e.target.closest('tr');try{await call('/api/admin/consultations/'+tr.dataset.c,'PUT',{status:tr.querySelector('select').value,admin_note:tr.querySelector('input').value});e.target.textContent='Đã lưu ✓'}catch(x){alert(x.message)}}},
 
-async cus(){const cs=await call('/api/admin/customers');$('#v').innerHTML=`<table><tr><th>Khách</th><th>Liên hệ</th><th>Số đơn</th><th>Đã chi (đơn hoàn thành)</th><th>Ghi chú chăm sóc</th></tr>${cs.map(c=>`<tr data-c="${c.id}"><td>${esc(c.name)}</td><td>${esc(c.phone)}<br>${esc(c.email)}<br><small>${esc(c.address)}</small></td><td>${c.orders}</td><td>${(c.spent||0).toLocaleString('vi-VN')}đ</td><td><input value="${esc(c.note)}"><button>Lưu</button></td></tr>`).join('')||'<tr><td colspan="5">Chưa có khách hàng.</td></tr>'}</table>`;
+async cus(){const cs=await call('/api/admin/customers');$('#v').innerHTML=`${pageHd('Khách hàng','Danh sách khách hàng đã đặt đơn và lịch sử chi tiêu.')}<div class="tw"><table><thead><tr><th>Khách</th><th>Liên hệ</th><th>Số đơn</th><th>Đã chi (đơn hoàn thành)</th><th>Ghi chú chăm sóc</th></tr></thead><tbody>${cs.map(c=>`<tr data-c="${c.id}"><td><b>${esc(c.name)}</b></td><td>${esc(c.phone)}<br>${esc(c.email)}<br><small>${esc(c.address)}</small></td><td>${c.orders}</td><td>${(c.spent||0).toLocaleString('vi-VN')}đ</td><td><div class="row"><input style="min-width:160px;flex:1" value="${esc(c.note)}"><button>Lưu</button></div></td></tr>`).join('')||'<tr><td colspan="5">Chưa có khách hàng.</td></tr>'}</tbody></table></div>`;
  $('#v').onclick=async e=>{if(e.target.tagName!=='BUTTON')return;const tr=e.target.closest('tr');try{await call('/api/admin/customers/'+tr.dataset.c,'PUT',{note:tr.querySelector('input').value});e.target.textContent='Đã lưu ✓'}catch(x){alert(x.message)}}},
 
-async cat(){const cs=await call('/api/admin/categories');$('#v').innerHTML=`<form class="f" id="cf"><label>Tên danh mục<input name="name" required></label><label>Slug<input name="slug" required></label><label>Thứ tự<input name="sort" type="number" value="0"></label><label><span><input type="checkbox" name="visible" style="width:auto" checked> Hiển thị</span></label><button>Thêm danh mục</button><span id="co" class="e"></span></form>
- <table><tr><th>Tên</th><th>Slug</th><th>Thứ tự</th><th>Hiển thị</th><th></th></tr>${cs.map(c=>`<tr data-c="${c.id}"><td><input value="${esc(c.name)}"></td><td><input value="${esc(c.slug)}"></td><td><input type="number" value="${c.sort}"></td><td><input type="checkbox" ${c.visible?'checked':''} style="width:auto"></td><td><div class="row"><button data-a="s">Lưu</button><button class="g" data-a="d">Xóa</button></div></td></tr>`).join('')}</table>`;
+async cat(){const cs=await call('/api/admin/categories');$('#v').innerHTML=`${pageHd('Danh mục sản phẩm','Sắp xếp thứ tự hiển thị các nhóm sản phẩm trên trang chủ và bộ lọc.')}
+ <form class="f" id="cf"><label>Tên danh mục<input name="name" required></label><label>Slug<input name="slug" required></label><label>Thứ tự<input name="sort" type="number" value="0"></label><label class="rem-row"><input type="checkbox" name="visible" checked><span>Hiển thị</span></label><div class="f-act"><button>Thêm danh mục</button><span id="co" class="e"></span></div></form>
+ <div class="tw"><table><thead><tr><th>Tên</th><th>Slug</th><th>Thứ tự</th><th>Hiển thị</th><th></th></tr></thead><tbody>${cs.map(c=>`<tr data-c="${c.id}"><td><input value="${esc(c.name)}"></td><td><input value="${esc(c.slug)}"></td><td><input type="number" value="${c.sort}"></td><td><input type="checkbox" ${c.visible?'checked':''}></td><td><div class="row"><button data-a="s">Lưu</button><button class="g" data-a="d">Xóa</button></div></td></tr>`).join('')}</tbody></table></div>`;
  $('#cf').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);o.visible=fd.has('visible');try{await call('/api/admin/categories','POST',o);V.cat()}catch(x){$('#co').textContent=x.message}};
  $('#v').onclick=async e=>{const a=e.target.dataset.a;if(!a)return;const tr=e.target.closest('tr'),i=tr.querySelectorAll('input');try{if(a==='d'){if(!confirm('Xóa danh mục này?'))return;await call('/api/admin/categories/'+tr.dataset.c,'DELETE');V.cat()}else{await call('/api/admin/categories/'+tr.dataset.c,'PUT',{name:i[0].value,slug:i[1].value,sort:i[2].value,visible:i[3].checked});e.target.textContent='Đã lưu ✓'}}catch(x){alert(x.message)}}},
 
 async set(){const s=await (await fetch('/api/settings')).json(),L={brand:'Tên thương hiệu',tagline:'Khẩu hiệu',phone:'Hotline',zalo:'Số Zalo',facebook:'Link Fanpage (Facebook)',tiktok:'Link TikTok',email:'Email',address:'Địa chỉ',hours:'Giờ hoạt động',bank:'Thông tin chuyển khoản',ship_fee:'Phí giao hàng (đ)',perks:'Thông tin nổi bật trên trang chủ (cách nhau bằng dấu |)',payments:'Phương thức thanh toán (cod, bank — cách nhau bằng dấu phẩy)',policy_shipping:'Chính sách giao hàng',policy_return:'Chính sách đổi trả và khiếu nại',policy_privacy:'Chính sách bảo mật',policy_terms:'Điều khoản sử dụng'};
- $('#v').innerHTML=`<form class="f" id="sf">${Object.entries(L).map(([k,t])=>`<label ${k.startsWith('policy_')?'style="grid-column:1/-1"':''}>${t}${k.startsWith('policy_')?`<textarea name="${k}" rows="4">${esc(s[k])}</textarea>`:`<input name="${k}" value="${esc(s[k])}">`}</label>`).join('')}<button>Lưu cấu hình</button><span id="so"></span></form>`;
- $('#sf').onsubmit=async e=>{e.preventDefault();try{await call('/api/admin/settings','PUT',Object.fromEntries(new FormData(e.target)));$('#so').innerHTML='<span class="ok">Đã lưu</span>'}catch(x){$('#so').innerHTML=`<span class="e">${esc(x.message)}</span>`}}}
+ $('#v').innerHTML=`${pageHd('Cấu hình cửa hàng','Cập nhật thông tin liên hệ, mạng xã hội, thanh toán, phí giao hàng và các chính sách.')}<form class="f" id="sf">${Object.entries(L).map(([k,t])=>`<label ${k.startsWith('policy_')?'style="grid-column:1/-1"':''}>${t}${k.startsWith('policy_')?`<textarea name="${k}" rows="4">${esc(s[k])}</textarea>`:`<input name="${k}" value="${esc(s[k])}">`}</label>`).join('')}<div class="f-act"><button>Lưu cấu hình</button><span id="so"></span></div></form>`;
+ $('#sf').onsubmit=async e=>{e.preventDefault();try{await call('/api/admin/settings','PUT',Object.fromEntries(new FormData(e.target)));$('#so').innerHTML='<span class="ok">Đã lưu cấu hình</span>'}catch(x){$('#so').innerHTML=`<span class="e">${esc(x.message)}</span>`}}}
 };
 window.bootAdmin=()=>call('/api/admin/me').then(u=>{me=u;shell()}).catch(()=>login());if(!window.PREVIEW)window.bootAdmin();
 </script>
