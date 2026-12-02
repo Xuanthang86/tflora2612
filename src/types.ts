@@ -22,11 +22,18 @@ export interface Env {
   IMAGEKIT_PUBLIC_KEY?: string;
   IMAGEKIT_URL_ENDPOINT?: string;
   GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
   FB_PAGE_ID?: string;
   FB_PAGE_ACCESS_TOKEN?: string;
   WINDSOR_API_KEY?: string;
   WINDSOR_ACCOUNT_ID?: string;
   WINDSOR_EXPORT_URL?: string;
+  GOOGLE_CLOUD_PROJECT_ID?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GOOGLE_REFRESH_TOKEN?: string;
+  GOOGLE_SERVICE_ACCOUNT_JSON?: string;
+  GOOGLE_DRIVE_FOLDER_ID?: string;
   GA4_PROPERTY_ID?: string;
   GA4_ACCESS_TOKEN?: string;
   GSC_SITE_URL?: string;

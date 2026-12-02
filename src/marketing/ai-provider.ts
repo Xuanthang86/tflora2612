@@ -1,15 +1,16 @@
 import { GoogleGenAI, Type } from '@google/genai/web';
 import type { Env, Row } from '../types';
-import { addDaysToDate } from './helpers';
-import { cleanImgArr, cleanTags, normImg, s, slugify } from '../utils';
+import { addDaysToDate, DEFAULT_GEMINI_MODEL, resolveGeminiModel, selectOwnerMedia } from './helpers';
+import { readMarketingConfigMap } from './google';
+import { cleanImgArr, cleanTags, norm, normImg, s, slugify } from '../utils';
 
-export const GEMINI_FREE_MODEL = 'gemini-4-hydrogen';
+export const GEMINI_FREE_MODEL = DEFAULT_GEMINI_MODEL;
 
 export interface AiGenerateResult {
   ok: boolean;
   provider: 'gemini';
   model: string;
-  code?: 'GEMINI_NOT_CONFIGURED' | 'GEMINI_QUOTA_EXCEEDED' | 'GEMINI_ERROR';
+  code?: 'GEMINI_NOT_CONFIGURED' | 'GEMINI_QUOTA_EXCEEDED' | 'GEMINI_VALIDATION_ERROR' | 'GEMINI_ERROR';
   error?: string;
   plan_summary?: string;
   items?: Row[];
@@ -22,6 +23,11 @@ function getGenAiClient(env: Env): GoogleGenAI | null {
     apiKey: key,
     httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
   });
+}
+
+export async function getConfiguredGeminiModel(env: Env): Promise<string> {
+  const cfg = await readMarketingConfigMap(env.DB);
+  return resolveGeminiModel(cfg.gemini_model || env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL);
 }
 
 function classifyGeminiErr(err: unknown): { code: 'GEMINI_QUOTA_EXCEEDED' | 'GEMINI_ERROR'; message: string } {
@@ -38,17 +44,20 @@ function classifyGeminiErr(err: unknown): { code: 'GEMINI_QUOTA_EXCEEDED' | 'GEM
   };
 }
 
+const ADS_PATTERN = /\b(facebook ads|chạy ads|chạy quảng cáo|boost post|promoted post|sponsored ad)\b/i;
+
 export async function generateWeekly22PlanWithGemini(
   env: Env,
   weekInfo: { weekKey: string; monthKey: string; startDate: string; endDate: string },
   focusNote = ''
 ): Promise<AiGenerateResult> {
+  const model = await getConfiguredGeminiModel(env);
   const ai = getGenAiClient(env);
   if (!ai) {
     return {
       ok: false,
       provider: 'gemini',
-      model: GEMINI_FREE_MODEL,
+      model,
       code: 'GEMINI_NOT_CONFIGURED',
       error:
         'Chưa cấu hình GEMINI_API_KEY trong Secrets của Cloudflare Worker hoặc file .env trên server. Hệ thống không tự giả lập nội dung AI khi thiếu khóa thật.',
@@ -60,11 +69,11 @@ export async function generateWeekly22PlanWithGemini(
     db.prepare('SELECT k,v FROM settings').all<Row>(),
     db.prepare('SELECT id,name,slug,description FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
     db.prepare('SELECT id,name,slug FROM post_categories WHERE active=1 ORDER BY sort,id').all<Row>(),
-    db.prepare("SELECT code,name,slug,category_id,price_mode,price FROM products WHERE COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 30").all<Row>(),
-    db.prepare("SELECT title,slug,category_id FROM posts WHERE COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 20").all<Row>(),
+    db.prepare("SELECT code,name,slug,category_id,price_mode,price FROM products WHERE COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 40").all<Row>(),
+    db.prepare("SELECT title,slug,category_id FROM posts WHERE COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 30").all<Row>(),
     db
       .prepare(
-        'SELECT id,url,filename,alt,caption,category_id,tags,keywords,usage_type,is_owner_photo FROM media ORDER BY COALESCE(is_owner_photo,1) DESC, id DESC LIMIT 80'
+        'SELECT id,url,filename,alt,caption,category_id,tags,keywords,usage_type,is_owner_photo FROM media ORDER BY COALESCE(is_owner_photo,1) DESC, id DESC LIMIT 100'
       )
       .all<Row>(),
   ]);
@@ -76,24 +85,27 @@ export async function generateWeekly22PlanWithGemini(
   const existingPosts = postRows.results;
   const mediaList = mediaRows.results;
 
-  const validMediaSet = new Set(mediaList.map((m) => String(m.url)));
-  const pickVerifiedMedia = (rawUrl: unknown, fallbackUsage: string, catId?: number | null): { url: string; warning: string } => {
+  const ownerMediaMap = new Map<string, Row>();
+  for (const m of mediaList) {
+    if (Number(m.is_owner_photo ?? 1) === 1 && m.url) {
+      ownerMediaMap.set(String(m.url), m);
+    }
+  }
+
+  const pickVerifiedMedia = (rawUrl: unknown, fallbackUsage: string, catId?: number | null, offset = 0): { url: string; warning: string; alt: string } => {
     const u = normImg(rawUrl);
-    if (u && (validMediaSet.has(u) || u.startsWith('/assets/'))) {
-      return { url: u, warning: '' };
+    if (u && ownerMediaMap.has(u)) {
+      const mRow = ownerMediaMap.get(u)!;
+      if (!catId || !mRow.category_id || Number(mRow.category_id) === Number(catId)) {
+        return { url: u, warning: '', alt: s(mRow.alt, 180) };
+      }
     }
-    const ownerCat = mediaList.find((m) => Number(m.is_owner_photo ?? 1) === 1 && catId && Number(m.category_id) === Number(catId));
-    if (ownerCat) return { url: String(ownerCat.url), warning: '' };
-    const ownerUsage = mediaList.find((m) => Number(m.is_owner_photo ?? 1) === 1 && m.usage_type === fallbackUsage);
-    if (ownerUsage) return { url: String(ownerUsage.url), warning: '' };
-    const anyOwner = mediaList.find((m) => Number(m.is_owner_photo ?? 1) === 1) || mediaList[0];
-    if (anyOwner) {
-      return {
-        url: String(anyOwner.url),
-        warning: 'Chưa có ảnh khớp hoàn toàn theo danh mục trong Thư viện; hệ thống tạm chọn ảnh thật sẵn có để bạn kiểm tra.',
-      };
+    if (u && u.startsWith('/assets/')) {
+      return { url: u, warning: '', alt: '' };
     }
-    return { url: '', warning: 'Thư viện ảnh chưa có ảnh phù hợp — cần tải ảnh thật lên trước khi xuất bản.' };
+    const sel = selectOwnerMedia(mediaList, fallbackUsage, catId, offset);
+    const matchedRow = sel.url ? ownerMediaMap.get(sel.url) : null;
+    return { url: sel.url, warning: sel.warning, alt: s(matchedRow?.alt, 180) };
   };
 
   const contextData = {
@@ -103,18 +115,20 @@ export async function generateWeekly22PlanWithGemini(
     focus_note: s(focusNote, 400),
     categories: categories.map((c) => ({ id: c.id, name: c.name, slug: c.slug })),
     post_categories: postCategories.map((c) => ({ id: c.id, name: c.name, slug: c.slug })),
-    existing_products_sample: existingProducts.slice(0, 15).map((p) => ({ code: p.code, name: p.name, slug: p.slug })),
-    existing_posts_sample: existingPosts.slice(0, 12).map((p) => ({ title: p.title, slug: p.slug })),
-    real_media_library: mediaList.map((m) => ({
-      url: m.url,
-      filename: m.filename,
-      alt: m.alt,
-      category_id: m.category_id,
-      tags: m.tags,
-      keywords: m.keywords,
-      usage_type: m.usage_type,
-      is_owner_photo: m.is_owner_photo,
-    })),
+    existing_products_sample: existingProducts.slice(0, 20).map((p) => ({ code: p.code, name: p.name, slug: p.slug })),
+    existing_posts_sample: existingPosts.slice(0, 15).map((p) => ({ title: p.title, slug: p.slug })),
+    real_media_library: mediaList
+      .filter((m) => Number(m.is_owner_photo ?? 1) === 1)
+      .map((m) => ({
+        url: m.url,
+        filename: m.filename,
+        alt: m.alt,
+        category_id: m.category_id,
+        tags: m.tags,
+        keywords: m.keywords,
+        usage_type: m.usage_type,
+        is_owner_photo: m.is_owner_photo,
+      })),
   };
 
   const schema = {
@@ -127,14 +141,13 @@ export async function generateWeekly22PlanWithGemini(
         description: 'Đúng 5 sản phẩm mới cho website T Flora.',
         items: {
           type: Type.OBJECT,
-          required: ['title', 'slug', 'category_id', 'price_mode', 'proposed_price', 'short_desc', 'description', 'seo_title', 'seo_desc', 'primary_keyword'],
+          required: ['title', 'slug', 'category_id', 'short_desc', 'description', 'seo_title', 'seo_desc', 'primary_keyword'],
           properties: {
             title: { type: Type.STRING },
             code_hint: { type: Type.STRING },
             slug: { type: Type.STRING },
             category_id: { type: Type.INTEGER },
-            price_mode: { type: Type.STRING },
-            proposed_price: { type: Type.INTEGER },
+            price_range: { type: Type.STRING },
             short_desc: { type: Type.STRING },
             description: { type: Type.STRING },
             flower_type: { type: Type.STRING },
@@ -143,7 +156,6 @@ export async function generateWeekly22PlanWithGemini(
             basket_items: { type: Type.STRING },
             fruit_types: { type: Type.STRING },
             occasion: { type: Type.STRING },
-            price_range: { type: Type.STRING },
             custom_note: { type: Type.STRING },
             verified_notes: { type: Type.STRING },
             primary_image_url: { type: Type.STRING },
@@ -225,17 +237,18 @@ export async function generateWeekly22PlanWithGemini(
 
   try {
     const res = await ai.models.generateContent({
-      model: GEMINI_FREE_MODEL,
+      model,
       contents: `Hãy lập kế hoạch Marketing tuần ${weekInfo.weekKey} (${weekInfo.startDate} đến ${weekInfo.endDate}) cho T Flora từ dữ liệu thật dưới đây:\n${JSON.stringify(contextData)}`,
       config: {
         systemInstruction: [
           'Bạn là chuyên gia Content & SEO Marketing cho thương hiệu hoa tươi và giỏ quà trái cây T Flora tại Việt Nam.',
-          'Bắt buộc tạo ĐÚNG 22 mục: 5 products, 5 website_posts, 5 care_guides, 7 fanpage_posts.',
+          'Bắt buộc tạo ĐÚNG 22 mục khác nhau: 5 products, 5 website_posts, 5 care_guides, 7 fanpage_posts.',
           'NGUYÊN TẮC TRUNG THỰC & AN TOÀN:',
-          '1. CHỈ sử dụng URL hình ảnh có trong real_media_library (ưu tiên is_owner_photo=1 và khớp category_id/tags). Tuyệt đối KHÔNG tự bịa URL bên ngoài.',
-          '2. Với sản phẩm: mọi thông số kỹ thuật hoặc giá bán đề xuất khi chưa có xác nhận thật phải ghi rõ ở verified_notes là "Thông số & giá đề xuất tham khảo — cần cửa hàng xác nhận". Không bịa chứng nhận hay cam kết y tế/nhập khẩu sai sự thật.',
-          '3. Bài viết website & bài kinh nghiệm phải dùng Markdown rõ H2 (##), H3 (###), danh sách gạch đầu dòng, giọng văn tự nhiên hữu ích cho người Việt, có liên kết nội bộ tới /san-pham, /tu-van hoặc /p/<slug> có thật trong context.',
-          '4. 7 bài Fanpage phải có đa dạng pillar: sales, story, care_tip, engagement; KHÔNG nhắc quảng cáo trả phí.',
+          '1. CHỈ sử dụng URL hình ảnh có trong real_media_library (ưu tiên khớp category_id/usage_type). Tuyệt đối KHÔNG tự bịa URL bên ngoài.',
+          '2. Với 5 sản phẩm: KHÔNG bịa giá cố định, KHÔNG bịa chứng nhận hữu cơ/nhập khẩu sai sự thật. Chỉ gợi ý khoảng giá tham khảo trong price_range và ghi chú cần chủ shop xác nhận.',
+          '3. Bài viết website & bài kinh nghiệm phải dài tối thiểu 250 ký tự, có Markdown H2 (## ), H3 (### ), danh sách gạch đầu dòng, đầy đủ seo_title, seo_desc, image_alt và ít nhất 1 liên kết nội bộ tới /san-pham, /tu-van hoặc /p/<slug> có thật.',
+          '4. 7 bài Fanpage phải khác biệt hoàn toàn về tiêu đề & nội dung caption, đa dạng pillar (sales, story, care_tip, engagement), tuyệt đối KHÔNG nhắc đến chạy quảng cáo trả phí / Facebook Ads / Boost post.',
+          '5. Không tạo trùng tên hoặc trùng slug với existing_products_sample và existing_posts_sample.',
         ].join('\n'),
         responseMimeType: 'application/json',
         responseSchema: schema,
@@ -243,20 +256,67 @@ export async function generateWeekly22PlanWithGemini(
     });
 
     const parsed = JSON.parse(res.text || '{}') as Row;
-    const products = Array.isArray(parsed.products) ? parsed.products.slice(0, 5) : [];
-    const websitePosts = Array.isArray(parsed.website_posts) ? parsed.website_posts.slice(0, 5) : [];
-    const careGuides = Array.isArray(parsed.care_guides) ? parsed.care_guides.slice(0, 5) : [];
-    const fanpagePosts = Array.isArray(parsed.fanpage_posts) ? parsed.fanpage_posts.slice(0, 7) : [];
+    const products = Array.isArray(parsed.products) ? parsed.products : [];
+    const websitePosts = Array.isArray(parsed.website_posts) ? parsed.website_posts : [];
+    const careGuides = Array.isArray(parsed.care_guides) ? parsed.care_guides : [];
+    const fanpagePosts = Array.isArray(parsed.fanpage_posts) ? parsed.fanpage_posts : [];
 
-    if (products.length < 5 || websitePosts.length < 5 || careGuides.length < 5 || fanpagePosts.length < 7) {
+    if (products.length !== 5 || websitePosts.length !== 5 || careGuides.length !== 5 || fanpagePosts.length !== 7) {
       return {
         ok: false,
         provider: 'gemini',
-        model: GEMINI_FREE_MODEL,
-        code: 'GEMINI_ERROR',
-        error: `Gemini trả về thiếu số lượng chuẩn 22 mục (nhận được ${products.length} SP, ${websitePosts.length} bài web, ${careGuides.length} kinh nghiệm, ${fanpagePosts.length} Fanpage). Vui lòng thử tạo lại.`,
+        model,
+        code: 'GEMINI_VALIDATION_ERROR',
+        error: `Gemini trả về sai số lượng chuẩn 22 mục (5/5/5/7), nhận được ${products.length} SP, ${websitePosts.length} bài web, ${careGuides.length} kinh nghiệm, ${fanpagePosts.length} Fanpage. Vui lòng thử tạo lại.`,
       };
     }
+
+    // Strict deduplication & quality checks
+    const seenTitles = new Set<string>();
+    let duplicateTitles = 0;
+    for (const grp of [products, websitePosts, careGuides, fanpagePosts]) {
+      for (const x of grp) {
+        const nt = norm(s(x.title, 200));
+        if (!nt || seenTitles.has(nt)) duplicateTitles++;
+        else seenTitles.add(nt);
+      }
+    }
+    if (duplicateTitles > 0) {
+      return {
+        ok: false,
+        provider: 'gemini',
+        model,
+        code: 'GEMINI_VALIDATION_ERROR',
+        error: `Gemini trả về ${duplicateTitles} mục bị trống hoặc trùng lặp tiêu đề trong cùng tuần. Hệ thống từ chối lưu và không tạo dữ liệu giả.`,
+      };
+    }
+
+    const fbCaptions = new Set<string>();
+    for (const fp of fanpagePosts) {
+      const cap = norm(s(fp.caption, 1000));
+      if (!cap || cap.length < 30 || fbCaptions.has(cap)) {
+        return {
+          ok: false,
+          provider: 'gemini',
+          model,
+          code: 'GEMINI_VALIDATION_ERROR',
+          error: 'Nội dung 7 bài Fanpage bị trùng lặp hoặc quá ngắn. Vui lòng tạo lại để đảm bảo mỗi ngày 1 góc tiếp cận khác nhau.',
+        };
+      }
+      if (ADS_PATTERN.test(String(fp.caption || '')) || ADS_PATTERN.test(String(fp.title || ''))) {
+        return {
+          ok: false,
+          provider: 'gemini',
+          model,
+          code: 'GEMINI_VALIDATION_ERROR',
+          error: 'Nội dung Fanpage do AI sinh có chứa từ khóa quảng cáo trả phí (Ads/Boost). Hệ thống đã chặn để giữ chuẩn Organic.',
+        };
+      }
+      fbCaptions.add(cap);
+    }
+
+    const existingProdSlugs = new Set(existingProducts.map((p) => String(p.slug || '')));
+    const existingPostSlugs = new Set(existingPosts.map((p) => String(p.slug || '')));
 
     const defaultCatId = categories[0]?.id ? Number(categories[0].id) : null;
     const catIds = new Set(categories.map((c) => Number(c.id)));
@@ -268,29 +328,56 @@ export async function generateWeekly22PlanWithGemini(
 
     const items: Row[] = [];
     let order = 1;
+    const usedSlugs = new Set<string>();
+
+    const makeUniqueSlug = (base: string, blocked: Set<string>): string => {
+      const clean = slugify(base) || 't-flora-item';
+      if (!blocked.has(clean) && !usedSlugs.has(clean)) {
+        usedSlugs.add(clean);
+        return clean;
+      }
+      for (let i = 2; i < 30; i++) {
+        const cand = `${clean.slice(0, 88)}-${i}`;
+        if (!blocked.has(cand) && !usedSlugs.has(cand)) {
+          usedSlugs.add(cand);
+          return cand;
+        }
+      }
+      const cand = `${clean.slice(0, 75)}-${weekInfo.weekKey.toLowerCase()}-${order}`;
+      usedSlugs.add(cand);
+      return cand;
+    };
 
     products.forEach((pr: Row, idx: number) => {
       const cid = catIds.has(Number(pr.category_id)) ? Number(pr.category_id) : defaultCatId;
-      const cover = pickVerifiedMedia(pr.primary_image_url, 'product', cid);
+      const cover = pickVerifiedMedia(pr.primary_image_url, 'product', cid, idx);
       const galArr = Array.isArray(pr.gallery_urls)
-        ? pr.gallery_urls.map((u: unknown) => pickVerifiedMedia(u, 'product', cid).url).filter(Boolean)
+        ? pr.gallery_urls
+            .map((u: unknown) => {
+              const nu = normImg(u);
+              return nu && ownerMediaMap.has(nu) ? nu : '';
+            })
+            .filter(Boolean)
         : [];
       const mergedGal = Array.from(new Set([cover.url, ...galArr].filter(Boolean))).slice(0, 6);
-      const title = s(pr.title, 200) || `Sản phẩm AI tuần ${weekInfo.weekKey} #${idx + 1}`;
+      const title = s(pr.title, 200);
+      const slug = makeUniqueSlug(s(pr.slug) || title, existingProdSlugs);
+
+      // Products ALWAYS default to 'contact', proposed_price = 0, specs_verified = 0, price_approved = 0
       items.push({
         item_order: order++,
         item_type: 'product',
         title,
-        slug: slugify(s(pr.slug) || title),
+        slug,
         category_id: cid,
         post_category_id: null,
-        proposed_price: Math.max(0, Math.round(Number(pr.proposed_price) || 0)),
-        price_mode: pr.price_mode === 'fixed' && Number(pr.proposed_price) > 0 ? 'fixed' : 'contact',
+        proposed_price: 0,
+        price_mode: 'contact',
         specs_verified: 0,
         verified_notes:
-          s(pr.verified_notes, 400) ||
           cover.warning ||
-          'Giá & thông số do AI đề xuất — chủ shop cần kiểm tra thông số thật và xác nhận trước khi xuất bản.',
+          s(pr.verified_notes, 350) ||
+          'Thông số & khoảng giá do AI đề xuất — chủ shop cần kiểm tra thông số thật và xác nhận giá trước khi xuất bản.',
         primary_keyword: s(pr.primary_keyword, 120),
         secondary_keywords: s(pr.secondary_keywords, 300),
         seo_title: s(pr.seo_title, 120) || `${title} – T Flora`,
@@ -310,20 +397,35 @@ export async function generateWeekly22PlanWithGemini(
           occasion: s(pr.occasion, 200),
           price_range: s(pr.price_range, 120),
           custom_note: s(pr.custom_note, 300),
+          stock_qty: 0,
+          image_alt: cover.alt || title,
         },
       });
     });
 
-    const mapArticle = (art: Row, idx: number, type: 'post' | 'care_guide', defaultPcat: unknown) => {
+    const validateAndMapArticle = (art: Row, idx: number, type: 'post' | 'care_guide', defaultPcat: unknown): string | null => {
       const pcid = postCatIds.has(Number(art.post_category_id)) ? Number(art.post_category_id) : (defaultPcat ? Number(defaultPcat) : null);
-      const pic = pickVerifiedMedia(art.image_url, 'post', null);
-      const title = s(art.title, 200) || `Bài viết AI #${idx + 1}`;
+      const pic = pickVerifiedMedia(art.image_url, 'post', null, type === 'care_guide' ? idx + 5 : idx);
+      const title = s(art.title, 200);
+      const slug = makeUniqueSlug(s(art.slug) || title, existingPostSlugs);
+      let md = s(art.content_markdown, 25000);
+
+      if (!md || md.length < 180) {
+        return `Bài viết "${title}" quá ngắn (${md.length} ký tự).`;
+      }
+      if (!/^##\s+/m.test(md)) {
+        md = `## ${title}\n\n${md}`;
+      }
+      if (!/\]\(\//.test(md)) {
+        md += `\n\n### Xem thêm tại T Flora\n\n- Khám phá các mẫu mới nhất tại [Sản phẩm T Flora](/san-pham) hoặc [Liên hệ tư vấn thiết kế](/tu-van).`;
+      }
+
       const dayOff = Math.max(0, Math.min(6, Number(art.day_offset ?? idx)));
       items.push({
         item_order: order++,
         item_type: type,
         title,
-        slug: slugify(s(art.slug) || title),
+        slug,
         category_id: null,
         post_category_id: pcid,
         proposed_price: 0,
@@ -340,34 +442,51 @@ export async function generateWeekly22PlanWithGemini(
         payload: {
           excerpt: s(art.excerpt, 500),
           tags: cleanTags(art.tags || art.secondary_keywords || ''),
-          image_alt: s(art.image_alt, 200) || title,
-          content: s(art.content_markdown, 25000),
+          image_alt: s(art.image_alt, 200) || pic.alt || title,
+          content: md,
         },
       });
+      return null;
     };
 
-    websitePosts.forEach((a: Row, i: number) => mapArticle(a, i, 'post', postCatNew));
-    careGuides.forEach((a: Row, i: number) => mapArticle(a, i, 'care_guide', postCatCare));
+    for (let i = 0; i < websitePosts.length; i++) {
+      const errMsg = validateAndMapArticle(websitePosts[i], i, 'post', postCatNew);
+      if (errMsg) {
+        return { ok: false, provider: 'gemini', model, code: 'GEMINI_VALIDATION_ERROR', error: errMsg };
+      }
+    }
+    for (let i = 0; i < careGuides.length; i++) {
+      const errMsg = validateAndMapArticle(careGuides[i], i, 'care_guide', postCatCare);
+      if (errMsg) {
+        return { ok: false, provider: 'gemini', model, code: 'GEMINI_VALIDATION_ERROR', error: errMsg };
+      }
+    }
 
     fanpagePosts.forEach((fp: Row, idx: number) => {
       const dayOff = Math.max(0, Math.min(6, Number(fp.day_offset ?? idx)));
       const imgs = Array.isArray(fp.image_urls)
-        ? fp.image_urls.map((u: unknown) => pickVerifiedMedia(u, 'fanpage', null).url).filter(Boolean)
+        ? fp.image_urls
+            .map((u: unknown) => {
+              const nu = normImg(u);
+              return nu && ownerMediaMap.has(nu) ? nu : '';
+            })
+            .filter(Boolean)
         : [];
-      const firstImg = imgs[0] || pickVerifiedMedia('', 'fanpage', null).url;
+      const fallback = imgs.length ? null : pickVerifiedMedia('', 'fanpage', null, idx);
+      const firstImg = imgs[0] || fallback?.url || '';
       const gallery = imgs.length ? imgs : firstImg ? [firstImg] : [];
       const timeStr = /^\d{2}:\d{2}$/.test(String(fp.suggested_time || '')) ? String(fp.suggested_time) : '19:30';
       items.push({
         item_order: order++,
         item_type: 'fanpage',
-        title: s(fp.title, 200) || `Bài Fanpage ngày ${idx + 1}`,
+        title: s(fp.title, 200),
         slug: '',
         category_id: null,
         post_category_id: null,
         proposed_price: 0,
         price_mode: 'contact',
         specs_verified: 1,
-        verified_notes: firstImg ? '' : 'Chưa có ảnh từ thư viện cho bài Fanpage này.',
+        verified_notes: firstImg ? fallback?.warning || '' : 'Chưa có ảnh thật (is_owner_photo=1) phù hợp cho bài Fanpage này.',
         primary_keyword: '',
         secondary_keywords: '',
         seo_title: '',
@@ -388,7 +507,7 @@ export async function generateWeekly22PlanWithGemini(
     return {
       ok: true,
       provider: 'gemini',
-      model: GEMINI_FREE_MODEL,
+      model,
       plan_summary: s(parsed.plan_summary, 1000),
       items,
     };
@@ -397,7 +516,7 @@ export async function generateWeekly22PlanWithGemini(
     return {
       ok: false,
       provider: 'gemini',
-      model: GEMINI_FREE_MODEL,
+      model,
       code: info.code,
       error: info.message,
     };
@@ -407,23 +526,37 @@ export async function generateWeekly22PlanWithGemini(
 export async function generateMonthlyReportWithGemini(
   env: Env,
   reportPayload: Row
-): Promise<{ ok: boolean; ai_summary?: string; next_month_plan?: Row; error?: string }> {
+): Promise<{ ok: boolean; model?: string; ai_summary?: string; next_month_plan?: Row; error?: string }> {
+  const model = await getConfiguredGeminiModel(env);
   const ai = getGenAiClient(env);
   if (!ai) {
     return {
       ok: false,
+      model,
       error: 'Chưa cấu hình GEMINI_API_KEY trên server nên chưa thể sinh phân tích AI cho báo cáo tháng.',
     };
   }
 
   const schema = {
     type: Type.OBJECT,
-    required: ['executive_summary', 'highlights', 'gaps_and_missing_connections', 'next_month_focus', 'next_month_themes'],
+    required: [
+      'executive_summary',
+      'highlights',
+      'underperforming_points',
+      'gaps_and_missing_connections',
+      'seo_assessment',
+      'fanpage_assessment',
+      'focus',
+      'next_month_themes',
+    ],
     properties: {
       executive_summary: { type: Type.STRING },
       highlights: { type: Type.ARRAY, items: { type: Type.STRING } },
+      underperforming_points: { type: Type.ARRAY, items: { type: Type.STRING } },
       gaps_and_missing_connections: { type: Type.ARRAY, items: { type: Type.STRING } },
-      next_month_focus: { type: Type.STRING },
+      seo_assessment: { type: Type.STRING },
+      fanpage_assessment: { type: Type.STRING },
+      focus: { type: Type.STRING },
       next_month_themes: {
         type: Type.ARRAY,
         items: {
@@ -442,11 +575,11 @@ export async function generateMonthlyReportWithGemini(
 
   try {
     const res = await ai.models.generateContent({
-      model: GEMINI_FREE_MODEL,
-      contents: `Hãy tổng hợp báo cáo Marketing tháng ${reportPayload.month_key} dựa CHỈ trên số liệu thực tế sau (tuyệt đối không tự bịa số liệu của các nguồn đang "Chưa kết nối"):\n${JSON.stringify(reportPayload)}`,
+      model,
+      contents: `Hãy tổng hợp báo cáo Marketing tháng ${reportPayload.month_key} dựa CHỈ trên số liệu thực tế sau (tuyệt đối không tự bịa số liệu của các nguồn đang chưa kết nối hoặc trống dữ liệu):\n${JSON.stringify(reportPayload)}`,
       config: {
         systemInstruction:
-          'Bạn là cố vấn tăng trưởng Marketing cho T Flora. Chỉ phân tích trên dữ liệu thật được cung cấp. Nếu GA4, Search Console hoặc Facebook Insights chưa kết nối, phải nêu rõ là chưa có dữ liệu đo lường từ nguồn đó và đề xuất kế hoạch tháng tới dựa trên dữ liệu bán hàng & nội dung D1 hiện có.',
+          'Bạn là cố vấn tăng trưởng Marketing cho T Flora. Chỉ phân tích trên dữ liệu thật được cung cấp. Nếu GA4, Search Console hoặc Facebook Insights chưa kết nối hoặc không có dữ liệu (empty_data), phải nêu rõ trong gaps_and_missing_connections và đề xuất kế hoạch tháng tới thực tế cho hoa tươi & giỏ quà trái cây.',
         responseMimeType: 'application/json',
         responseSchema: schema,
       },
@@ -454,18 +587,23 @@ export async function generateMonthlyReportWithGemini(
     const parsed = JSON.parse(res.text || '{}') as Row;
     return {
       ok: true,
-      ai_summary: s(parsed.executive_summary, 2500),
+      model,
+      ai_summary: s(parsed.executive_summary, 3000),
       next_month_plan: {
+        model,
         highlights: Array.isArray(parsed.highlights) ? parsed.highlights.slice(0, 6) : [],
+        underperforming_points: Array.isArray(parsed.underperforming_points) ? parsed.underperforming_points.slice(0, 6) : [],
         gaps_and_missing_connections: Array.isArray(parsed.gaps_and_missing_connections)
           ? parsed.gaps_and_missing_connections.slice(0, 6)
           : [],
-        next_month_focus: s(parsed.next_month_focus, 1000),
+        seo_assessment: s(parsed.seo_assessment, 1000),
+        fanpage_assessment: s(parsed.fanpage_assessment, 1000),
+        focus: s(parsed.focus, 1000),
         next_month_themes: Array.isArray(parsed.next_month_themes) ? parsed.next_month_themes.slice(0, 4) : [],
       },
     };
   } catch (err) {
     const info = classifyGeminiErr(err);
-    return { ok: false, error: info.message };
+    return { ok: false, model, error: info.message };
   }
 }

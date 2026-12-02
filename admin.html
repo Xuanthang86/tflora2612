@@ -1584,33 +1584,36 @@ async set(){
   if(canW)$('#sf').onsubmit=async e=>{e.preventDefault();const payload=Object.fromEntries(new FormData(e.target));try{await call('/api/admin/settings','PUT',payload);siteCfg={...siteCfg,...payload};renderAdminFooter(siteCfg);toast('Đã lưu cấu hình')}catch(x){toast(x.message,'err')}};
 },
 
-async mkt(subTab='plans',planId=null,typeFilter='all'){
+async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
   const MKT_ST={draft:'Bản nháp',pending_review:'Chờ duyệt',approved:'Đã duyệt',scheduled:'Đã lên lịch',published:'Đã xuất bản',partial:'Xuất bản 1 phần',failed:'Lỗi xuất bản'};
   const MKT_CLS={draft:'mut',pending_review:'warn',approved:'',scheduled:'',published:'',partial:'warn',failed:'dg'};
   const MKT_TP={product:'Sản phẩm',post:'Bài website',care_guide:'Kinh nghiệm',fanpage:'Fanpage FB'};
-  const canReadMkt=can('marketing.read'),canW=can('marketing.write'),canApp=can('marketing.approve'),canPub=can('marketing.publish'),canRep=can('reports.read');
+  const FB_ST={published:'Đã đăng FB',scheduled:'Đã hẹn giờ FB',cancelled:'Đã hủy trên FB',failed:'Lỗi đăng FB',unknown:'Chưa rõ trạng thái FB'};
+  const canReadMkt=can('marketing.read'),canW=can('marketing.write'),canApp=can('marketing.approve'),canPub=can('marketing.publish'),canRep=can('reports.read'),canSet=can('settings.write');
+  const canGoogleEdit=canApp||canSet;
   if(!canReadMkt&&canRep&&subTab==='plans')subTab='reports';
 
   let stOverview=null;
   if(canReadMkt){try{stOverview=await call('/api/admin/marketing/status')}catch{}}
   const prov=stOverview?.providers||{};
 
-  const tabBar=`${pageHd('Trung tâm AI Marketing','Lập kế hoạch 22 nội dung/tuần (5 sản phẩm, 5 bài viết, 5 kinh nghiệm, 7 Fanpage), duyệt tập trung 1 lần, theo dõi trạng thái và báo cáo cuối tháng.')}
+  const tabBar=`${pageHd('Trung tâm AI Marketing','Lập kế hoạch 22 nội dung/tuần (5 sản phẩm, 5 bài viết, 5 kinh nghiệm, 7 Fanpage), kiểm chứng thông số/giá, duyệt tập trung 1 lần, tự động hóa & xuất Google Drive.')}
   <div class="mkt-tabs">
-    ${canReadMkt?`<button type="button" class="${subTab==='plans'?'on':'g'}" data-mt="plans">Kế hoạch tuần & Tự động hóa</button>`:''}
-    ${canReadMkt?`<button type="button" class="${subTab==='detail'?'on':'g'}" data-mt="detail">Biên tập & Duyệt 22 mục</button>`:''}
-    ${canRep?`<button type="button" class="${subTab==='reports'?'on':'g'}" data-mt="reports">Báo cáo cuối tháng</button>`:''}
-    ${canReadMkt?`<button type="button" class="${subTab==='logs'?'on':'g'}" data-mt="logs">Nhật ký AI Marketing</button>`:''}
+    ${canReadMkt?`<button type="button" class="${subTab==='plans'?'on':'g'}" data-mt="plans">Kế hoạch tuần</button>`:''}
+    ${canReadMkt?`<button type="button" class="${subTab==='detail'?'on':'g'}" data-mt="detail">Biên tập, Duyệt & Lịch</button>`:''}
+    ${canRep?`<button type="button" class="${subTab==='reports'?'on':'g'}" data-mt="reports">Báo cáo tháng</button>`:''}
+    ${(canReadMkt||canRep)?`<button type="button" class="${subTab==='google'?'on':'g'}" data-mt="google">Google (GA4 / GSC / Drive)</button>`:''}
+    ${canReadMkt?`<button type="button" class="${subTab==='automation'?'on':'g'}" data-mt="automation">Tự động hóa & Cron</button>`:''}
+    ${canReadMkt?`<button type="button" class="${subTab==='logs'?'on':'g'}" data-mt="logs">Nhật ký & Lỗi</button>`:''}
   </div>`;
 
   const provBar=stOverview?`<div class="mkt-prov">
     <div class="mkt-prov-c"><div class="row"><b>Gemini AI</b><span class="bd ${prov.gemini_configured?'':'mut'}">${prov.gemini_configured?'Đã kết nối':'Chưa cấu hình'}</span></div><small>Model: ${esc(prov.gemini_model||'gemini-4-hydrogen')}</small></div>
-    <div class="mkt-prov-c"><div class="row"><b>Fanpage Organic</b><span class="bd ${prov.meta_configured?'':'mut'}">${prov.meta_configured?'Meta Graph v21.0':'Chưa kết nối'}</span></div><small>Chỉ đăng bài tự nhiên, chặn Ads</small></div>
-    <div class="mkt-prov-c"><div class="row"><b>Windsor.ai</b><span class="bd ${prov.windsor_configured?'':'mut'}">${prov.windsor_configured?'Đã kết nối':'Chưa kết nối'}</span></div><small>Hỗ trợ số liệu & social export</small></div>
-    <div class="mkt-prov-c"><div class="row"><b>GA4 & Search Console</b><span class="bd ${(prov.ga4_configured||prov.gsc_configured)?'':'mut'}">${prov.ga4_configured&&prov.gsc_configured?'GA4 + GSC OK':prov.ga4_configured?'Chỉ có GA4':prov.gsc_configured?'Chỉ có GSC':'Chưa kết nối'}</span></div><small>Dữ liệu thực tế, không tạo giả</small></div>
-    <div class="mkt-prov-c"><div class="row"><b>Cron tự động</b><span class="bd ${prov.cron_secret_configured?'':'mut'}">${prov.cron_secret_configured?'Sẵn sàng':'Chưa đặt secret'}</span></div><small>Tuần hiện tại: ${esc(stOverview.current_week?.weekKey||'')}</small></div>
-  </div>
-  <details style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:600;color:var(--leaf-d);font-size:13px">Hướng dẫn cấu hình kết nối (Cloudflare Worker Secrets / .env)</summary><div class="bulk-note" style="margin-top:6px">Các khóa kết nối được lưu bảo mật ở phía máy chủ (Cloudflare Secrets hoặc <code>.env</code>), không nhập trên trình duyệt: <code>GEMINI_API_KEY</code>, <code>FB_PAGE_ID</code>, <code>FB_PAGE_ACCESS_TOKEN</code>, <code>WINDSOR_API_KEY</code>, <code>GA4_PROPERTY_ID</code>, <code>GA4_ACCESS_TOKEN</code>, <code>GSC_SITE_URL</code>, <code>GSC_ACCESS_TOKEN</code>, <code>MARKETING_CRON_SECRET</code>.</div></details>`:'';
+    <div class="mkt-prov-c"><div class="row"><b>Fanpage Organic</b><span class="bd ${prov.meta_configured?'':'mut'}">${prov.meta_configured?'Meta Graph v21.0':'Chưa kết nối'}</span></div><small>Chỉ đăng tự nhiên, chặn Ads/Boost</small></div>
+    <div class="mkt-prov-c"><div class="row"><b>Google (GA4 / GSC)</b><span class="bd ${(prov.ga4_configured||prov.gsc_configured)?'':'mut'}">${prov.ga4_configured&&prov.gsc_configured?'GA4 + GSC OK':prov.ga4_configured?'Chỉ có GA4':prov.gsc_configured?'Chỉ có GSC':'Chưa kết nối'}</span></div><small>Auth: ${esc(prov.google_auth_method||'unconfigured')}</small></div>
+    <div class="mkt-prov-c"><div class="row"><b>Google Drive Export</b><span class="bd ${prov.drive_configured?'':'mut'}">${prov.drive_configured?'Đã cấu hình':'Chưa kết nối'}</span></div><small>Xuất báo cáo & kế hoạch (non-PII)</small></div>
+    <div class="mkt-prov-c"><div class="row"><b>GitHub Actions Cron</b><span class="bd ${prov.cron_secret_configured?'':'mut'}">${prov.cron_secret_configured?'Sẵn sàng':'Chưa đặt secret'}</span></div><small>Tuần hiện tại: ${esc(stOverview.current_week?.weekKey||'')}</small></div>
+  </div>`:'';
 
   const openItemEditor=async(item,curPlan)=>{
     const [catList,pcatList]=await Promise.all([call('/api/admin/categories').catch(()=>[]),call('/api/admin/x/post-categories').catch(()=>[])]);
@@ -1618,7 +1621,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
     let galList=Array.isArray(item.gallery)&&item.gallery.length?item.gallery.slice():(item.image_url?[item.image_url]:[]);
     const isProd=item.item_type==='product',isFb=item.item_type==='fanpage',isPost=!isProd&&!isFb;
     const lockedPub=item.status==='published';
-    const reappWarn=(Number(item.approved_revision||0)>0&&['approved','scheduled','failed'].includes(item.status))?'<div class="mkt-warn">Mục này đã từng được duyệt. Nếu bạn thay đổi nội dung rồi lưu, hệ thống sẽ tự tăng revision và chuyển về <b>Chờ duyệt lại</b> trước khi xuất bản.</div>':'';
+    const reappWarn=(Number(item.approved_revision||0)>0&&['approved','scheduled','failed'].includes(item.status))?'<div class="mkt-warn">Mục này đã từng được duyệt. Nếu bạn thay đổi nội dung hoặc trạng thái xác minh rồi lưu, hệ thống sẽ tự tăng revision và chuyển về <b>Chờ duyệt lại</b>.</div>':'';
 
     const bodyHtml=`${reappWarn}
     <form id="mk-ed-f" class="f" style="margin:0;box-shadow:none;border:0;padding:0">
@@ -1630,15 +1633,17 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
       <label>Từ khóa chính (SEO)<input name="primary_keyword" value="${esc(item.primary_keyword||'')}" ${lockedPub?'disabled':''}></label>
       <label>Từ khóa phụ<input name="secondary_keywords" value="${esc(item.secondary_keywords||'')}" ${lockedPub?'disabled':''}></label>
       ${!isFb?`<label>SEO Title<input name="seo_title" value="${esc(item.seo_title||'')}" ${lockedPub?'disabled':''}></label>
-      <label>SEO Description<input name="seo_desc" value="${esc(item.seo_desc||'')}" ${lockedPub?'disabled':''}></label>`:''}
+      <label>SEO Description<input name="seo_desc" value="${esc(item.seo_desc||'')}" ${lockedPub?'disabled':''}></label>
+      <label>Alt mô tả ảnh (SEO)<input name="image_alt" value="${esc(pay.image_alt||item.title||'')}" ${lockedPub?'disabled':''}></label>`:''}
       <label style="grid-column:1/-1">Ảnh chính (ưu tiên ảnh thật từ Thư viện T Flora)<div class="row"><input name="image_url" id="mk-im" value="${esc(item.image_url||'')}" style="flex:1" ${lockedPub?'disabled':''}><button type="button" class="g" id="mk-pick1" ${lockedPub?'disabled':''}>Chọn từ Thư viện</button><button type="button" class="g" id="mk-pickm" ${lockedPub?'disabled':''}>+ Nhiều ảnh (${galList.length})</button></div><div id="mk-gal-s" class="gal-strip"></div></label>
       ${isProd?`
-        <label>Chế độ giá<select name="price_mode" ${lockedPub?'disabled':''}><option value="contact" ${item.price_mode!=='fixed'?'selected':''}>Giá liên hệ (an toàn nếu chưa chốt giá)</option><option value="fixed" ${item.price_mode==='fixed'?'selected':''}>Giá bán cụ thể</option></select></label>
+        <label>Chế độ giá<select name="price_mode" ${lockedPub?'disabled':''}><option value="contact" ${item.price_mode!=='fixed'?'selected':''}>Giá liên hệ (mặc định an toàn)</option><option value="fixed" ${item.price_mode==='fixed'?'selected':''}>Giá bán cụ thể</option></select></label>
         <label>Giá bán đề xuất (VNĐ)<input name="proposed_price" type="number" min="0" value="${Number(item.proposed_price||0)}" ${lockedPub?'disabled':''}></label>
+        <label>Số lượng tồn kho ban đầu<input name="stock_qty" type="number" min="0" value="${Number(pay.stock_qty??0)}" ${lockedPub?'disabled':''}></label>
         <label style="grid-column:1/-1">Mô tả ngắn<input name="short_desc" value="${esc(pay.short_desc||'')}" ${lockedPub?'disabled':''}></label>
         <label style="grid-column:1/-1">Mô tả chi tiết sản phẩm<textarea name="description" rows="4" ${lockedPub?'disabled':''}>${esc(pay.description||'')}</textarea></label>
         <div class="sec-box">
-          <h4>Thông số sản phẩm (cần xác minh thực tế với cửa hàng trước khi bán)</h4>
+          <h4>Thông số sản phẩm (bắt buộc xác minh thực tế trước khi được duyệt xuất bản)</h4>
           <label>Loại hoa chính<input name="flower_type" value="${esc(pay.flower_type||'')}" ${lockedPub?'disabled':''}></label>
           <label>Màu sắc<input name="color" value="${esc(pay.color||'')}" ${lockedPub?'disabled':''}></label>
           <label>Kích thước<input name="size" value="${esc(pay.size||'')}" ${lockedPub?'disabled':''}></label>
@@ -1646,8 +1651,8 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
           <label>Phụ kiện đi kèm<input name="basket_items" value="${esc(pay.basket_items||'')}" ${lockedPub?'disabled':''}></label>
           <label>Dịp tặng<input name="occasion" value="${esc(pay.occasion||'')}" ${lockedPub?'disabled':''}></label>
           <label>Phân khúc giá<input name="price_range" value="${esc(pay.price_range||'')}" ${lockedPub?'disabled':''}></label>
-          <label class="rem-row" style="grid-column:1/-1"><input type="checkbox" name="specs_verified" ${item.specs_verified?'checked':''} ${lockedPub?'disabled':''}><span>Đã xác minh thông số, thành phần & giá đúng thực tế cửa hàng T Flora</span></label>
-          <label style="grid-column:1/-1">Ghi chú kiểm chứng của chủ shop<input name="verified_notes" value="${esc(item.verified_notes||'')}" placeholder="Ví dụ: Đã kiểm tra ảnh thật và báo giá thực tế" ${lockedPub?'disabled':''}></label>
+          <label class="rem-row" style="grid-column:1/-1"><input type="checkbox" name="specs_verified" ${item.specs_verified?'checked':''} ${lockedPub?'disabled':''}><span>Đã xác minh thông số & thành phần đúng thực tế cửa hàng T Flora (<code>specs_verified</code>)</span></label>
+          <label style="grid-column:1/-1">Ghi chú kiểm chứng của chủ shop<input name="verified_notes" value="${esc(item.verified_notes||'')}" placeholder="Ví dụ: Đã kiểm tra ảnh thật và xác nhận thông số" ${lockedPub?'disabled':''}></label>
         </div>
       `:''}
       ${isPost?`
@@ -1711,9 +1716,12 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
         nextPayload.basket_items=fd.get('basket_items')||'';
         nextPayload.occasion=fd.get('occasion')||'';
         nextPayload.price_range=fd.get('price_range')||'';
+        nextPayload.stock_qty=Number(fd.get('stock_qty')||0);
+        nextPayload.image_alt=fd.get('image_alt')||'';
       }else if(isPost){
         nextPayload.excerpt=fd.get('excerpt')||'';
         nextPayload.content=fd.get('content')||'';
+        nextPayload.image_alt=fd.get('image_alt')||'';
       }else if(isFb){
         nextPayload.caption=fd.get('caption')||'';
         nextPayload.cta=fd.get('cta')||'';
@@ -1742,7 +1750,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
       try{
         await call('/api/admin/marketing/items/'+item.id,'PUT',bodyObj);
         closeMktModal();
-        await V.mkt('detail',curPlan.id,typeFilter);
+        await V.mkt('detail',curPlan.id,typeFilter,extraArg);
         toast('Đã lưu nội dung Marketing!');
       }catch(x){toast(x.message,'err')}
     };
@@ -1752,14 +1760,16 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
     const res=await call('/api/admin/marketing/plans');
     const plans=res.items||[];
     const defWk=stOverview?.current_week?.weekKey||'';
+    const curModel=prov.gemini_model||'gemini-4-hydrogen';
     $('#v').innerHTML=`${tabBar}${provBar}
     ${canW?`<form class="f" id="mk-gen-f">
       <label>Tuần ISO (YYYY-Www)<input name="week_key" id="mk-wk" value="${esc(defWk)}" placeholder="2026-W49" required></label>
-      <label style="grid-column:span 2">Chủ đề / Từ khóa ưu tiên trong tuần (tùy chọn)<input name="focus_note" id="mk-focus" placeholder="Ví dụ: Hoa khai trương hồng phát, giỏ nho mẫu đơn, chăm sóc lan hồ điệp"></label>
+      <label>Chủ đề / Từ khóa ưu tiên trong tuần (tùy chọn)<input name="focus_note" id="mk-focus" placeholder="Ví dụ: Hoa khai trương, giỏ nho mẫu đơn, chăm sóc lan hồ điệp"></label>
+      <label>Model Gemini AI${canGoogleEdit?`<div class="row"><select id="mk-model" style="flex:1"><option value="gemini-4-hydrogen" ${curModel==='gemini-4-hydrogen'?'selected':''}>gemini-4-hydrogen (Free ưu tiên)</option><option value="gemini-2.5-flash" ${curModel==='gemini-2.5-flash'?'selected':''}>gemini-2.5-flash</option><option value="gemini-2.5-flash-lite" ${curModel==='gemini-2.5-flash-lite'?'selected':''}>gemini-2.5-flash-lite</option></select><button type="button" class="g" id="mk-save-model">Lưu</button></div>`:`<input value="${esc(curModel)}" disabled>`}</label>
       <div class="f-act">
         <button type="button" id="mk-btn-ai">Tạo 22 nội dung bằng Gemini AI</button>
         <button type="button" class="g" id="mk-btn-sk">Tạo khung nháp 22 mục thủ công</button>
-        ${canPub?'<button type="button" class="g" id="mk-btn-cron">Chạy tác vụ đăng mục đã duyệt đến hạn</button>':''}
+        ${canPub?'<button type="button" class="g" id="mk-btn-cron">Chạy đăng mục đã duyệt đến hạn</button>':''}
         <span id="mk-gen-st"></span>
       </div>
     </form>`:''}
@@ -1767,17 +1777,21 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
       const sc=p.summary_counts||{};
       const bt=sc.by_type||{};
       const bs=sc.by_status||{};
+      const canDel=canApp&&!(Number(p.approved_version||0)>0&&['published','scheduled','partial'].includes(p.status));
       return`<tr data-id="${p.id}">
         <td><b>${esc(p.week_key||p.month_key)}</b><br><small>${esc(p.start_date||'')} → ${esc(p.end_date||'')}</small></td>
         <td><b>${esc(p.title)}</b>${p.summary?`<br><small>${esc(p.summary.slice(0,95))}</small>`:''}</td>
         <td><span class="bd mut">${esc(p.ai_provider||'manual')}</span>${p.ai_model?`<br><small>${esc(p.ai_model)}</small>`:''}</td>
-        <td><small>${bt.product||0} SP · ${bt.post||0} Bài · ${bt.care_guide||0} KN · ${bt.fanpage||0} FB<br>Đã đăng: <b>${bs.published||0}</b> · Duyệt: <b>${bs.approved||0}</b> · Lỗi: <b class="${bs.failed?'e':''}">${bs.failed||0}</b></small></td>
+        <td><small>${bt.product||0} SP · ${bt.post||0} Bài · ${bt.care_guide||0} KN · ${bt.fanpage||0} FB<br>Đã đăng: <b>${bs.published||0}</b> · Lên lịch: <b>${bs.scheduled||0}</b> · Duyệt: <b>${bs.approved||0}</b> · Lỗi: <b class="${bs.failed?'e':''}">${bs.failed||0}</b></small></td>
         <td>${p.approved_version?`<span class="bd">v${p.approved_version}</span><br><small>${esc(p.approved_by||'')}</small>`:'<span class="bd warn">Chưa duyệt</span>'}</td>
         <td><span class="bd ${MKT_CLS[p.status]||'mut'}">${esc(MKT_ST[p.status]||p.status)}</span></td>
-        <td><div class="row"><button data-open="${p.id}">Mở & Duyệt</button></div></td>
+        <td><div class="row"><button data-open="${p.id}">Mở & Duyệt</button>${canDel?`<button class="g" data-del="${p.id}">Xóa</button>`:''}</div></td>
       </tr>`;
-    }).join('')||'<tr><td colspan="7">Chưa có kế hoạch AI Marketing nào. Hãy nhấn tạo kế hoạch tuần mới ở trên.</td></tr>'}</tbody></table></div>`;
+    }).join('')||'<tr><td colspan="7">Chưa có kế hoạch AI Marketing nào. Hãy tạo kế hoạch tuần mới ở trên.</td></tr>'}</tbody></table></div>`;
 
+    if($('#mk-save-model'))$('#mk-save-model').onclick=async()=>{
+      try{await call('/api/admin/marketing/config','PUT',{gemini_model:$('#mk-model').value});toast('Đã lưu model Gemini AI!');V.mkt('plans')}catch(x){toast(x.message,'err')}
+    };
     if($('#mk-btn-ai'))$('#mk-btn-ai').onclick=async()=>{
       const wk=$('#mk-wk').value.trim(),focus_note=$('#mk-focus').value.trim();
       $('#mk-gen-st').textContent='Gemini AI đang soạn đủ 22 nội dung tuần...';
@@ -1798,11 +1812,15 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
     if($('#mk-btn-cron'))$('#mk-btn-cron').onclick=async()=>{
       try{
         const r=await call('/api/admin/marketing/automation/run','POST',{task:'publish_due'});
-        toast(`Đã kiểm tra tự động: xử lý ${r.due_items_processed||0} mục (thành công ${r.due_items_ok||0}, lỗi ${r.due_items_failed||0})`);
+        toast(r.skipped?'Tiến trình khác đang giữ khóa cron':`Đã xử lý ${r.due_items_processed||0} mục (thành công ${r.due_items_ok||0}, lỗi ${r.due_items_failed||0})`);
         V.mkt('plans');
       }catch(x){toast(x.message,'err')}
     };
     $('#v').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>V.mkt('detail',+b.dataset.open,'all'));
+    $('#v').querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
+      if(!confirm('Xóa kế hoạch nháp này?'))return;
+      try{await call('/api/admin/marketing/plans/'+b.dataset.del,'DELETE');toast('Đã xóa kế hoạch');V.mkt('plans')}catch(x){toast(x.message,'err')}
+    });
   }
 
   else if(subTab==='detail'){
@@ -1816,12 +1834,18 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
     const detail=await call('/api/admin/marketing/plans/'+targetId);
     const plan=detail.plan,items=detail.items||[],revs=detail.revisions||[],sc=detail.summary_counts||{};
     const bt=sc.by_type||{},bs=sc.by_status||{};
-    const filtered=items.filter(it=>{
+    const scheduleSort=extraArg==='schedule';
+    let filtered=items.filter(it=>{
       if(typeFilter==='all')return true;
       if(typeFilter==='need_action')return['draft','pending_review','failed'].includes(it.status)||Number(it.revision_no||1)>Number(it.approved_revision||0);
+      if(typeFilter==='scheduled')return it.status==='scheduled';
       return it.item_type===typeFilter;
     });
+    if(scheduleSort){
+      filtered=filtered.slice().sort((a,b)=>String(a.scheduled_at||'9999').localeCompare(String(b.scheduled_at||'9999'))||Number(a.item_order)-Number(b.item_order));
+    }
     const unverifiedProds=items.filter(it=>it.item_type==='product'&&!it.specs_verified).length;
+    const unapprovedFixed=items.filter(it=>it.item_type==='product'&&it.price_mode==='fixed'&&!it.price_approved).length;
 
     $('#v').innerHTML=`${tabBar}
     <div class="bulk-box">
@@ -1831,23 +1855,27 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
           <small>Tuần: <b>${esc(plan.week_key||plan.month_key)}</b> · Trạng thái: <span class="bd ${MKT_CLS[plan.status]||'mut'}">${esc(MKT_ST[plan.status]||plan.status)}</span> · Phiên bản duyệt: <b>${plan.approved_version?'v'+plan.approved_version:'Chưa duyệt'}</b>${plan.approved_by?` (${esc(plan.approved_by)} · ${esc(plan.approved_at||'')})`:''}</small>
         </div>
         <div class="row">
-          <button type="button" class="g" id="mk-back-plans">← Danh sách kế hoạch</button>
+          <button type="button" class="g" id="mk-back-plans">← Danh sách</button>
           <button type="button" class="g" id="mk-revs-btn">Lịch sử duyệt (${revs.length})</button>
-          <button type="button" class="g" id="mk-gpt-btn">Prompt cho ChatGPT</button>
-          ${canApp?'<button type="button" id="mk-app-all">Duyệt toàn bộ kế hoạch tuần (1 lần)</button>':''}
-          ${canPub?'<button type="button" id="mk-pub-all">Triển khai xuất bản đã duyệt</button>':''}
-          ${canPub&&(bs.failed||0)>0?'<button type="button" class="dg" id="mk-retry-all">Thử lại mục lỗi ('+bs.failed+')</button>':''}
+          <button type="button" class="g" id="mk-gpt-btn">Prompt ChatGPT</button>
+          <button type="button" class="g" id="mk-drv-plan">Xuất lên Drive</button>
+          ${canApp?'<button type="button" id="mk-app-all">Duyệt kế hoạch tuần (1 lần)</button>':''}
+          ${canPub?'<button type="button" id="mk-pub-all">Xuất bản mục đã duyệt</button>':''}
+          ${canPub&&(bs.failed||0)>0?'<button type="button" class="dg" id="mk-retry-all">Thử lại lỗi ('+bs.failed+')</button>':''}
         </div>
       </div>
-      ${unverifiedProds>0?`<div class="mkt-warn">Có <b>${unverifiedProds}</b> sản phẩm AI đề xuất chưa được chủ shop tích xác minh thông số (<code>specs_verified</code>). Hãy rà lại trước khi bán giá cố định hoặc để chế độ Giá liên hệ.</div>`:''}
+      ${unverifiedProds>0?`<div class="mkt-warn">Còn <b>${unverifiedProds}</b> sản phẩm chưa tích xác minh thông số (<code>specs_verified</code>). Khi duyệt toàn kế hoạch, hệ thống sẽ <b>tự động giữ lại các sản phẩm chưa xác minh</b> để tránh xuất bản sai thông tin thật của shop.</div>`:''}
+      ${unapprovedFixed>0?`<div class="mkt-warn">Có <b>${unapprovedFixed}</b> sản phẩm đặt giá bán cụ thể chưa duyệt giá (<code>price_approved</code>). Cần xác nhận giá trên từng sản phẩm trước khi xuất bản.</div>`:''}
     </div>
     <div class="flt-bar">
       <button type="button" class="${typeFilter==='all'?'':'g'}" data-tf="all">Tất cả (${items.length})</button>
       <button type="button" class="${typeFilter==='product'?'':'g'}" data-tf="product">Sản phẩm (${bt.product||0})</button>
-      <button type="button" class="${typeFilter==='post'?'':'g'}" data-tf="post">Bài website (${bt.post||0})</button>
+      <button type="button" class="${typeFilter==='post'?'':'g'}" data-tf="post">Bài web (${bt.post||0})</button>
       <button type="button" class="${typeFilter==='care_guide'?'':'g'}" data-tf="care_guide">Kinh nghiệm (${bt.care_guide||0})</button>
       <button type="button" class="${typeFilter==='fanpage'?'':'g'}" data-tf="fanpage">Fanpage FB (${bt.fanpage||0})</button>
+      <button type="button" class="${typeFilter==='scheduled'?'':'g'}" data-tf="scheduled">Đã lên lịch (${bs.scheduled||0})</button>
       <button type="button" class="${typeFilter==='need_action'?'':'g'}" data-tf="need_action">Cần duyệt / Lỗi (${(bs.draft||0)+(bs.pending_review||0)+(bs.failed||0)})</button>
+      <button type="button" class="${scheduleSort?'':'g'}" id="mk-tog-sched">${scheduleSort?'Đang xem theo Lịch đăng':'Xem theo Lịch đăng ↑'}</button>
     </div>
     <div class="mkt-cards">${filtered.map(it=>{
       const needsReapp=Number(it.approved_revision||0)>0&&Number(it.revision_no||1)>Number(it.approved_revision||0);
@@ -1859,16 +1887,17 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
             <div class="mkt-card-meta">
               <span class="bd mut">#${it.item_order} · ${esc(MKT_TP[it.item_type]||it.item_type)}</span>
               <span class="bd ${MKT_CLS[it.status]||'mut'}">${esc(MKT_ST[it.status]||it.status)}</span>
+              ${it.social_status?`<span class="bd mut">${esc(FB_ST[it.social_status]||it.social_status)}</span>`:''}
               ${needsReapp?'<span class="bd warn">Đã sửa — Cần duyệt lại</span>':''}
               ${it.item_type==='product'&&!it.specs_verified?'<span class="bd warn">Chưa xác minh thông số</span>':''}
             </div>
             <b style="display:block;margin-top:5px;font-size:14.5px;line-height:1.3">${esc(it.title)}</b>
-            <small>Từ khóa: ${esc(it.primary_keyword||'—')}${it.scheduled_at?` · Lịch: ${esc(it.scheduled_at)}`:''}</small>
+            <small>Từ khóa: ${esc(it.primary_keyword||'—')}${it.scheduled_at?` · Lịch: <b>${esc(it.scheduled_at)}</b>`:''}${it.retry_count?` · Thử lại: ${it.retry_count}/3`:''}</small>
             ${it.item_type==='product'?`<br><small>Giá: <b>${it.price_mode==='fixed'&&Number(it.proposed_price)>0?Number(it.proposed_price).toLocaleString('vi-VN')+'đ':'Liên hệ'}</b>${it.price_mode==='fixed'?(it.price_approved?' (Đã duyệt giá)':' (Chờ duyệt giá)'):''}</small>`:''}
           </div>
         </div>
-        ${it.error_message?`<div class="mkt-err">${esc(it.error_message)}</div>`:''}
-        ${it.external_url?`<small>Đã gắn kết quả: <a href="${esc(it.external_url)}" target="_blank" rel="noopener noreferrer">${esc(it.external_url)} ↗</a></small>`:''}
+        ${it.error_message?`<div class="mkt-err">${it.error_code?`<code>${esc(it.error_code)}</code>: `:''}${esc(it.error_message)}${it.next_retry_at?` (Thử lại sau: ${esc(it.next_retry_at)})`:''}</div>`:''}
+        ${it.external_url?`<small>Kết quả: <a href="${esc(it.external_url)}" target="_blank" rel="noopener noreferrer">${esc(it.external_url)} ↗</a></small>`:''}
         <div class="row">
           <button type="button" class="g" data-ia="edit">${it.status==='published'?'Xem chi tiết':'Chỉnh sửa & Xem trước'}</button>
           ${canApp&&!['published','scheduled'].includes(it.status)&&!(it.status==='approved'&&!needsReapp)?'<button type="button" data-ia="app">Duyệt mục</button>':''}
@@ -1880,40 +1909,52 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
     }).join('')||'<p>Không có mục nào trong bộ lọc này.</p>'}</div>`;
 
     $('#mk-back-plans').onclick=()=>V.mkt('plans');
-    $('#v').querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>V.mkt('detail',plan.id,b.dataset.tf));
+    $('#mk-tog-sched').onclick=()=>V.mkt('detail',plan.id,typeFilter,scheduleSort?'':'schedule');
+    $('#v').querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>V.mkt('detail',plan.id,b.dataset.tf,extraArg));
     if($('#mk-revs-btn'))$('#mk-revs-btn').onclick=()=>{
       openMktModal('Lịch sử phiên bản duyệt (Snapshots)',revs.length
         ?`<div class="tw" style="margin:0"><table><thead><tr><th>Phiên bản</th><th>Người duyệt</th><th>Thời gian</th><th>Ghi chú</th></tr></thead><tbody>${revs.map(r=>`<tr><td><span class="bd">v${r.version}</span></td><td>${esc(r.approved_by)}</td><td>${esc(r.approved_at)}</td><td>${esc(r.note||'—')}</td></tr>`).join('')}</tbody></table></div>`
         :'<p>Kế hoạch này chưa có bản lưu duyệt nào.</p>','<button type="button" class="g mkt-mx">Đóng</button>');
     };
     if($('#mk-gpt-btn'))$('#mk-gpt-btn').onclick=()=>{
-      const pr=`Hãy kiểm tra danh sách ảnh thật trong thư viện media (/api/ai/v1/media?owner_only=1) và hoàn thiện chi tiết 22 mục trong Kế hoạch Marketing ID #${plan.id} (Tuần ${plan.week_key||plan.month_key}) thông qua endpoint PUT /api/ai/v1/marketing/items/{id}. Giữ đúng tiếng Việt tự nhiên cho T Flora, đủ H2/H3 chuẩn SEO cho bài viết, gán ảnh thật của shop, đặt chế độ giá 'contact' cho sản phẩm chưa có giá chốt, không tạo quảng cáo trả phí, và giữ trạng thái chờ quản trị viên duyệt.`;
+      const pr=`Hãy kiểm tra danh sách ảnh thật trong thư viện media (/api/ai/v1/media?owner_only=1) và hoàn thiện chi tiết 22 mục trong Kế hoạch Marketing ID #${plan.id} (Tuần ${plan.week_key||plan.month_key}) thông qua endpoint PATCH /api/ai/v1/marketing/items/{id}. Giữ đúng tiếng Việt tự nhiên cho T Flora, đủ H2/H3 chuẩn SEO cho bài viết, gán ảnh thật của shop, luôn để sản phẩm chế độ giá 'contact' cho tới khi quản trị viên tự xác nhận thông số và duyệt giá, không tạo quảng cáo trả phí.`;
       const w=openMktModal('Prompt mẫu giao việc cho ChatGPT Actions',`<textarea id="mk-gpt-ta" rows="6" readonly>${esc(pr)}</textarea><small>ChatGPT cần sử dụng AI Token có phạm vi quyền <code>marketing:read</code>, <code>marketing:draft</code>, <code>media:read</code>.</small>`,'<button type="button" class="g mkt-mx">Đóng</button><button type="button" id="mk-gpt-cp">Sao chép Prompt</button>');
       w.querySelector('#mk-gpt-cp').onclick=async()=>{try{await navigator.clipboard.writeText(pr);toast('Đã sao chép Prompt!')}catch{w.querySelector('#mk-gpt-ta').select();document.execCommand('copy');toast('Đã sao chép Prompt!')}};
     };
+    if($('#mk-drv-plan'))$('#mk-drv-plan').onclick=()=>{
+      const mw=openMktModal('Xuất kế hoạch tuần lên Google Drive (non-PII)',`<label>Định dạng tệp<select id="drv-pl-fmt"><option value="html">HTML dễ đọc</option><option value="csv">CSV (mở Excel / Google Sheets)</option><option value="json">JSON dữ liệu đầy đủ</option></select></label><small>Tệp sẽ được cập nhật nếu đã tồn tại cùng kỳ & định dạng (không tạo file trùng trên Drive).</small>`,'<button type="button" class="g mkt-mx">Hủy</button><button type="button" id="drv-pl-go">Xuất lên Google Drive</button>');
+      mw.querySelector('#drv-pl-go').onclick=async()=>{
+        try{
+          const r=await call('/api/admin/google/drive/export','POST',{export_type:'weekly_plan',plan_id:plan.id,format:mw.querySelector('#drv-pl-fmt').value});
+          closeMktModal();
+          toast(r.updated?'Đã cập nhật tệp trên Google Drive!':'Đã tải kế hoạch lên Google Drive!');
+        }catch(x){toast(x.message,'err')}
+      };
+    };
     if($('#mk-app-all'))$('#mk-app-all').onclick=async()=>{
       const msg=unverifiedProds>0
-        ?`Xác nhận duyệt toàn bộ kế hoạch tuần ${plan.week_key||plan.month_key}? (Lưu ý còn ${unverifiedProds} sản phẩm chưa đánh dấu xác minh thông số.)`
-        :`Xác nhận duyệt toàn bộ kế hoạch tuần ${plan.week_key||plan.month_key} và ghi snapshot phiên bản duyệt?`;
+        ?`Duyệt các nội dung đã sẵn sàng trong tuần ${plan.week_key||plan.month_key}? (${unverifiedProds} sản phẩm chưa xác minh thông số sẽ được giữ lại chờ kiểm tra riêng; giá cố định không tự duyệt hàng loạt.)`
+        :`Xác nhận duyệt kế hoạch tuần ${plan.week_key||plan.month_key} và ghi snapshot phiên bản duyệt?`;
       if(!confirm(msg))return;
       try{
-        const r=await call('/api/admin/marketing/plans/'+plan.id+'/approve','POST',{approve_prices:true,note:'Duyệt 1 lần từ trang quản trị'});
-        toast(`Đã duyệt ${r.approved_items} mục (Snapshot v${r.approved_version})!`);
-        V.mkt('detail',plan.id,typeFilter);
+        const r=await call('/api/admin/marketing/plans/'+plan.id+'/approve','POST',{approve_prices:false,note:'Duyệt tập trung từ trang quản trị'});
+        const blk=(r.blocked_unverified_products||[]).length;
+        toast(`Đã duyệt ${r.approved_items} mục (Snapshot v${r.approved_version})${blk?` · Giữ lại ${blk} SP chưa xác minh`:''}`);
+        V.mkt('detail',plan.id,typeFilter,extraArg);
       }catch(x){toast(x.message,'err')}
     };
     if($('#mk-pub-all'))$('#mk-pub-all').onclick=async()=>{
       try{
         const r=await call('/api/admin/marketing/plans/'+plan.id+'/publish','POST',{});
-        toast(`Đã xuất bản ${r.published} mục${r.failed?`, ${r.failed} mục báo lỗi (xem chi tiết từng thẻ)`:'!'}`,r.failed?'err':'ok');
-        V.mkt('detail',plan.id,typeFilter);
+        toast(`Đã xuất bản ${r.published} mục${r.failed?`, ${r.failed} mục lỗi (xem chi tiết trên từng thẻ)`:'!'}`,r.failed?'err':'ok');
+        V.mkt('detail',plan.id,typeFilter,extraArg);
       }catch(x){toast(x.message,'err')}
     };
     if($('#mk-retry-all'))$('#mk-retry-all').onclick=async()=>{
       try{
         const r=await call('/api/admin/marketing/plans/'+plan.id+'/publish','POST',{retry_failed:true});
         toast(`Thử lại: thành công ${r.published}, lỗi ${r.failed}`,r.failed?'err':'ok');
-        V.mkt('detail',plan.id,typeFilter);
+        V.mkt('detail',plan.id,typeFilter,extraArg);
       }catch(x){toast(x.message,'err')}
     };
     $('#v').onclick=async e=>{
@@ -1922,15 +1963,28 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
       const it=items.find(x=>x.id==card.dataset.iid);if(!it)return;
       try{
         if(ia==='edit')return openItemEditor(it,plan);
-        if(ia==='app'){await call('/api/admin/marketing/items/'+it.id+'/approve','POST',{price_approved:true});toast('Đã duyệt mục #'+it.item_order);return V.mkt('detail',plan.id,typeFilter)}
-        if(ia==='retry'){const r=await call('/api/admin/marketing/items/'+it.id+'/retry','POST');toast(r.ok?'Đã xuất bản lại thành công!':(r.error||'Vẫn lỗi'),r.ok?'ok':'err');return V.mkt('detail',plan.id,typeFilter)}
-        if(ia==='syncfb'){const r=await call('/api/admin/marketing/items/'+it.id+'/sync-social','POST');toast('Trạng thái Fanpage: '+(MKT_ST[r.status]||r.status));return V.mkt('detail',plan.id,typeFilter)}
+        if(ia==='app'){
+          const approveBody={};
+          if(it.item_type==='product'&&!it.specs_verified){
+            if(!confirm(`Sản phẩm #${it.item_order} chưa tích xác minh thông số (specs_verified). Bạn đã kiểm tra thông số thực tế và muốn xác nhận luôn khi duyệt?`))return;
+            approveBody.specs_verified=true;
+          }
+          if(it.item_type==='product'&&it.price_mode==='fixed'&&!it.price_approved){
+            if(!confirm(`Xác nhận duyệt giá bán cố định ${Number(it.proposed_price||0).toLocaleString('vi-VN')}đ cho sản phẩm này?`))return;
+            approveBody.price_approved=true;
+          }
+          await call('/api/admin/marketing/items/'+it.id+'/approve','POST',approveBody);
+          toast('Đã duyệt mục #'+it.item_order);
+          return V.mkt('detail',plan.id,typeFilter,extraArg);
+        }
+        if(ia==='retry'){const r=await call('/api/admin/marketing/items/'+it.id+'/retry','POST');toast(r.ok?'Đã xuất bản lại thành công!':(r.error||'Vẫn lỗi'),r.ok?'ok':'err');return V.mkt('detail',plan.id,typeFilter,extraArg)}
+        if(ia==='syncfb'){const r=await call('/api/admin/marketing/items/'+it.id+'/sync-social','POST');toast('Trạng thái Fanpage: '+(FB_ST[r.social_status]||MKT_ST[r.status]||r.status));return V.mkt('detail',plan.id,typeFilter,extraArg)}
         if(ia==='manualfb'){
           const mw=openMktModal('Xác nhận đã đăng Fanpage thủ công',`<label>Link bài viết trên Facebook (tùy chọn, bắt đầu bằng https://)<input id="fb-man-url" placeholder="https://www.facebook.com/..."></label><label>Copy nội dung để đăng lên Fanpage<textarea rows="5" readonly>${esc([it.payload?.caption,it.payload?.cta,it.payload?.hashtags].filter(Boolean).join('\n\n'))}</textarea></label>`,'<button type="button" class="g mkt-mx">Hủy</button><button type="button" id="fb-man-ok">Xác nhận đã đăng</button>');
           mw.querySelector('#fb-man-ok').onclick=async()=>{
             try{
               await call('/api/admin/marketing/items/'+it.id+'/mark-manual-published','POST',{external_url:mw.querySelector('#fb-man-url').value.trim()});
-              closeMktModal();toast('Đã ghi nhận bài Fanpage đã đăng thủ công!');V.mkt('detail',plan.id,typeFilter);
+              closeMktModal();toast('Đã ghi nhận bài Fanpage đã đăng thủ công!');V.mkt('detail',plan.id,typeFilter,extraArg);
             }catch(x){toast(x.message,'err')}
           };
         }
@@ -1946,6 +2000,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
     const renderRep=rep=>{
       const p=rep.payload||{},prod=p.production||{},sales=p.sales||{},ext=p.external_analytics||{},ga=ext.ga4||{},gsc=ext.search_console||{},fb=ext.facebook_organic||{},wd=ext.windsor||{};
       const extCard=(name,obj,extraHtml)=>`<div class="k-card"><div class="row" style="justify-content:space-between"><span class="k-lbl">${name}</span><span class="bd ${obj.connected?'':'mut'}">${esc(obj.status_label||'Chưa kết nối')}</span></div>${obj.connected?extraHtml:`<small>${esc(obj.error||'Chưa cấu hình biến môi trường kết nối.')}</small>`}</div>`;
+      const np=rep.next_month_plan||{};
       return`
       <div class="k" style="margin-top:14px">
         <div class="k-card"><span class="k-lbl">Nội dung Marketing tháng ${esc(rep.month_key)}</span><b>${prod.total_items||0} mục</b><small>${prod.products_published||0} SP · ${prod.posts_published||0} Bài · ${prod.care_guides_published||0} KN · ${prod.fanpage_published||0} FB</small></div>
@@ -1953,43 +2008,179 @@ async mkt(subTab='plans',planId=null,typeFilter='all'){
         <div class="k-card"><span class="k-lbl">Tồn đọng / Lỗi xuất bản</span><b>${(prod.pending_or_draft||0)+(prod.failed||0)}</b><small>Chờ duyệt: ${prod.pending_or_draft||0} · Lỗi: ${prod.failed||0}</small></div>
       </div>
       <div class="k">
-        ${extCard('Google Analytics 4 (GA4)',ga,`<b>${Number(ga.sessions||0).toLocaleString('vi-VN')} phiên</b><small>${Number(ga.active_users||0).toLocaleString('vi-VN')} người dùng · ${Number(ga.page_views||0).toLocaleString('vi-VN')} lượt xem</small>`)}
-        ${extCard('Google Search Console',gsc,`<b>${Number(gsc.clicks||0).toLocaleString('vi-VN')} lượt nhấp</b><small>${Number(gsc.impressions||0).toLocaleString('vi-VN')} hiển thị · Hạng TB ${gsc.avg_position||'—'}</small>`)}
-        ${extCard('Facebook Fanpage Organic',fb,`<b>${Number(fb.page_fans||0).toLocaleString('vi-VN')} theo dõi</b><small>Tiếp cận bài viết: ${Number(fb.post_impressions||0).toLocaleString('vi-VN')} · Tương tác: ${Number(fb.engaged_users||0).toLocaleString('vi-VN')}</small>`)}
+        ${extCard('Google Analytics 4 (GA4)',ga,`<b>${Number(ga.sessions||0).toLocaleString('vi-VN')} phiên</b><small>${Number(ga.active_users||0).toLocaleString('vi-VN')} active · ${Number(ga.total_users||0).toLocaleString('vi-VN')} total users · ${Number(ga.page_views||0).toLocaleString('vi-VN')} lượt xem · ${Number(ga.conversions||0).toLocaleString('vi-VN')} chuyển đổi</small>`)}
+        ${extCard('Google Search Console',gsc,`<b>${Number(gsc.clicks||0).toLocaleString('vi-VN')} lượt nhấp</b><small>${Number(gsc.impressions||0).toLocaleString('vi-VN')} hiển thị · CTR ${gsc.ctr||0}% · Hạng TB ${gsc.avg_position||'—'}</small>`)}
+        ${extCard('Facebook Fanpage Organic',fb,`<b>${Number(fb.page_fans||0).toLocaleString('vi-VN')} theo dõi</b><small>Tiếp cận: ${Number(fb.post_impressions||0).toLocaleString('vi-VN')} · Tương tác: ${Number(fb.engaged_users||0).toLocaleString('vi-VN')}</small>`)}
       </div>
       ${wd.connected?`<div class="notice">Windsor.ai đã kết nối: ${esc(wd.note||'OK')}</div>`:''}
-      ${rep.ai_summary?`<div class="tok-box"><b>Phân tích & Đề xuất tháng tiếp theo từ Gemini AI:</b><div>${esc(rep.ai_summary)}</div>${rep.next_month_plan?.focus?`<small><b>Trọng tâm đề xuất:</b> ${esc(rep.next_month_plan.focus)}</small>`:''}</div>`:''}
+      ${rep.ai_summary?`<div class="tok-box"><b>Phân tích & Đề xuất tháng tiếp theo từ Gemini AI:</b><div>${esc(rep.ai_summary)}</div>${np.focus?`<small><b>Trọng tâm đề xuất:</b> ${esc(np.focus)}</small>`:''}${np.seo_assessment?`<small><b>SEO:</b> ${esc(np.seo_assessment)}</small>`:''}${np.fanpage_assessment?`<small><b>Fanpage:</b> ${esc(np.fanpage_assessment)}</small>`:''}${Array.isArray(np.gaps_and_missing_connections)&&np.gaps_and_missing_connections.length?`<small><b>Khoảng trống / nguồn thiếu:</b> ${np.gaps_and_missing_connections.map(esc).join(' · ')}</small>`:''}${Array.isArray(np.next_month_themes)&&np.next_month_themes.length?`<div class="tw" style="margin:6px 0 0"><table><thead><tr><th>Tuần</th><th>Chủ đề</th><th>Trọng tâm sản phẩm</th><th>Nội dung</th></tr></thead><tbody>${np.next_month_themes.map(t=>`<tr><td>${esc(t.week)}</td><td>${esc(t.theme)}</td><td>${esc(t.product_focus)}</td><td>${esc(t.content_focus)}</td></tr>`).join('')}</tbody></table></div>`:''}</div>`:''}
       <div class="acc-grid">
         <div class="tw"><table><thead><tr><th colspan="3">Sản phẩm bán chạy tháng ${esc(rep.month_key)}</th></tr><tr><th>Sản phẩm</th><th>SL</th><th>Doanh thu</th></tr></thead><tbody>${(sales.top_products||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${x.qty}</td><td>${Number(x.revenue||0).toLocaleString('vi-VN')}đ</td></tr>`).join('')||'<tr><td colspan="3">Chưa có dữ liệu bán hàng tháng này.</td></tr>'}</tbody></table></div>
         <div class="tw"><table><thead><tr><th colspan="2">Sản phẩm ít lượt mua cần đẩy mạnh</th></tr><tr><th>Tên sản phẩm</th><th>SL bán</th></tr></thead><tbody>${(sales.low_products||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${x.qty_sold||0}</td></tr>`).join('')||'<tr><td colspan="2">Chưa có dữ liệu.</td></tr>'}</tbody></table></div>
-      </div>`;
+      </div>
+      ${(ga.traffic_sources?.length||gsc.top_queries?.length)?`<div class="acc-grid">
+        ${ga.traffic_sources?.length?`<div class="tw"><table><thead><tr><th colspan="3">Nguồn truy cập GA4</th></tr><tr><th>Nguồn / Kênh</th><th>Phiên</th><th>Lượt xem</th></tr></thead><tbody>${ga.traffic_sources.map(s2=>`<tr><td>${esc(s2.source_medium)}</td><td>${s2.sessions}</td><td>${s2.page_views}</td></tr>`).join('')}</tbody></table></div>`:''}
+        ${gsc.top_queries?.length?`<div class="tw"><table><thead><tr><th colspan="4">Từ khóa Search Console hàng đầu</th></tr><tr><th>Truy vấn</th><th>Nhấp</th><th>Hiển thị</th><th>Hạng</th></tr></thead><tbody>${gsc.top_queries.slice(0,10).map(q=>`<tr><td>${esc(q.query)}</td><td>${q.clicks}</td><td>${q.impressions}</td><td>${q.position}</td></tr>`).join('')}</tbody></table></div>`:''}
+      </div>`:''}
+      ${Array.isArray(gsc.seo_suggestions)&&gsc.seo_suggestions.length?`<div class="notice"><b>Gợi ý SEO từ Search Console:</b><br>${gsc.seo_suggestions.map(esc).join('<br>')}</div>`:''}`;
     };
 
     $('#v').innerHTML=`${tabBar}
     <div class="flt-bar">
       <label style="display:flex;align-items:center;gap:8px">Tháng:<input type="month" id="rep-m" value="${esc(curMonth)}" style="width:auto"></label>
       <button type="button" id="rep-load" class="g">Xem báo cáo</button>
-      <button type="button" id="rep-gen">Tổng hợp số liệu tháng</button>
-      <button type="button" id="rep-ai">Tổng hợp + Phân tích Gemini AI</button>
+      <button type="button" id="rep-gen">Tổng hợp số liệu</button>
+      <button type="button" id="rep-ai">Tổng hợp + Gemini AI</button>
+      <button type="button" id="rep-drv-csv" class="g">Drive CSV</button>
+      <button type="button" id="rep-drv-html" class="g">Drive HTML</button>
+      <button type="button" id="rep-drv-json" class="g">Drive JSON</button>
     </div>
     <div id="rep-body">${renderRep(latest)}</div>`;
-    const runRep=async(gen,withAi)=>{
+    const runRep=async(gen,withAi,forceAi=false)=>{
       const mk=$('#rep-m').value||defMonth;
       try{
-        const r=gen?await call('/api/admin/marketing/reports/generate','POST',{month_key:mk,with_ai:withAi}):await call('/api/admin/marketing/reports/'+mk);
+        const r=gen?await call('/api/admin/marketing/reports/generate','POST',{month_key:mk,with_ai:withAi,force_ai:forceAi}):await call('/api/admin/marketing/reports/'+mk);
         $('#rep-body').innerHTML=renderRep(r);
         if(withAi&&r.ai_warning)toast(r.ai_warning,'err');
+        else if(r.ai_status?.cached)toast('Đã cập nhật số liệu mới và giữ nguyên phân tích AI đã tạo trong tháng!');
         else toast(gen?'Đã tổng hợp báo cáo tháng '+mk:'Đã tải báo cáo tháng '+mk);
+      }catch(x){toast(x.message,'err')}
+    };
+    const exportRepDrive=async fmt=>{
+      const mk=$('#rep-m').value||defMonth;
+      try{
+        const r=await call('/api/admin/google/drive/export','POST',{export_type:'monthly_report',period_key:mk,format:fmt});
+        toast(r.updated?`Đã cập nhật ${r.file_name} trên Google Drive!`:`Đã xuất ${r.file_name} lên Google Drive!`);
       }catch(x){toast(x.message,'err')}
     };
     $('#rep-load').onclick=()=>runRep(false,false);
     $('#rep-gen').onclick=()=>runRep(true,false);
-    $('#rep-ai').onclick=()=>runRep(true,true);
+    $('#rep-ai').onclick=()=>runRep(true,true,true);
+    $('#rep-drv-csv').onclick=()=>exportRepDrive('csv');
+    $('#rep-drv-html').onclick=()=>exportRepDrive('html');
+    $('#rep-drv-json').onclick=()=>exportRepDrive('json');
+  }
+
+  else if(subTab==='google'){
+    const gs=await call('/api/admin/google/status');
+    const c=gs.config||{},chk=gs.last_check||{},vf=gs.verification_file||{},meta=gs.meta||{};
+    const authLbl={oauth2_refresh_token:'OAuth2 Refresh Token (khuyên dùng)',service_account:'Service Account JWT (RS256)',legacy_static_token:'Token tĩnh ngắn hạn (nên nâng cấp)',unconfigured:'Chưa cấu hình khóa xác thực'};
+    $('#v').innerHTML=`${tabBar}
+    <div class="mkt-prov">
+      <div class="mkt-prov-c"><div class="row"><b>Phương thức xác thực</b><span class="bd ${c.disconnected?'dg':c.auth_method!=='unconfigured'?'':'mut'}">${c.disconnected?'Đã ngắt kết nối':c.auth_method!=='unconfigured'?'Sẵn sàng':'Chưa cấu hình'}</span></div><small>${esc(authLbl[c.auth_method]||c.auth_method)}</small></div>
+      <div class="mkt-prov-c"><div class="row"><b>Tệp xác minh Search Console</b><span class="bd ${vf.local_served?'':'dg'}">${vf.local_served?'Hợp lệ':'Kiểm tra lại'}</span></div><small><code>${esc(vf.path||'')}</code></small></div>
+      <div class="mkt-prov-c"><div class="row"><b>GA4 (Analytics Data API)</b><span class="bd ${chk.ga4?.connected?'':'mut'}">${esc(chk.ga4?.status_label||'Chưa kiểm tra')}</span></div><small>Property: ${esc(c.ga4_property_id||'Chưa nhập')}</small></div>
+      <div class="mkt-prov-c"><div class="row"><b>Search Console</b><span class="bd ${chk.search_console?.connected?'':'mut'}">${esc(chk.search_console?.status_label||'Chưa kiểm tra')}</span></div><small>Site: ${esc(c.gsc_site_url||'Chưa nhập')}</small></div>
+      <div class="mkt-prov-c"><div class="row"><b>Google Drive Export</b><span class="bd ${chk.drive?.connected?'':'mut'}">${esc(chk.drive?.status_label||'Chưa kiểm tra')}</span></div><small>Folder: ${esc(c.drive_folder_id||'Chưa chọn')}</small></div>
+      <div class="mkt-prov-c"><div class="row"><b>Meta Fanpage</b><span class="bd ${meta.connected?'':'mut'}">${esc(meta.status_label||'Chưa kết nối')}</span></div><small>${meta.page_name?esc(meta.page_name)+' ('+Number(meta.fan_count||0)+' fans)':'Organic only'}</small></div>
+    </div>
+    <form class="f" id="gg-cfg-f">
+      <label>Google Cloud Project ID<input name="project_id" value="${esc(c.project_id||'')}" placeholder="t-flora-marketing" ${canGoogleEdit?'':'disabled'}></label>
+      <label>GA4 Property ID (chỉ số ID)<input name="ga4_property_id" value="${esc(c.ga4_property_id||'')}" placeholder="123456789" ${canGoogleEdit?'':'disabled'}></label>
+      <label>Search Console Site URL<input name="gsc_site_url" value="${esc(c.gsc_site_url||'')}" placeholder="https://tflora.xuanthang.io.vn/" ${canGoogleEdit?'':'disabled'}></label>
+      <label>Google Drive Folder ID${canGoogleEdit?`<div class="row"><input name="drive_folder_id" id="gg-drv-id" value="${esc(c.drive_folder_id||'')}" style="flex:1" placeholder="1AbC..."><button type="button" class="g" id="gg-pick-drv">Chọn thư mục</button></div>`:`<input value="${esc(c.drive_folder_id||'')}" disabled>`}</label>
+      <label>Gemini AI Model<select name="gemini_model" ${canGoogleEdit?'':'disabled'}><option value="gemini-4-hydrogen" ${c.gemini_model==='gemini-4-hydrogen'?'selected':''}>gemini-4-hydrogen</option><option value="gemini-2.5-flash" ${c.gemini_model==='gemini-2.5-flash'?'selected':''}>gemini-2.5-flash</option><option value="gemini-2.5-flash-lite" ${c.gemini_model==='gemini-2.5-flash-lite'?'selected':''}>gemini-2.5-flash-lite</option></select></label>
+      <div class="f-act">
+        ${canGoogleEdit?'<button type="submit">Lưu cấu hình không bí mật</button>':''}
+        ${canGoogleEdit?'<button type="button" class="g" id="gg-test-btn">Kiểm tra kết nối</button>':''}
+        ${canGoogleEdit?'<button type="button" class="g" id="gg-sync-btn">Đồng bộ dữ liệu ngay</button>':''}
+        ${canGoogleEdit?'<button type="button" class="dg" id="gg-disc-btn">Ngắt kết nối Google</button>':''}
+        <small>${c.last_checked_at?`Kiểm tra gần nhất: ${esc(c.last_checked_at)}`:''}${c.last_sync_at?` · Đồng bộ: ${esc(c.last_sync_at)}`:''}</small>
+      </div>
+    </form>
+    <details style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:700;color:var(--leaf-d);font-size:13.5px">Hướng dẫn cấu hình Secrets Google Cloud an toàn (OAuth2 Refresh Token hoặc Service Account)</summary>
+      <div class="bulk-note" style="margin-top:8px">
+        1. Không bao giờ nhập Client Secret, Refresh Token hay Private Key trên trình duyệt.<br>
+        2. Cài đặt trên Cloudflare Worker Secrets hoặc file <code>.env</code>:<br>
+        <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>GOOGLE_REFRESH_TOKEN</code> (scopes: <code>analytics.readonly</code>, <code>webmasters.readonly</code>, <code>drive.file</code>, <code>drive.metadata.readonly</code>)<br>
+        hoặc dùng <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> rồi cấp quyền Viewer trên GA4/GSC và Editor trên thư mục Drive cho email Service Account${c.service_account_email?` (<code>${esc(c.service_account_email)}</code>)`:''}.<br>
+        3. Trên Google Search Console, bấm Verify URL: <code>${esc(vf.url||'https://tflora.xuanthang.io.vn/google272b99956d632818.html')}</code>.
+      </div>
+    </details>
+    <div class="tw"><table><thead><tr><th colspan="6">Lịch sử xuất tệp lên Google Drive (không gồm PII khách hàng)</th></tr><tr><th>Thời gian</th><th>Loại</th><th>Kỳ</th><th>Định dạng</th><th>Tên tệp / Trạng thái</th><th>Liên kết</th></tr></thead><tbody>${(gs.drive_exports||[]).map(x=>`<tr><td>${esc(x.updated_at)}</td><td>${esc(x.export_type)}</td><td><b>${esc(x.period_key)}</b></td><td><code>${esc(x.format)}</code></td><td>${esc(x.file_name)} <span class="bd ${x.status==='ok'?'':'dg'}">${esc(x.status)}</span>${x.error_message?`<br><small class="e">${esc(x.error_message)}</small>`:''}</td><td>${x.drive_web_url?`<a href="${esc(x.drive_web_url)}" target="_blank" rel="noopener noreferrer">Mở Drive ↗</a>`:'—'}</td></tr>`).join('')||'<tr><td colspan="6">Chưa có tệp xuất lên Google Drive.</td></tr>'}</tbody></table></div>`;
+
+    if(canGoogleEdit){
+      $('#gg-cfg-f').onsubmit=async e=>{
+        e.preventDefault();
+        const o=Object.fromEntries(new FormData(e.target));
+        try{await call('/api/admin/google/config','PUT',o);toast('Đã lưu cấu hình Google Cloud!');V.mkt('google')}catch(x){toast(x.message,'err')}
+      };
+      $('#gg-test-btn').onclick=async()=>{
+        try{
+          const r=await call('/api/admin/google/test','POST',{});
+          toast(`GA4: ${r.ga4?.status_label} · GSC: ${r.search_console?.status_label} · Drive: ${r.drive?.status_label}`);
+          V.mkt('google');
+        }catch(x){toast(x.message,'err')}
+      };
+      $('#gg-sync-btn').onclick=async()=>{
+        try{
+          const r=await call('/api/admin/google/sync','POST',{});
+          toast(`Đã đồng bộ! GA4: ${r.ga4?.status_label} · GSC: ${r.search_console?.status_label}`);
+          V.mkt('google');
+        }catch(x){toast(x.message,'err')}
+      };
+      $('#gg-disc-btn').onclick=async()=>{
+        if(!confirm('Ngắt kết nối Google trên hệ thống? (Không xóa Secrets phía server.)'))return;
+        try{await call('/api/admin/google/disconnect','POST',{});toast('Đã ngắt kết nối Google');V.mkt('google')}catch(x){toast(x.message,'err')}
+      };
+      $('#gg-pick-drv').onclick=async()=>{
+        try{
+          const r=await call('/api/admin/google/drive/folders');
+          if(!r.ok)return toast(r.error||'Không tải được danh sách thư mục Drive','err');
+          const mw=openMktModal('Chọn thư mục Google Drive',r.folders?.length
+            ?`<div class="tw" style="margin:0"><table><thead><tr><th>Tên thư mục</th><th>ID</th><th></th></tr></thead><tbody>${r.folders.map(f=>`<tr><td>${esc(f.name)}</td><td><code>${esc(f.id)}</code></td><td><button type="button" data-fid="${esc(f.id)}">Chọn</button></td></tr>`).join('')}</tbody></table></div>`
+            :'<p>Không tìm thấy thư mục nào trong phạm vi quyền Drive hiện tại.</p>','<button type="button" class="g mkt-mx">Đóng</button>');
+          mw.querySelectorAll('[data-fid]').forEach(btn=>btn.onclick=()=>{
+            $('#gg-drv-id').value=btn.dataset.fid;
+            closeMktModal();
+            toast('Đã điền Folder ID, hãy bấm Lưu cấu hình!');
+          });
+        }catch(x){toast(x.message,'err')}
+      };
+    }
+  }
+
+  else if(subTab==='automation'){
+    const auto=await call('/api/admin/marketing/automation/runs');
+    const ap=auto.providers||{};
+    $('#v').innerHTML=`${tabBar}
+    <div class="bulk-box">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h3 style="margin:0;color:var(--leaf-d)">Lịch chạy tự động (GitHub Actions + Khóa chống chạy trùng D1)</h3>
+          <small>Hệ thống dùng duy nhất GitHub Actions (<code>marketing-automation.yml</code>) làm bộ lập lịch để tránh xung đột với Cloudflare Cron, bảo vệ bằng khóa lease lock D1 (<code>marketing_cron_locks</code>).</small>
+        </div>
+        ${canPub?`<div class="row">
+          <button type="button" class="g" data-cron="weekly_plan">Tạo nháp tuần</button>
+          <button type="button" data-cron="publish_due">Đăng mục đến hạn</button>
+          <button type="button" class="g" data-cron="sync_social">Đồng bộ FB</button>
+          <button type="button" class="g" data-cron="monthly_report">Báo cáo tháng</button>
+        </div>`:''}
+      </div>
+      ${!ap.cron_secret_configured?'<div class="mkt-warn">Chưa cấu hình <code>MARKETING_CRON_SECRET</code> trong Worker Secrets / .env — webhook từ GitHub Actions sẽ bị từ chối cho tới khi cấu hình secret này.</div>':''}
+      ${(auto.active_locks||[]).length?`<div class="notice">Đang có tiến trình giữ khóa: ${auto.active_locks.map(l=>esc(l.owner_id)).join(', ')}</div>`:''}
+    </div>
+    <div class="tw"><table><thead><tr><th>ID</th><th>Tác vụ</th><th>Tác nhân</th><th>Trạng thái</th><th>Tuần</th><th>Kế hoạch tuần</th><th>Đến hạn (OK/Lỗi)</th><th>Đồng bộ FB</th><th>Báo cáo</th><th>Bắt đầu → Xong</th></tr></thead><tbody>${(auto.runs||[]).map(r=>`<tr><td>#${r.id}</td><td><code>${esc(r.task)}</code></td><td>${esc(r.actor)}</td><td><span class="bd ${r.status==='error'?'dg':''}">${esc(r.status)}</span></td><td>${esc(r.week_key||'—')}</td><td>${esc(r.weekly_plan_action||'—')}</td><td>${r.due_items_processed||0} (${r.due_items_ok||0}/${r.due_items_failed||0})</td><td>${r.social_synced||0}</td><td>${esc(r.monthly_report||'—')}</td><td><small>${esc(r.started_at)}<br>→ ${esc(r.finished_at||'...')}</small></td></tr>`).join('')||'<tr><td colspan="10">Chưa có lượt chạy automation nào.</td></tr>'}</tbody></table></div>`;
+    $('#v').querySelectorAll('[data-cron]').forEach(b=>b.onclick=async()=>{
+      try{
+        const r=await call('/api/admin/marketing/automation/run','POST',{task:b.dataset.cron});
+        toast(r.skipped?'Đang có tiến trình khác giữ khóa chạy cron':'Đã chạy tác vụ '+b.dataset.cron);
+        V.mkt('automation');
+      }catch(x){toast(x.message,'err')}
+    });
   }
 
   else if(subTab==='logs'){
-    const res=await call('/api/admin/marketing/logs?limit=100');
-    $('#v').innerHTML=`${tabBar}<div class="tw"><table><thead><tr><th>Thời gian</th><th>Tác nhân</th><th>Plan / Item</th><th>Hành động</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead><tbody>${(res.logs||[]).map(x=>`<tr><td>${esc(x.created_at)}</td><td>${esc(x.actor)}</td><td>#${x.plan_id||0} / #${x.item_id||0}</td><td><code>${esc(x.action)}</code></td><td><span class="bd ${x.status==='error'?'dg':x.status==='warn'?'warn':''}">${esc(x.status)}</span></td><td>${esc(x.detail||'—')}</td></tr>`).join('')||'<tr><td colspan="6">Chưa có nhật ký AI Marketing.</td></tr>'}</tbody></table></div>`;
+    const logSt=extraArg||'all';
+    const res=await call('/api/admin/marketing/logs?limit=120'+(logSt!=='all'?'&status='+encodeURIComponent(logSt):''));
+    $('#v').innerHTML=`${tabBar}
+    <div class="flt-bar">
+      <button type="button" class="${logSt==='all'?'':'g'}" data-lf="all">Tất cả nhật ký</button>
+      <button type="button" class="${logSt==='error'?'':'g'}" data-lf="error">Chỉ mục Lỗi (error)</button>
+      <button type="button" class="${logSt==='warn'?'':'g'}" data-lf="warn">Cảnh báo (warn)</button>
+    </div>
+    <div class="tw"><table><thead><tr><th>Thời gian</th><th>Tác nhân</th><th>Plan / Item</th><th>Hành động</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead><tbody>${(res.logs||[]).map(x=>`<tr><td>${esc(x.created_at)}</td><td>${esc(x.actor)}</td><td>#${x.plan_id||0} / #${x.item_id||0}</td><td><code>${esc(x.action)}</code></td><td><span class="bd ${x.status==='error'?'dg':x.status==='warn'?'warn':''}">${esc(x.status)}</span></td><td>${esc(x.detail||'—')}</td></tr>`).join('')||'<tr><td colspan="6">Không có nhật ký phù hợp bộ lọc.</td></tr>'}</tbody></table></div>`;
+    $('#v').querySelectorAll('[data-lf]').forEach(b=>b.onclick=()=>V.mkt('logs',null,'all',b.dataset.lf));
   }
 
   $('#v').querySelectorAll('[data-mt]').forEach(b=>b.onclick=()=>V.mkt(b.dataset.mt));

@@ -925,7 +925,7 @@ export function buildOpenApiSpec(origin: string) {
         },
         patch: {
           operationId: 'patchMarketingItem',
-          summary: 'Biên tập nháp nội dung Marketing (tự yêu cầu duyệt lại nếu mục đã từng được duyệt) (marketing:draft)',
+          summary: 'Biên tập nháp nội dung Marketing (tự yêu cầu duyệt lại nếu đã duyệt; AI Token không tự bật specs_verified/price_approved) (marketing:draft)',
           parameters: [ID_PARAM],
           requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
           responses: { '200': { description: 'Đã cập nhật nội dung nháp' }, ...ERR_REFS },
@@ -937,6 +937,25 @@ export function buildOpenApiSpec(origin: string) {
           summary: 'Thử lại xuất bản an toàn cho 1 nội dung bị lỗi đã được duyệt (marketing:publish)',
           parameters: [ID_PARAM],
           responses: { '200': { description: 'Kết quả thử lại' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/items/{id}/sync-social': {
+        post: {
+          operationId: 'syncSocialMarketingItem',
+          summary: 'Đồng bộ trạng thái bài đăng Facebook Fanpage đã lên lịch/xuất bản (marketing:read)',
+          parameters: [ID_PARAM],
+          responses: { '200': { description: 'Trạng thái mới nhất từ Meta Graph API' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/logs': {
+        get: {
+          operationId: 'getMarketingLogs',
+          summary: 'Xem nhật ký AI Marketing (marketing:read)',
+          parameters: [
+            { name: 'limit', in: 'query', schema: { type: 'integer', default: 80 } },
+            { name: 'status', in: 'query', schema: { type: 'string', enum: ['ok', 'warn', 'error'] } },
+          ],
+          responses: { '200': { description: 'Danh sách nhật ký Marketing' }, ...ERR_REFS },
         },
       },
       '/api/ai/v1/marketing/reports': {
@@ -958,6 +977,7 @@ export function buildOpenApiSpec(origin: string) {
                   properties: {
                     month_key: { type: 'string', example: '2026-12' },
                     with_ai: { type: 'boolean', default: false },
+                    force_ai: { type: 'boolean', default: false },
                   },
                 },
               },

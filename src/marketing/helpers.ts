@@ -14,6 +14,16 @@ export const WEEKLY_QUOTA: Record<MarketingItemType, number> = {
   fanpage: 7,
 };
 
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+
+export function resolveGeminiModel(raw?: unknown): string {
+  const val = s(raw, 80);
+  if (!val) return DEFAULT_GEMINI_MODEL;
+  // Never allow deprecated Gemini 1.x / 2.0 aliases
+  if (/gemini-(1\.|2\.0)/i.test(val)) return DEFAULT_GEMINI_MODEL;
+  return val;
+}
+
 export function vnDateNow(): Date {
   return new Date(Date.now() + 7 * 3600000);
 }
@@ -111,6 +121,67 @@ export function parseJsonArr(raw: unknown): string[] {
   return [];
 }
 
+/**
+ * 4-tier strict owner-photo selection:
+ * 1) is_owner_photo=1 & exact category_id match
+ * 2) is_owner_photo=1 & exact usage_type match (not conflicting with catId if provided)
+ * 3) is_owner_photo=1 neutral / general photo (never picks non-owner photos!)
+ * 4) Empty string + clear warning if no owner photo is suitable
+ */
+export function selectOwnerMedia(
+  mediaList: Row[],
+  usage: string,
+  catId?: number | null,
+  offset = 0
+): { url: string; warning: string } {
+  const ownerPhotos = mediaList.filter((m) => Number(m.is_owner_photo ?? 1) === 1 && m.url);
+  if (!ownerPhotos.length) {
+    return {
+      url: '',
+      warning: 'Thư viện chưa có ảnh thật do cửa hàng đánh dấu (is_owner_photo=1). Hãy tải ảnh thật lên trước khi xuất bản.',
+    };
+  }
+
+  if (catId) {
+    const t1 = ownerPhotos.filter((m) => Number(m.category_id) === Number(catId));
+    if (t1.length) return { url: String(t1[offset % t1.length].url), warning: '' };
+  }
+
+  const t2 = ownerPhotos.filter(
+    (m) => m.usage_type === usage && (!catId || !m.category_id || Number(m.category_id) === Number(catId))
+  );
+  if (t2.length) {
+    return {
+      url: String(t2[offset % t2.length].url),
+      warning: catId ? 'Chưa có ảnh thật gắn đúng danh mục; tạm chọn ảnh thật cùng loại sử dụng để admin kiểm tra.' : '',
+    };
+  }
+
+  const t3 = ownerPhotos.filter((m) => m.usage_type === 'general' || !m.category_id);
+  if (t3.length) {
+    return {
+      url: String(t3[offset % t3.length].url),
+      warning: 'Chưa có ảnh thật khớp danh mục/nhóm nội dung; tạm gắn ảnh thật trung tính để chủ shop kiểm tra lại.',
+    };
+  }
+
+  return {
+    url: '',
+    warning: 'Không có ảnh thật phù hợp danh mục/nội dung này trong Thư viện — hệ thống để trống ảnh để tránh gắn nhầm ảnh không liên quan.',
+  };
+}
+
+export function isProductReadyToPublish(item: Row): { ok: boolean; error?: string } {
+  if (item.item_type !== 'product') return { ok: true };
+  if (Number(item.specs_verified || 0) !== 1) {
+    return { ok: false, error: 'Sản phẩm chưa được chủ shop xác minh thông số thật (specs_verified=0).' };
+  }
+  if (item.price_mode === 'fixed' && (Number(item.price_approved || 0) !== 1 || n(item.proposed_price) <= 0)) {
+    return { ok: false, error: 'Sản phẩm giá cụ thể chưa được duyệt giá bán (price_approved=0).' };
+  }
+  return { ok: true };
+}
+
 export function hydrateMarketingItem(row: Row): Row {
   return {
     ...row,
@@ -152,17 +223,16 @@ export async function recomputePlanStatus(db: D1Database, planId: number) {
   return next;
 }
 
-export function buildManual22Skeleton(weekInfo: { weekKey: string; startDate: string }, defaultCatId: number | null, defaultPostCatId: number | null, mediaPool: Row[]): Row[] {
-  const pickImg = (usage: string, idx: number): string => {
-    const matched = mediaPool.filter((m) => m.usage_type === usage || usage === 'general');
-    const source = matched.length ? matched : mediaPool;
-    if (!source.length) return '';
-    return String(source[idx % source.length]?.url || '');
-  };
+export function buildManual22Skeleton(
+  weekInfo: { weekKey: string; startDate: string },
+  defaultCatId: number | null,
+  defaultPostCatId: number | null,
+  mediaPool: Row[]
+): Row[] {
   const items: Row[] = [];
   let order = 1;
   for (let i = 1; i <= 5; i++) {
-    const img = pickImg('product', i - 1);
+    const pic = selectOwnerMedia(mediaPool, 'product', defaultCatId, i - 1);
     const title = `Mẫu sản phẩm T Flora tuần ${weekInfo.weekKey} #${i}`;
     items.push({
       item_order: order++,
@@ -171,16 +241,16 @@ export function buildManual22Skeleton(weekInfo: { weekKey: string; startDate: st
       slug: slugify(`${title}-${i}`),
       category_id: defaultCatId,
       post_category_id: null,
-      proposed_price: 650000,
-      price_mode: 'fixed',
+      proposed_price: 0,
+      price_mode: 'contact',
       specs_verified: 0,
-      verified_notes: 'Chưa xác nhận thông số thật từ cửa hàng — vui lòng kiểm tra trước khi duyệt.',
-      primary_keyword: 'hoa tươi t flora',
+      verified_notes: pic.warning || 'Chưa xác nhận thông số & giá thật từ cửa hàng — mặc định Liên hệ.',
+      primary_keyword: `hoa tươi t flora ${i}`,
       secondary_keywords: 'đặt hoa tươi, quà tặng tinh tế',
       seo_title: `${title} – T Flora`,
       seo_desc: 'Thiết kế hoa tươi và giỏ quà trái cây chọn kỹ từng nhành, giao đúng hẹn tại T Flora.',
-      image_url: img,
-      gallery_json: img ? JSON.stringify([img]) : '[]',
+      image_url: pic.url,
+      gallery_json: pic.url ? JSON.stringify([pic.url]) : '[]',
       scheduled_at: `${addDaysToDate(weekInfo.startDate, i - 1)} 09:00`,
       payload: {
         code_hint: `MK${weekInfo.weekKey.replace(/\D/g, '').slice(-4)}${i}`,
@@ -190,12 +260,14 @@ export function buildManual22Skeleton(weekInfo: { weekKey: string; startDate: st
         color: 'Tông pastel trang nhã',
         size: 'Cỡ tiêu chuẩn (cần xác nhận kích thước)',
         occasion: 'Sinh nhật, chúc mừng, tri ân',
+        stock_qty: 0,
+        price_note: 'Giá đề xuất chưa xác nhận — mặc định chế độ Liên hệ.',
         reference_notes: 'Thông số và giá chỉ là gợi ý nháp, cần chủ shop xác nhận.',
       },
     });
   }
   for (let i = 1; i <= 5; i++) {
-    const img = pickImg('post', i - 1);
+    const pic = selectOwnerMedia(mediaPool, 'post', null, i - 1);
     const title = `Gợi ý quà tặng & hoa tươi T Flora #${i} (${weekInfo.weekKey})`;
     items.push({
       item_order: order++,
@@ -207,24 +279,24 @@ export function buildManual22Skeleton(weekInfo: { weekKey: string; startDate: st
       proposed_price: 0,
       price_mode: 'contact',
       specs_verified: 1,
-      verified_notes: '',
-      primary_keyword: 'quà tặng hoa tươi t flora',
+      verified_notes: pic.warning,
+      primary_keyword: `quà tặng hoa tươi t flora ${i}`,
       secondary_keywords: 'giỏ trái cây nhập khẩu, đặt hoa theo yêu cầu',
       seo_title: `${title} – T Flora`,
       seo_desc: 'Gợi ý chọn mẫu hoa tươi và giỏ quà trái cây phù hợp từng dịp tặng tại T Flora.',
-      image_url: img,
-      gallery_json: img ? JSON.stringify([img]) : '[]',
+      image_url: pic.url,
+      gallery_json: pic.url ? JSON.stringify([pic.url]) : '[]',
       scheduled_at: `${addDaysToDate(weekInfo.startDate, i - 1)} 10:30`,
       payload: {
         excerpt: 'Gợi ý chọn mẫu hoa tươi và giỏ quà trái cây tinh tế tại T Flora.',
         tags: cleanTags(['t flora', 'hoa tươi', 'quà tặng']),
         image_alt: title,
-        content: `## Vì sao nên chọn hoa tươi và giỏ quà chỉn chu\n\nNội dung bản nháp tuần ${weekInfo.weekKey}. Hãy biên tập lại chi tiết sản phẩm thực tế của T Flora.\n\n### Gợi ý xem thêm\n\n- Xem tất cả mẫu mới tại [Danh mục sản phẩm T Flora](/san-pham)\n- Đặt tư vấn theo ngân sách tại [Tư vấn thiết kế](/tu-van)`,
+        content: `## Vì sao nên chọn hoa tươi và giỏ quà chỉn chu\n\nNội dung bản nháp tuần ${weekInfo.weekKey}. Hãy biên tập lại chi tiết sản phẩm thực tế của T Flora trước khi duyệt.\n\n### Gợi ý xem thêm\n\n- Xem tất cả mẫu mới tại [Danh mục sản phẩm T Flora](/san-pham)\n- Đặt tư vấn theo ngân sách tại [Tư vấn thiết kế](/tu-van)`,
       },
     });
   }
   for (let i = 1; i <= 5; i++) {
-    const img = pickImg('post', i + 4);
+    const pic = selectOwnerMedia(mediaPool, 'post', null, i + 4);
     const title = `Kinh nghiệm chọn & giữ hoa quả tươi lâu #${i} (${weekInfo.weekKey})`;
     items.push({
       item_order: order++,
@@ -236,13 +308,13 @@ export function buildManual22Skeleton(weekInfo: { weekKey: string; startDate: st
       proposed_price: 0,
       price_mode: 'contact',
       specs_verified: 1,
-      verified_notes: '',
-      primary_keyword: 'kinh nghiệm giữ hoa tươi lâu',
+      verified_notes: pic.warning,
+      primary_keyword: `kinh nghiệm giữ hoa tươi lâu ${i}`,
       secondary_keywords: 'cách bảo quản hoa tươi, chọn trái cây tươi ngon',
       seo_title: `${title} – T Flora`,
       seo_desc: 'Hướng dẫn thực tế giúp hoa tươi bền màu và bảo quản giỏ trái cây đúng cách.',
-      image_url: img,
-      gallery_json: img ? JSON.stringify([img]) : '[]',
+      image_url: pic.url,
+      gallery_json: pic.url ? JSON.stringify([pic.url]) : '[]',
       scheduled_at: `${addDaysToDate(weekInfo.startDate, i - 1)} 14:00`,
       payload: {
         excerpt: 'Mẹo nhỏ dễ áp dụng tại nhà giúp hoa tươi giữ dáng lâu hơn và trái cây luôn giòn ngọt.',
@@ -254,7 +326,7 @@ export function buildManual22Skeleton(weekInfo: { weekKey: string; startDate: st
   }
   const pillars = ['sales', 'story', 'care_tip', 'engagement', 'sales', 'care_tip', 'engagement'];
   for (let i = 1; i <= 7; i++) {
-    const img = pickImg('fanpage', i - 1);
+    const pic = selectOwnerMedia(mediaPool, 'fanpage', null, i - 1);
     const pillar = pillars[i - 1];
     const title = `Bài Fanpage #${i} (${pillar}) – ${weekInfo.weekKey}`;
     items.push({
@@ -267,13 +339,13 @@ export function buildManual22Skeleton(weekInfo: { weekKey: string; startDate: st
       proposed_price: 0,
       price_mode: 'contact',
       specs_verified: 1,
-      verified_notes: '',
+      verified_notes: pic.warning,
       primary_keyword: '',
       secondary_keywords: '',
       seo_title: '',
       seo_desc: '',
-      image_url: img,
-      gallery_json: cleanImgArr(img ? [img] : []),
+      image_url: pic.url,
+      gallery_json: cleanImgArr(pic.url ? [pic.url] : []),
       scheduled_at: `${addDaysToDate(weekInfo.startDate, i - 1)} 19:30`,
       payload: {
         pillar,

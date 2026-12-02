@@ -13,5 +13,8 @@
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1"
   }
 }

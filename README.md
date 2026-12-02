@@ -16,18 +16,19 @@ Website bán hàng chuẩn SEO, hệ thống Admin RBAC phân cấp vai trò và
 │   ├── resources.ts           # Router dùng chung cho Admin & AI v1 (Sản phẩm, Ảnh, Media phân loại, Danh mục, Chuyên mục, Bài viết, Banner, Đối tác, Khuyến mãi, Cấu hình, Thống kê)
 │   ├── seo.ts                 # SSR HTML meta, canonical, OpenGraph, Twitter Card, JSON-LD, sitemap.xml, robots.txt
 │   ├── openapi.ts             # Sinh OpenAPI 3.1.0 Spec động tại GET /api/ai/openapi.json
-│   └── marketing/             # Phân hệ AI Marketing (Gemini AI, Meta Graph Organic/Windsor, Báo cáo tháng, Workflow duyệt & xuất bản)
-│       ├── helpers.ts         # ISO week/month, skeleton 22 mục, đồng bộ trạng thái plan
-│       ├── ai-provider.ts     # Tích hợp Gemini API (@google/genai/web, model gemini-4-hydrogen)
-│       ├── social.ts          # Meta Graph API v21.0 (chỉ bài tự nhiên Organic, chặn Ads) & Windsor.ai
-│       ├── reports.ts         # Tổng hợp báo cáo cuối tháng (D1 thực tế + GA4, Search Console, FB Insights)
-│       └── routes.ts          # Router /marketing/* và hàm chạy cron tự động runMarketingCron
+│   └── marketing/             # Phân hệ AI Marketing (Gemini AI, Google Cloud, Meta Graph Organic/Windsor, Báo cáo tháng, Workflow duyệt & xuất bản)
+│       ├── helpers.ts         # ISO week/month, skeleton 22 mục, chọn ảnh chủ shop 4 tầng, cổng an toàn sản phẩm
+│       ├── ai-provider.ts     # Tích hợp Gemini API (@google/genai/web, model cấu hình từ GEMINI_MODEL / marketing_config)
+│       ├── google.ts          # Google OAuth2 Refresh Token / Service Account RS256 JWT, GA4, Search Console & Drive Export (non-PII)
+│       ├── social.ts          # Meta Graph API v21.0 (chỉ bài tự nhiên Organic, chặn Ads, đồng bộ lịch) & Windsor.ai
+│       ├── reports.ts         # Tổng hợp báo cáo cuối tháng chuẩn hóa (D1 thực tế + GA4, Search Console, FB Insights, 1 lần AI/tháng)
+│       └── routes.ts          # Router /marketing/*, /admin/google/*, D1 lease lock & runMarketingCron
 ├── index.html                 # Giao diện khách hàng (SPA + hydration trên SSR)
-├── admin.html                 # Trang quản trị, Thư viện ảnh, API Token AI & Trung tâm AI Marketing
-├── migrations/                # Các file migration SQL tuần tự cho Cloudflare D1 (0001_init.sql → 0014_ai_marketing.sql)
-├── .github/workflows/         # GitHub Actions backup lịch chạy marketing-automation.yml
+├── admin.html                 # Trang quản trị, Thư viện ảnh, API Token AI & Trung tâm AI Marketing (6 tab)
+├── migrations/                # Các file migration SQL tuần tự cho Cloudflare D1 (0001_init.sql → 0015_marketing_hardening.sql)
+├── .github/workflows/         # GitHub Actions scheduler duy nhất: marketing-automation.yml
 ├── prepare-cf.mjs             # Script đồng bộ public/ khi build Cloudflare Workers
-└── wrangler.jsonc             # Cấu hình Cloudflare Workers, D1 & Cron Triggers
+└── wrangler.jsonc             # Cấu hình Cloudflare Workers & D1 (không bật CF Cron trùng lặp)
 ```
 
 ---
@@ -41,9 +42,13 @@ Website bán hàng chuẩn SEO, hệ thống Admin RBAC phân cấp vai trò và
 2. Tạo file `.env` từ `.env.example`:
    - `SETUP_TOKEN`: Mã bảo mật khởi tạo tài khoản Super Admin đầu tiên.
    - `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_URL_ENDPOINT`: Cấu hình ImageKit (tùy chọn; nếu chưa cấu hình, upload server tự fallback sang inline dưới 270KB).
-   - `GEMINI_API_KEY`: Khóa Gemini AI tạo kế hoạch tuần 22 mục & phân tích báo cáo tháng.
+   - `GEMINI_API_KEY`, `GEMINI_MODEL` (mặc định `gemini-4-hydrogen`): Khóa & model Gemini AI tạo kế hoạch tuần 22 mục và phân tích báo cáo tháng.
    - `FB_PAGE_ID`, `FB_PAGE_ACCESS_TOKEN`: Xuất bản & lên lịch bài đăng Fanpage tự nhiên (Organic, không chạy Ads).
-   - `WINDSOR_API_KEY`, `GA4_PROPERTY_ID`, `GA4_ACCESS_TOKEN`, `GSC_SITE_URL`, `GSC_ACCESS_TOKEN`: Tùy chọn kết nối báo cáo thực tế cuối tháng.
+   - **Google Cloud (OAuth2 Refresh Token hoặc Service Account JWT RS256)**:
+     - `GOOGLE_CLOUD_PROJECT_ID`, `GOOGLE_DRIVE_FOLDER_ID`
+     - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` (hoặc `GOOGLE_SERVICE_ACCOUNT_JSON`)
+     - `GA4_PROPERTY_ID`, `GSC_SITE_URL` *(và fallback legacy `GA4_ACCESS_TOKEN`, `GSC_ACCESS_TOKEN` nếu chưa dùng OAuth2/SA)*
+   - `WINDSOR_API_KEY`: Tùy chọn kết nối báo cáo Windsor.ai.
    - `MARKETING_CRON_SECRET`: Khóa bảo vệ endpoint `POST /api/marketing/cron/run`.
 3. Kiểm tra TypeScript & build:
    ```bash
@@ -61,15 +66,15 @@ Website bán hàng chuẩn SEO, hệ thống Admin RBAC phân cấp vai trò và
 ## 3. Hệ thống Phân quyền RBAC & Thư viện hình ảnh
 
 - **Vai trò hỗ trợ (`src/rbac.ts`)**:
-  - `super_admin` (**Super Admin**, cấp 100): Toàn quyền hệ thống, quản lý tất cả vai trò, tạo/thu hồi **AI API Token**, sao lưu & khôi phục dữ liệu JSON.
+  - `super_admin` (**Super Admin**, cấp 100): Toàn quyền hệ thống, quản lý tất cả vai trò, tạo/thu hồi **AI API Token**, sao lưu & khôi phục dữ liệu JSON, cấu hình & đồng bộ Google Cloud.
   - `sub_admin` (**Phó quản trị**, cấp 80): Quản trị vận hành và quản lý tài khoản cấp thấp hơn; **không thể** tạo/sửa/xóa `super_admin`, không được cấp quyền `users.manage`, `ai_tokens.manage`, `backup.manage`.
   - `admin` (**Quản lý**, cấp 60): Quản trị vận hành website theo phạm vi quyền được cấp.
   - `content_manager`, `product_manager` (cấp 40): Quản lý chuyên sâu nội dung hoặc danh mục/sản phẩm, duyệt & xuất bản AI Marketing.
   - `editor`, `orders`, `content` (cấp 20): Soạn thảo hoặc xử lý đơn hàng (không có quyền tự duyệt/xuất bản AI Marketing).
-- **Quyền AI Marketing mới**: `marketing.read`, `marketing.write`, `marketing.approve`, `marketing.publish`, `reports.read`.
+- **Quyền AI Marketing**: `marketing.read`, `marketing.write`, `marketing.approve`, `marketing.publish`, `reports.read`.
 - **Upload & Phân loại Media (`POST /api/admin/media/upload` & `/api/ai/v1/media/upload`)**:
   - Kiểm tra **magic bytes** thực tế (JPG/JPEG/PNG/WebP), giới hạn tối đa `5MB`.
-  - Hỗ trợ phân loại theo `category_id`, `usage_type` (`product`, `post`, `fanpage`, `banner`, `general`), `tags`, `keywords`, và đánh dấu `is_owner_photo` (ảnh thật do cửa hàng tự chụp được ưu tiên hàng đầu).
+  - Hỗ trợ phân loại theo `category_id`, `usage_type` (`product`, `post`, `fanpage`, `banner`, `general`), `tags`, `keywords`, và đánh dấu `is_owner_photo` (ảnh thật do cửa hàng tự chụp được ưu tiên theo 4 tầng trong AI Marketing).
   - Kiểm tra **SHA-256** chống tải trùng ảnh đã có (`409 Conflict` trả về thông tin ảnh sẵn có để dùng lại).
   - Bảo vệ (`409 Conflict`) không cho xóa ảnh nếu đang gắn vào sản phẩm, gallery, bài viết, danh mục, banner hoặc đối tác.
 
@@ -78,15 +83,15 @@ Website bán hàng chuẩn SEO, hệ thống Admin RBAC phân cấp vai trò và
 ## 4. Trung tâm AI Marketing & Quy trình Duyệt 22 mục/tuần
 
 Mỗi kế hoạch tuần (`YYYY-Www`) quản lý chuẩn **22 mục**:
-- **5 sản phẩm mới**: gợi ý nội dung SEO, thuộc tính hoa/giỏ quà, ảnh thật từ Thư viện; có cờ kiểm chứng `specs_verified` và chế độ giá an toàn (`contact` cho tới khi chủ shop duyệt giá).
-- **5 bài viết website SEO** & **5 bài kinh nghiệm chọn hoa / chăm sóc hoa**: chuẩn `H2/H3`, gắn thẻ và chuyên mục tương ứng.
-- **7 bài đăng Facebook Fanpage Organic**: bài tự nhiên miễn phí, chặn hoàn toàn tham số quảng cáo trả phí (`is_ad`, `boost`).
+- **5 sản phẩm mới**: mặc định `price_mode='contact'`, `proposed_price=0`, `specs_verified=0`, `price_approved=0`, `stock_qty=0`. Chỉ sử dụng ảnh chủ shop (`is_owner_photo=1`) nếu có; nếu không có ảnh đạt chuẩn, trường ảnh để trống cho admin gán thủ công.
+- **5 bài viết website SEO** & **5 bài kinh nghiệm chọn hoa / chăm sóc hoa**: chuẩn `H2/H3`, gắn thẻ và chuyên mục tương ứng, kiểm tra độ dài và liên kết nội bộ.
+- **7 bài đăng Facebook Fanpage Organic**: bài tự nhiên miễn phí (1 ảnh hoặc nhiều ảnh), chặn hoàn toàn tham số/từ khóa quảng cáo trả phí (`is_ad`, `boost`, `ad_account`...).
 
 ### Quy tắc duyệt & xuất bản an toàn
-1. **Không tự xuất bản khi chưa duyệt**: Trạng thái ban đầu là `draft` hoặc `pending_review`. AI Token bị chặn (`403`) ở các endpoint duyệt kế hoạch (`/approve`).
-2. **Duyệt tập trung 1 lần**: Quản trị viên bấm **Duyệt toàn bộ kế hoạch tuần** → hệ thống ghi snapshot bất biến vào `marketing_plan_revisions` kèm người duyệt và thời gian.
+1. **Không tự xuất bản khi chưa duyệt**: Trạng thái ban đầu là `draft` hoặc `pending_review`. AI Token bị chặn (`403`) ở các endpoint duyệt (`/approve`), xóa kế hoạch, thay đổi `specs_verified`/`price_approved`, và cấu hình Google Cloud.
+2. **Duyệt tập trung an toàn**: Quản trị viên bấm **Duyệt kế hoạch tuần** (`approve_prices: false` mặc định) → hệ thống tự động giữ lại sản phẩm chưa tích `specs_verified` và sản phẩm giá cố định chưa `price_approved`, đồng thời ghi snapshot bất biến vào `marketing_plan_revisions`.
 3. **Sửa sau khi duyệt phải duyệt lại**: Mọi chỉnh sửa nội dung sau duyệt đều tự tăng `revision_no`, đặt `approved_revision < revision_no` và chuyển về `pending_review`.
-4. **Xuất bản & Xử lý lỗi**: Mục lỗi chuyển sang `failed` kèm chi tiết `error_message` để thử lại (`retry`), hoặc dùng nút **Xác nhận đã đăng FB thủ công** nếu đăng qua Meta Business Suite / Windsor.ai.
+4. **Xuất bản, kiểm tra ảnh & Retry**: Pre-publish kiểm tra tính khả dụng của ảnh; lỗi chuyển sang `failed` kèm `error_code`, tối đa 3 lần thử lại (`MAX_RETRIES = 3`) có giãn cách (`next_retry_at`). Fanpage hỗ trợ **Đồng bộ FB** (`published`, `scheduled`, `cancelled`, `failed`, `unknown`) và **Xác nhận đã đăng FB thủ công**.
 
 ---
 
@@ -102,7 +107,7 @@ Mỗi kế hoạch tuần (`YYYY-Www`) quản lý chuẩn **22 mục**:
   - Bài viết & Chuyên mục: `posts:read`, `posts:write`, `posts:publish`, `posts:delete`, `post_categories:read`, `post_categories:write`, `post_categories:delete`
   - Banner, Đối tác, Khuyến mãi, Cấu hình: `banners:read`, `banners:write`, `partners:read`, `partners:write`, `promotions:read`, `promotions:write`, `settings:read`, `settings:write`
   - Đơn hàng (không PII): `orders:stats`
-  - **AI Marketing**: `marketing:read`, `marketing:draft`, `marketing:publish`, `reports:read` *(không có quyền xóa kế hoạch, không tự duyệt thay admin)*
+  - **AI Marketing**: `marketing:read`, `marketing:draft`, `marketing:publish`, `reports:read` *(không có quyền xóa kế hoạch, không tự duyệt thay admin, không sửa `specs_verified`/`price_approved`)*
 
 ### Các nhóm Endpoint AI (`/api/ai/v1`)
 - **Token & Tổng quan**: `GET /me`, `GET /orders/summary`
@@ -115,6 +120,9 @@ Mỗi kế hoạch tuần (`YYYY-Www`) quản lý chuẩn **22 mục**:
   - `GET / PUT / PATCH /marketing/plans/{id}`, `POST /marketing/plans/{id}/publish`
   - `GET / PUT / PATCH /marketing/items/{id}`, `POST /marketing/items/{id}/retry`, `POST /marketing/items/{id}/sync-social`
   - `GET /marketing/logs`, `GET /marketing/reports`, `POST /marketing/reports/generate`, `GET /marketing/reports/{monthKey}`
+
+### Endpoint Google Cloud Admin (`/api/admin/google/*`)
+- `GET /status`, `PUT /config`, `POST /test`, `POST /sync`, `POST /disconnect`, `GET /drive/folders`, `POST /drive/export` *(chỉ cấu hình non-PII/non-secret được lưu vào bảng `marketing_config`; mọi secret luôn nằm ở Worker Secrets / `.env`)*.
 
 ---
 
@@ -130,8 +138,8 @@ Mỗi kế hoạch tuần (`YYYY-Www`) quản lý chuẩn **22 mục**:
 
 ## 7. Triển khai lên Cloudflare Workers + D1 & Tự động hóa
 
-1. Cấu hình `database_id` trong `wrangler.jsonc` (đã khai báo sẵn Cron Triggers: Thứ 2 hàng tuần tạo bản nháp 22 mục & mỗi 6 giờ kiểm tra xuất bản mục đã duyệt đến hạn).
-2. Đồng bộ assets vào `public/`: `npm run build` *(giữ toàn bộ `migrations/0001_...` → `0014_ai_marketing.sql`)*.
+1. Cấu hình `database_id` trong `wrangler.jsonc` (hệ thống chỉ dùng GitHub Actions làm bộ lập lịch duy nhất để tránh xung đột cron, kèm khóa `marketing_cron_locks` trong D1).
+2. Đồng bộ assets vào `public/`: `npm run build` *(giữ toàn bộ `migrations/0001_...` → `0015_marketing_hardening.sql` và tệp xác minh Search Console `/google272b99956d632818.html`)*.
 3. Áp dụng migration lên D1 remote (chỉ chạy khi bạn đã kiểm tra kỹ):
    ```bash
    npx wrangler d1 migrations apply t-flora-db --remote
@@ -141,19 +149,26 @@ Mỗi kế hoạch tuần (`YYYY-Www`) quản lý chuẩn **22 mục**:
    npx wrangler secret put SETUP_TOKEN
    npx wrangler secret put IMAGEKIT_PRIVATE_KEY
    npx wrangler secret put GEMINI_API_KEY
+   npx wrangler secret put GEMINI_MODEL
    npx wrangler secret put FB_PAGE_ID
    npx wrangler secret put FB_PAGE_ACCESS_TOKEN
    npx wrangler secret put MARKETING_CRON_SECRET
-   # Tùy chọn thêm cho báo cáo cuối tháng & Windsor.ai:
-   npx wrangler secret put WINDSOR_API_KEY
+   # Google Cloud OAuth2 Refresh Token (khuyên dùng) hoặc Service Account JSON:
+   npx wrangler secret put GOOGLE_CLOUD_PROJECT_ID
+   npx wrangler secret put GOOGLE_CLIENT_ID
+   npx wrangler secret put GOOGLE_CLIENT_SECRET
+   npx wrangler secret put GOOGLE_REFRESH_TOKEN
+   # Hoặc: npx wrangler secret put GOOGLE_SERVICE_ACCOUNT_JSON
+   # Tùy chọn thêm:
+   npx wrangler secret put GOOGLE_DRIVE_FOLDER_ID
    npx wrangler secret put GA4_PROPERTY_ID
-   npx wrangler secret put GA4_ACCESS_TOKEN
    npx wrangler secret put GSC_SITE_URL
-   npx wrangler secret put GSC_ACCESS_TOKEN
+   npx wrangler secret put WINDSOR_API_KEY
    ```
-5. Nếu dùng thêm GitHub Actions (`.github/workflows/marketing-automation.yml`), thêm Repository Secrets `TFLORA_SITE_URL` và `MARKETING_CRON_SECRET`.
+5. Trên GitHub Repository Secrets cho `.github/workflows/marketing-automation.yml`, cấu hình `TFLORA_SITE_URL` và `MARKETING_CRON_SECRET`.
 6. Deploy Worker:
    ```bash
    npx wrangler deploy
    ```
+
 

@@ -1,0 +1,1107 @@
+# NHIỆM VỤ: RÀ SOÁT, HOÀN THIỆN VÀ ĐƯA HỆ THỐNG AI MARKETING T FLORA ĐẾN TRẠNG THÁI SẴN SÀNG VẬN HÀNH
+
+## I. THÔNG TIN DỰ ÁN
+
+- Repository GitHub: https://github.com/Xuanthang86/tflora2612
+- Nhánh làm việc chính: `main`.
+- Website: https://tflora.xuanthang.io.vn/
+- Nền tảng: Cloudflare Workers + Cloudflare D1.
+- Quản lý hình ảnh: ImageKit.
+- Thương hiệu: T Flora.
+- Sản phẩm kinh doanh chính: hoa tươi, bó hoa, lẵng hoa, kệ hoa, hoa chúc mừng, hoa khai trương, hoa chia buồn, giỏ quà trái cây và các sản phẩm quà tặng liên quan.
+- Fanpage: https://www.facebook.com/tflora2612/
+- TikTok: https://www.tiktok.com/@tflora2612
+- AI tạo nội dung: ưu tiên Google Gemini API ở mức miễn phí.
+- Hệ thống quản trị: giao diện Admin hiện tại của website.
+
+Commit mới nhất đã được xác định tại thời điểm giao nhiệm vụ:
+
+`5ea1395106a7d425c3a56369755da14aea78e0cc`
+
+Commit này bổ sung tệp xác minh Google Search Console:
+
+`public/google272b99956d632818.html`
+
+Đây là mốc tham chiếu ban đầu. Trước khi thực hiện, BẮT BUỘC kiểm tra lại HEAD của nhánh `main` để xác định có commit mới hơn hay không. Không được mặc định mã nguồn vẫn ở commit trên.
+
+---
+
+# II. NGUYÊN TẮC LÀM VIỆC BẮT BUỘC
+
+### 1. Đọc toàn bộ mã nguồn trước khi sửa
+
+Trước khi thực hiện bất kỳ thay đổi nào:
+
+- Fetch commit mới nhất trên GitHub.
+- Đọc toàn bộ cấu trúc thư mục và các file liên quan.
+- Kiểm tra đầy đủ `worker.ts`, `server.ts`, `admin.html`, `index.html`, `src/`, `migrations/`, `wrangler.jsonc`, `package.json`, `.env.example`, `README.md` và `.github/workflows/`.
+- Đọc toàn bộ các file thuộc phân hệ AI Marketing.
+- Đọc các migration theo đúng thứ tự để hiểu cấu trúc dữ liệu hiện hành.
+- Đối chiếu giữa API, database, giao diện Admin và các tiến trình tự động.
+- Kiểm tra các chức năng đang hoạt động để xác định phần nào đã hoàn thiện, phần nào mới có giao diện, phần nào chưa kết nối thật.
+
+Không được chỉ đọc README hoặc một vài file rồi kết luận toàn bộ hệ thống.
+
+### 2. Nguyên tắc bảo toàn website
+
+Đây là dự án đang phát triển và có nhiều chức năng đã hoạt động. Vì vậy:
+
+- Không viết lại website từ đầu.
+- Không thay đổi kiến trúc chỉ vì muốn sử dụng công nghệ khác.
+- Không xóa chức năng hiện có nếu không có lý do kỹ thuật thực sự cần thiết.
+- Không tự ý thay đổi giao diện khách hàng, bố cục, màu sắc, nội dung, danh mục, sản phẩm, dữ liệu hoặc quy trình quản trị đang hoạt động.
+- Không thay thế ImageKit bằng Google Drive, Cloudflare R2 hoặc một dịch vụ lưu trữ hình ảnh khác.
+- Không thay đổi cơ chế đăng nhập, phân quyền RBAC, quản lý đơn hàng, sản phẩm và các chức năng hiện tại nếu không liên quan trực tiếp đến yêu cầu.
+- Không tạo dữ liệu giả để làm cho giao diện có vẻ như đã kết nối thành công.
+- Không sử dụng dữ liệu mẫu để thay thế số liệu thật trong báo cáo.
+
+Ưu tiên sửa đúng các phần cần sửa, tái sử dụng code hiện có và bổ sung migration mới khi thực sự cần thiết.
+
+### 3. Cách thức triển khai
+
+- Làm việc trên nhánh `main`, không tự ý tạo thêm nhánh làm việc.
+- Không force push.
+- Không xóa hoặc ghi đè lịch sử commit.
+- Không commit file `.env`, API Key, OAuth Client Secret, Refresh Token, Private Key hoặc thông tin xác thực.
+- Tạo backup/snapshot trước các thay đổi lớn.
+- Mỗi nhóm thay đổi cần có phạm vi rõ ràng, có thể kiểm tra và có khả năng khôi phục.
+- Không chỉ viết báo cáo đề xuất; phải trực tiếp sửa code và kiểm thử trong phạm vi quyền được cấp.
+- Nếu phát hiện yêu cầu nào chưa thể thực hiện vì thiếu tài khoản, quyền truy cập hoặc thông tin cấu hình, phải hoàn thiện phần code có thể làm trước và ghi rõ phần cần chủ dự án thao tác.
+
+---
+
+# III. MỤC TIÊU TỔNG THỂ
+
+Hoàn thiện T Flora thành một hệ thống kinh doanh và Marketing có khả năng tự động vận hành theo chu kỳ.
+
+Mục tiêu là chủ cửa hàng không phải liên tục yêu cầu AI thực hiện từng công việc nhỏ.
+
+Sau khi cấu hình và kiểm tra ban đầu, hệ thống cần tự động:
+
+1. Nghiên cứu và lập kế hoạch Marketing.
+2. Tạo nội dung sản phẩm mới cho website.
+3. Tạo bài viết website chuẩn SEO.
+4. Tạo bài viết kinh nghiệm chọn hoa, chăm sóc hoa và bảo quản trái cây.
+5. Tạo nội dung đăng Fanpage Facebook.
+6. Chọn hình ảnh phù hợp từ Media Library.
+7. Sắp xếp lịch xuất bản theo ngày và khung giờ.
+8. Trình bày toàn bộ kế hoạch để chủ cửa hàng xem xét, chỉnh sửa và duyệt.
+9. Chỉ triển khai các nội dung đã được duyệt và đáp ứng điều kiện an toàn.
+10. Theo dõi trạng thái xuất bản và xử lý lỗi.
+11. Thu thập dữ liệu hiệu quả từ website, GA4, Search Console, Facebook và dữ liệu bán hàng.
+12. Tạo báo cáo định kỳ và đề xuất kế hoạch Marketing tiếp theo.
+
+Hệ thống không được tự ý sử dụng ngân sách quảng cáo trả phí.
+
+---
+
+# IV. HOÀN THIỆN TRUNG TÂM AI MARKETING
+
+## 1. Chu kỳ Marketing tự động hằng tuần
+
+Mỗi tuần, hệ thống phải tự động tạo đúng 22 nội dung, gồm:
+
+| Nhóm nội dung | Số lượng |
+|---|---:|
+| Sản phẩm mới cho website | 5 |
+| Bài viết website chuẩn SEO | 5 |
+| Bài kinh nghiệm chọn hoa, chăm sóc hoa, bảo quản trái cây | 5 |
+| Bài đăng Fanpage Facebook | 7 |
+| **Tổng cộng** | **22** |
+
+Không được tạo thiếu, tạo thừa hoặc trùng nội dung.
+
+Nếu AI trả về không đủ 22 mục, dữ liệu sai cấu trúc hoặc nội dung không đạt yêu cầu, phải ghi nhận lỗi và cho phép tạo lại. Không được tự động chuyển sang nội dung giả hoặc dữ liệu placeholder rồi coi như kế hoạch đã hoàn thành.
+
+### 2. Yêu cầu đối với 5 sản phẩm mới
+
+Mỗi sản phẩm cần có:
+
+- Tên sản phẩm hấp dẫn, tự nhiên, phù hợp với khách hàng.
+- Mã sản phẩm duy nhất.
+- Danh mục phù hợp.
+- Đường dẫn SEO thân thiện.
+- Mô tả ngắn.
+- Mô tả chi tiết.
+- Loại hoa hoặc loại giỏ quà.
+- Màu sắc, kích thước, thành phần.
+- Dịp sử dụng.
+- Giá bán hoặc khoảng giá.
+- Ảnh đại diện và thư viện ảnh.
+- SEO Title.
+- Meta Description.
+- Từ khóa chính và từ khóa phụ.
+- Alt ảnh.
+- Trạng thái kiểm chứng thông tin.
+
+Các thuộc tính không có dữ liệu thực tế phải được đánh dấu chưa xác nhận. Không được tự bịa thành phần giỏ quà, xuất xứ trái cây, số lượng hoa, kích thước, giá hoặc tình trạng tồn kho.
+
+**Quy tắc giá và thông số đặc biệt quan trọng:**
+
+- Giá mặc định phải là `contact` nếu chưa được chủ cửa hàng xác nhận.
+- Không tự động gán giá bán cố định chỉ vì Gemini đề xuất.
+- Không tự động tạo số lượng tồn kho giả.
+- Không được coi thông số do AI tạo ra là thông số đã xác minh.
+- Mọi sản phẩm phải có `specs_verified = 1` mới được phép xuất bản.
+- Nếu giá ở chế độ `fixed`, phải có xác nhận giá riêng `price_approved = 1`.
+- Không được cho phép một thao tác duyệt chung mặc định tự động xác nhận tất cả giá và thông số chưa được kiểm chứng.
+
+Chủ cửa hàng có thể duyệt nội dung kế hoạch một lần, nhưng các sản phẩm thiếu thông tin thực tế phải được hiển thị rõ là chưa đủ điều kiện xuất bản. Những sản phẩm này được giữ lại cho đến khi chủ cửa hàng xác nhận.
+
+### 3. Yêu cầu đối với 5 bài viết website
+
+Nội dung cần đa dạng, có giá trị cho người đọc và hỗ trợ bán hàng tự nhiên.
+
+Các chủ đề có thể gồm:
+
+- Giới thiệu bộ sưu tập hoa.
+- Gợi ý quà tặng theo từng dịp.
+- Chọn hoa sinh nhật, khai trương, kỷ niệm.
+- Chọn giỏ quà trái cây.
+- Cách chọn quà theo ngân sách.
+- Những lưu ý khi đặt hoa trực tuyến.
+- Các chủ đề có khả năng tìm kiếm thực tế trên Google.
+
+Mỗi bài cần:
+
+- Tiêu đề hấp dẫn.
+- Sapo/mở bài.
+- Cấu trúc H2, H3 hợp lý.
+- Nội dung đầy đủ, mạch lạc, có chiều sâu.
+- Từ khóa chính và từ khóa phụ.
+- SEO Title.
+- Meta Description.
+- Slug.
+- Ảnh minh họa phù hợp.
+- Alt ảnh.
+- Chuyên mục và thẻ.
+- Internal link đến sản phẩm, danh mục hoặc bài viết liên quan.
+
+Không nhồi nhét từ khóa, không lặp nội dung giữa các bài và không tạo bài viết sơ sài chỉ để đủ số lượng.
+
+### 4. Yêu cầu đối với 5 bài kinh nghiệm
+
+Tập trung vào nội dung thực sự hữu ích:
+
+- Kinh nghiệm chọn hoa tươi.
+- Cách nhận biết hoa tươi.
+- Cách chăm sóc và giữ hoa lâu tàn.
+- Cách bảo quản giỏ trái cây.
+- Cách chọn hoa theo dịp.
+- Cách phối màu và chọn kiểu hoa.
+- Những lưu ý khi tặng hoa, tặng quà.
+
+Mỗi bài phải có kiến thức hữu ích, hướng dẫn rõ ràng, không sao chép và không tạo thông tin chuyên môn thiếu căn cứ.
+
+### 5. Yêu cầu đối với 7 bài Fanpage
+
+Nội dung phải đa dạng, không đăng 7 bài giống nhau hoặc chỉ thay đổi vài từ.
+
+Phân bổ các nhóm nội dung:
+
+- Bán hàng, giới thiệu sản phẩm.
+- Câu chuyện thương hiệu.
+- Hình ảnh thực tế tại cửa hàng.
+- Mẹo chọn và chăm sóc hoa.
+- Gợi ý quà tặng.
+- Nội dung tương tác với khách hàng.
+- Nội dung theo mùa, ngày lễ và dịp đặc biệt.
+
+Mỗi bài gồm:
+
+- Tiêu đề hoặc chủ đề.
+- Caption.
+- Hình ảnh.
+- Hashtag phù hợp.
+- CTA.
+- Link website nếu phù hợp.
+- Ngày và giờ dự kiến đăng.
+
+Không lạm dụng hashtag, không đăng lặp và không sử dụng nội dung mang tính spam.
+
+---
+
+# V. QUY TRÌNH DUYỆT VÀ TRIỂN KHAI
+
+Đây là quy trình bắt buộc, không được tự ý thay đổi.
+
+## 1. Giai đoạn chuẩn bị
+
+Mỗi tuần AI tự động tạo 22 nội dung và lưu thành một kế hoạch tuần.
+
+Trạng thái ban đầu:
+
+- `draft`
+- `pending_review`
+
+Chưa có nội dung nào được công khai khi chưa được duyệt.
+
+## 2. Giai đoạn xem xét
+
+Trong Trung tâm AI Marketing, chủ cửa hàng cần xem được:
+
+- Tổng số nội dung.
+- Nội dung theo từng nhóm.
+- Lịch dự kiến đăng.
+- Hình ảnh đi kèm.
+- Nội dung đầy đủ.
+- Thông tin SEO.
+- Giá và thông số sản phẩm.
+- Những nội dung chưa được xác minh.
+- Những nội dung bị trùng hoặc có cảnh báo.
+- Trạng thái từng mục.
+
+Cần có chức năng:
+
+- Xem trước.
+- Chỉnh sửa.
+- Thay ảnh.
+- Chọn lại danh mục.
+- Thay đổi ngày giờ.
+- Lưu bản nháp.
+- Duyệt toàn bộ kế hoạch một lần.
+- Duyệt lại những mục đã thay đổi sau khi duyệt.
+
+Giao diện phải dễ sử dụng, hạn chế thao tác phức tạp.
+
+## 3. Giai đoạn duyệt
+
+Khi chủ cửa hàng bấm duyệt:
+
+- Lưu snapshot phiên bản được duyệt.
+- Lưu người duyệt và thời điểm duyệt.
+- Ghi nhật ký hoạt động.
+- Xác định phiên bản được duyệt của từng nội dung.
+- Nội dung bị chỉnh sửa sau duyệt phải chuyển về `pending_review`.
+- Không được tự động xuất bản phiên bản chưa được duyệt lại.
+
+Duyệt kế hoạch không đồng nghĩa với xác nhận những dữ liệu sản phẩm chưa được kiểm chứng.
+
+## 4. Giai đoạn triển khai
+
+Sau khi được duyệt, hệ thống tự động:
+
+- Đăng sản phẩm đủ điều kiện lên website.
+- Đăng bài viết website theo lịch.
+- Đăng bài kinh nghiệm theo lịch.
+- Đăng hoặc lên lịch bài Fanpage theo lịch.
+- Ghi nhận mã nội dung, URL, thời gian và kết quả xuất bản.
+
+Trạng thái cần quản lý đầy đủ:
+
+`draft`, `pending_review`, `approved`, `scheduled`, `published`, `failed`.
+
+Khi xuất bản thất bại:
+
+- Lưu thông báo lỗi.
+- Ghi nhận thời điểm thử.
+- Có số lần retry.
+- Có nút thử lại.
+- Không tạo bài đăng trùng.
+- Không tạo sản phẩm hoặc bài viết trùng.
+- Không tự ý chuyển trạng thái sang published khi chưa có xác nhận thực tế.
+
+---
+
+# VI. MEDIA LIBRARY – QUẢN LÝ HÌNH ẢNH
+
+Tiếp tục sử dụng ImageKit làm kho lưu trữ hình ảnh chính.
+
+Hoàn thiện Media Library với:
+
+- Phân loại ảnh theo sản phẩm, bài viết, Fanpage, banner và nhóm khác.
+- Gắn thẻ và từ khóa.
+- Tìm kiếm theo tên, tag, danh mục.
+- Xem trước ảnh.
+- Chọn nhiều ảnh.
+- Chọn ảnh đại diện.
+- Chọn ảnh cho từng nội dung.
+- Đánh dấu ảnh thật do chủ cửa hàng tải lên.
+- Ưu tiên ảnh thật của cửa hàng.
+- Phát hiện ảnh trùng bằng SHA-256.
+- Không tự tạo URL ảnh giả.
+- Không tự lấy ảnh không rõ bản quyền.
+- Kiểm tra ảnh còn truy cập được trước khi xuất bản.
+
+Khi AI chọn ảnh phải ưu tiên theo thứ tự:
+
+1. Ảnh thật của cửa hàng, đúng sản phẩm/danh mục.
+2. Ảnh thật của cửa hàng, đúng mục đích sử dụng.
+3. Ảnh thật khác trong thư viện.
+4. Nếu không có ảnh phù hợp, thông báo thiếu ảnh và chờ chủ cửa hàng bổ sung.
+
+Không được sử dụng một ảnh không liên quan chỉ để làm đầy nội dung.
+
+---
+
+# VII. GOOGLE CLOUD – GOOGLE ANALYTICS 4 – SEARCH CONSOLE – GOOGLE DRIVE
+
+Đây là phần cần hoàn thiện theo kiến trúc thống nhất.
+
+## 1. Google Cloud Project
+
+Thiết kế sử dụng một Google Cloud Project thống nhất để quản lý các API và xác thực Google của T Flora.
+
+Trước tiên, kiểm tra xem đã có thông tin Project ID hoặc cấu hình Google Cloud nào trong mã nguồn và môi trường hay chưa.
+
+Không tự tạo Project mới hoặc giả định đã có Project ID.
+
+Nếu chưa có thông tin, xây dựng hướng dẫn cấu hình rõ ràng để chủ dự án thực hiện.
+
+Các API cần xem xét kích hoạt:
+
+- Google Analytics Data API.
+- Google Search Console API.
+- Google Drive API.
+
+Thiết kế quyền truy cập theo nguyên tắc tối thiểu cần thiết.
+
+## 2. Google Analytics 4
+
+Hiện tại `src/marketing/reports.ts` đã có hàm `fetchGa4Metrics()` nhưng đang sử dụng `GA4_ACCESS_TOKEN` tĩnh.
+
+Cần hoàn thiện xác thực dài hạn.
+
+Yêu cầu:
+
+- Kết nối đúng GA4 Property của website T Flora.
+- Thu thập sessions.
+- Active users hoặc total users, phân biệt đúng tên chỉ số.
+- Page views.
+- Conversions/key events.
+- Các chỉ số phù hợp khác nếu API hỗ trợ.
+- Phân tích nguồn truy cập.
+- Phân tích nội dung/trang có hiệu quả.
+- Báo cáo theo tuần và tháng.
+
+Sử dụng OAuth2 có khả năng làm mới Access Token bằng Refresh Token hoặc cơ chế Service Account phù hợp với quyền truy cập thực tế.
+
+Không dùng Access Token ngắn hạn cố định làm giải pháp vận hành lâu dài.
+
+Nếu sử dụng Service Account, phải hướng dẫn cấp quyền Viewer phù hợp trên GA4 Property.
+
+Không tự nhận kết nối thành công chỉ vì có Property ID hoặc có biến môi trường.
+
+Phải gọi API kiểm tra và hiển thị trạng thái kết nối thực tế.
+
+## 3. Google Search Console
+
+Đã có tệp xác minh HTML trong repository:
+
+`public/google272b99956d632818.html`
+
+Nội dung chính xác:
+
+`google-site-verification: google272b99956d632818.html`
+
+Yêu cầu:
+
+- Giữ nguyên tệp này.
+- Không đổi tên.
+- Không xóa.
+- Không chuyển vị trí.
+- Đảm bảo build Cloudflare Workers vẫn phục vụ được tệp xác minh ở đường dẫn gốc.
+
+Đường dẫn cần kiểm tra sau khi triển khai:
+
+`https://tflora.xuanthang.io.vn/google272b99956d632818.html`
+
+Chưa được kết luận website đã xác minh Search Console nếu chưa kiểm tra URL thực tế và chưa có kết quả Verify.
+
+Hoàn thiện kết nối Google Search Console API:
+
+- Clicks.
+- Impressions.
+- CTR.
+- Average position.
+- Top queries.
+- Top pages.
+- Hiệu quả từ khóa.
+- Hiệu quả trang đích.
+- Phân tích các nội dung có hiển thị nhưng ít lượt nhấp.
+- Gợi ý cải thiện SEO dựa trên dữ liệu thật.
+
+Cần lấy đúng dữ liệu tổng hợp theo thời gian và tránh cách tính sai do chỉ cộng top 10 truy vấn.
+
+Phải phân biệt rõ dữ liệu chưa có, dữ liệu API trả về rỗng và lỗi kết nối.
+
+## 4. Google Drive
+
+Bổ sung tích hợp Google Drive API.
+
+Mục đích sử dụng:
+
+- Lưu trữ báo cáo Marketing tháng.
+- Lưu trữ báo cáo hiệu quả kinh doanh và nội dung.
+- Lưu bản xuất kế hoạch Marketing tuần.
+- Lưu các tài liệu tổng hợp cần thiết.
+- Cho phép quản trị viên chọn thư mục lưu trữ.
+- Có thể xuất báo cáo dạng PDF, CSV hoặc JSON phù hợp.
+
+Không sử dụng Google Drive để thay thế ImageKit.
+
+Không tự động tải toàn bộ ảnh Media Library lên Google Drive.
+
+Không lưu dữ liệu cá nhân nhạy cảm của khách hàng, số điện thoại, địa chỉ giao hàng hoặc thông tin thanh toán trong báo cáo Drive.
+
+Cần có cơ chế:
+
+- Kiểm tra quyền truy cập.
+- Chọn thư mục đích.
+- Tạo file.
+- Cập nhật file khi có phiên bản mới nếu phù hợp.
+- Không tạo hàng loạt bản sao trùng lặp.
+- Ghi nhận file ID và URL.
+- Xử lý lỗi và retry an toàn.
+
+## 5. Giao diện quản lý kết nối Google
+
+Trong Admin, bổ sung khu vực quản lý tích hợp Google với các thông tin:
+
+- Google Cloud Project ID.
+- Trạng thái GA4.
+- Trạng thái Search Console.
+- Trạng thái Google Drive.
+- Tài khoản hoặc phương thức xác thực.
+- Thời gian đồng bộ gần nhất.
+- Thời gian kiểm tra gần nhất.
+- Thông báo lỗi.
+- Nút kiểm tra kết nối.
+- Nút đồng bộ dữ liệu.
+- Nút ngắt kết nối nếu có hỗ trợ.
+- Hướng dẫn cấu hình khi chưa kết nối.
+
+Không hiển thị Client Secret, Refresh Token, Private Key hoặc các khóa bí mật trên giao diện.
+
+Không yêu cầu chủ dự án gửi các thông tin bí mật qua hội thoại AI.
+
+## 6. Quản lý thông tin xác thực Google
+
+Thiết kế theo hướng:
+
+- OAuth Client ID.
+- OAuth Client Secret.
+- Refresh Token.
+- Project ID.
+- GA4 Property ID.
+- GSC Site URL.
+- Google Drive Folder ID.
+
+Các thông tin nhạy cảm phải lưu bằng Cloudflare Worker Secrets.
+
+Không hardcode trong mã nguồn.
+
+Không đưa vào localStorage.
+
+Không ghi vào log.
+
+Không trả về API response công khai.
+
+Có thể lưu thông tin không nhạy cảm như Project ID, Property ID, Site URL và Folder ID trong cấu hình phù hợp.
+
+Access Token phải được làm mới tự động khi hết hạn.
+
+Nếu refresh token bị thu hồi hoặc hết hiệu lực, phải hiển thị trạng thái yêu cầu kết nối lại.
+
+Không giả định OAuth đã kết nối nếu chưa hoàn thành quy trình cấp quyền và gọi API kiểm thử thành công.
+
+---
+
+# VIII. HOÀN THIỆN BÁO CÁO MARKETING CUỐI THÁNG
+
+Hiện tại `src/marketing/reports.ts` đã tổng hợp một phần dữ liệu từ D1, GA4, Search Console và Facebook.
+
+Cần rà soát toàn bộ cấu trúc dữ liệu và thống nhất giữa:
+
+- `src/marketing/reports.ts`
+- `src/marketing/routes.ts`
+- `admin.html`
+- Database `marketing_reports`.
+
+## 1. Dữ liệu từ website và D1
+
+Tổng hợp:
+
+- Số kế hoạch Marketing.
+- Số sản phẩm mới.
+- Số bài viết đã xuất bản.
+- Số bài kinh nghiệm đã xuất bản.
+- Số bài Fanpage đã đăng.
+- Số nội dung đang chờ duyệt.
+- Số nội dung lỗi.
+- Số đơn hàng.
+- Số đơn hoàn thành.
+- Số đơn hủy.
+- Doanh thu thực tế.
+- Giá trị đơn hàng trung bình.
+- Sản phẩm bán chạy.
+- Sản phẩm có kết quả bán hàng thấp.
+
+Không hiển thị thông tin cá nhân của khách hàng trong báo cáo.
+
+Cần thống nhất định nghĩa thời gian và trạng thái đơn hàng khi tính doanh thu.
+
+## 2. Dữ liệu GA4
+
+Tổng hợp dữ liệu thực tế từ GA4:
+
+- Sessions.
+- Active users.
+- Page views.
+- Conversions.
+- Nguồn truy cập.
+- Trang được truy cập nhiều.
+- Trang có hiệu quả thấp.
+
+## 3. Dữ liệu Search Console
+
+Tổng hợp:
+
+- Clicks.
+- Impressions.
+- CTR.
+- Average position.
+- Top queries.
+- Top pages.
+- Từ khóa có tiềm năng.
+- Nội dung cần tối ưu.
+
+## 4. Dữ liệu Facebook Organic
+
+Tổng hợp dữ liệu thực tế:
+
+- Lượt tiếp cận.
+- Lượt hiển thị.
+- Tương tác.
+- Lượt theo dõi nếu API hỗ trợ.
+- Số bài đã đăng.
+- Hiệu quả từng bài.
+- Nội dung có hiệu quả cao.
+
+Windsor.ai có thể sử dụng cho dữ liệu phân tích nếu kết nối hợp lệ. Tuy nhiên, không được coi Windsor.ai là quyền đăng bài Facebook.
+
+Việc xuất bản Fanpage phải sử dụng Meta Graph API và Page Access Token hợp lệ, hoặc bàn giao cho chủ cửa hàng đăng thủ công.
+
+## 5. Khắc phục lỗi tên trường dữ liệu
+
+Đang có sự không thống nhất giữa dữ liệu trả về và giao diện:
+
+- `d1_production` và `production`.
+- `d1_sales_non_pii` và `sales`.
+- `reach_organic` và `page_impressions`.
+- `post_engagements` và `engaged_users`.
+- `users` và `active_users`.
+- `clicks_top10` và `clicks`.
+- `impressions_top10` và `impressions`.
+- `position` và `avg_position`.
+
+Phải chọn một schema thống nhất và sử dụng xuyên suốt backend, API và giao diện.
+
+Không chỉ sửa tên biến để hết lỗi mà phải kiểm tra đúng ý nghĩa từng chỉ số.
+
+Cần có kiểm thử bảo đảm các số liệu trên Admin trùng với dữ liệu API trả về.
+
+## 6. Báo cáo AI
+
+Gemini chỉ được phân tích dựa trên dữ liệu thực tế.
+
+Báo cáo cần có:
+
+- Tổng quan hoạt động.
+- Kết quả nổi bật.
+- Nội dung hiệu quả.
+- Sản phẩm có doanh số tốt.
+- Những điểm còn hạn chế.
+- Nguồn dữ liệu chưa kết nối.
+- Đánh giá hiệu quả SEO.
+- Đánh giá hiệu quả Fanpage.
+- Đề xuất trọng tâm tháng tiếp theo.
+- Chủ đề nội dung cho từng tuần tiếp theo.
+
+Không được tự bịa số liệu để đưa vào báo cáo.
+
+Nếu nguồn chưa kết nối, phải ghi rõ "Chưa kết nối" hoặc "Chưa có dữ liệu".
+
+Báo cáo AI cần có cơ chế chỉ tạo một lần cho mỗi tháng theo lịch tự động. Nếu đã có báo cáo, không gọi Gemini lặp lại mỗi 6 giờ.
+
+Chỉ tạo lại khi quản trị viên chủ động yêu cầu làm mới hoặc có cơ chế xác nhận phù hợp.
+
+---
+
+# IX. HOÀN THIỆN META GRAPH API VÀ TỰ ĐỘNG ĐĂNG FANPAGE
+
+Kiểm tra toàn bộ `src/marketing/social.ts` và các route liên quan.
+
+Yêu cầu:
+
+- Kết nối Fanpage T Flora bằng Page ID và Page Access Token hợp lệ.
+- Đăng bài Organic.
+- Đăng bài có ảnh.
+- Đăng bài nhiều ảnh nếu API hỗ trợ.
+- Lên lịch đăng bài.
+- Lưu external_post_id.
+- Lưu permalink.
+- Theo dõi trạng thái thực tế.
+- Tự động đồng bộ bài đã lên lịch.
+- Ghi nhận lỗi khi Meta từ chối bài đăng.
+- Không đăng trùng khi retry.
+- Không tự động đăng khi chưa được duyệt.
+
+Đặc biệt, phải có tiến trình tự động kiểm tra các bài Fanpage đã lên lịch:
+
+- Đã xuất bản.
+- Đang chờ xuất bản.
+- Đã bị hủy.
+- Thất bại.
+- Không thể kiểm tra.
+
+Không được chỉ dựa vào việc API trả về `ok: true` khi tạo lịch để kết luận bài đã đăng.
+
+Nếu bài đã được lên lịch trên Meta nhưng chưa đến thời gian đăng, trạng thái nội dung phải là `scheduled`.
+
+Khi Meta xác nhận đã đăng, cập nhật `published`, thời gian và URL thực tế.
+
+Nếu API không cung cấp đủ thông tin để xác định trạng thái, phải ghi rõ chưa xác định được.
+
+**NGHIÊM CẤM:**
+
+- Tự bật Facebook Ads.
+- Tự tăng ngân sách quảng cáo.
+- Tự boost bài viết.
+- Tự sử dụng phương thức quảng cáo trả phí.
+- Tự chuyển sang dịch vụ trả phí mà chủ cửa hàng chưa đồng ý.
+
+Chỉ triển khai nội dung Organic miễn phí.
+
+---
+
+# X. HOÀN THIỆN AUTOMATION VÀ CRON
+
+Hiện tại dự án có:
+
+`.github/workflows/marketing-automation.yml`
+
+Và endpoint:
+
+`POST /api/marketing/cron/run`
+
+Cần kiểm tra và hoàn thiện toàn bộ.
+
+## 1. Lịch tự động
+
+Đề xuất duy trì GitHub Actions làm cơ chế lập lịch chính nếu phù hợp với kiến trúc hiện tại:
+
+- Thứ Hai hằng tuần: tạo kế hoạch Marketing 22 nội dung.
+- Mỗi 6 giờ: kiểm tra và xuất bản các nội dung đã được duyệt, đến lịch.
+- Cuối tháng: tạo báo cáo Marketing tháng.
+
+Không được để GitHub Actions và Cloudflare Cron chạy đồng thời cùng một nhiệm vụ gây trùng lặp.
+
+Nếu chọn GitHub Actions làm scheduler chính thì phải ghi rõ trong README và không kích hoạt Cron Trigger trùng lặp trên Cloudflare.
+
+Nếu chọn Cloudflare Cron làm scheduler chính thì phải xử lý workflow GitHub tương ứng.
+
+## 2. Idempotency và chống chạy trùng
+
+Phải bảo đảm:
+
+- Một tuần chỉ có một kế hoạch tự động.
+- Một mục nội dung không bị xuất bản hai lần.
+- Một bài Fanpage không bị đăng trùng khi retry.
+- Một sản phẩm không bị tạo trùng.
+- Một bài website không bị tạo trùng.
+- Một báo cáo tháng không bị gọi Gemini lặp lại.
+- Các lần chạy đồng thời không làm sai trạng thái.
+
+Bổ sung khóa idempotency hoặc cơ chế lock/lease phù hợp với D1 nếu cần.
+
+Không dùng một cờ đơn giản mà không xử lý tình huống tiến trình bị dừng giữa chừng.
+
+## 3. Retry
+
+Thiết kế retry có kiểm soát:
+
+- Phân biệt lỗi tạm thời và lỗi vĩnh viễn.
+- Giới hạn số lần retry.
+- Có khoảng thời gian chờ.
+- Không retry vô hạn.
+- Không đăng trùng.
+- Ghi nhật ký đầy đủ.
+
+## 4. Giám sát
+
+Trong Admin cần xem được:
+
+- Lần chạy gần nhất.
+- Nhiệm vụ đã chạy.
+- Kết quả.
+- Số mục thành công.
+- Số mục thất bại.
+- Thông báo lỗi.
+- Lịch chạy tiếp theo nếu xác định được.
+
+Nếu workflow chưa chạy do thiếu GitHub Secrets, phải hiển thị cảnh báo và hướng dẫn.
+
+Không được kết luận automation đã hoạt động chỉ vì workflow tồn tại trong repository.
+
+---
+
+# XI. HOÀN THIỆN AI GEMINI
+
+Hiện tại dự án đã có `src/marketing/ai-provider.ts`.
+
+Cần rà soát:
+
+- Model Gemini đang sử dụng có còn hợp lệ và hỗ trợ API hiện tại không.
+- SDK có tương thích với Cloudflare Workers không.
+- Cấu hình API Key.
+- Structured Output.
+- Xử lý lỗi.
+- Giới hạn quota.
+- Kiểm tra dữ liệu trả về.
+- Kiểm tra đúng 22 nội dung.
+- Kiểm tra trùng lặp.
+- Kiểm tra chất lượng SEO.
+- Kiểm tra ảnh.
+- Kiểm tra danh mục.
+- Kiểm tra giá và thông số.
+
+Ưu tiên Gemini ở mức miễn phí.
+
+Nếu hết quota:
+
+- Không tự chuyển sang API trả phí.
+- Không tự tạo nội dung giả.
+- Không tự sử dụng dịch vụ trả phí khác.
+- Lưu trạng thái lỗi.
+- Cho phép thử lại khi quota phục hồi.
+- Thông báo cho chủ cửa hàng.
+
+Model cần được cấu hình linh hoạt, không phụ thuộc cứng vào một tên model chưa được kiểm chứng.
+
+---
+
+# XII. BẢO MẬT VÀ PHÂN QUYỀN
+
+Tiếp tục duy trì RBAC hiện tại.
+
+Kiểm tra:
+
+- Super Admin.
+- Sub Admin.
+- Admin.
+- Content Manager.
+- Product Manager.
+- Editor.
+- Các vai trò khác đang có.
+
+Đảm bảo:
+
+- AI Token không được tự duyệt kế hoạch.
+- AI Token không được tự cấp quyền cho chính nó.
+- AI Token không được xóa kế hoạch hoặc xóa dữ liệu quan trọng.
+- Chỉ người có quyền phù hợp mới được duyệt và xuất bản.
+- Chỉ Super Admin có quyền quản lý các chức năng đặc biệt theo thiết kế hiện tại.
+- Không làm mất quyền hoặc thay đổi phạm vi quyền đang hoạt động.
+
+Bảo vệ toàn bộ:
+
+- API Key.
+- Meta Page Access Token.
+- Gemini API Key.
+- Google OAuth Client Secret.
+- Google Refresh Token.
+- ImageKit Private Key.
+- Cron Secret.
+- Các thông tin xác thực khác.
+
+Không lưu mật khẩu hoặc token nhạy cảm trong localStorage.
+
+Không ghi secrets vào log, API response, HTML hoặc file công khai.
+
+---
+
+# XIII. GIAO DIỆN ADMIN
+
+Tiếp tục sử dụng giao diện Admin hiện tại.
+
+Không thiết kế lại toàn bộ.
+
+Cần hoàn thiện Trung tâm AI Marketing để chủ cửa hàng dễ sử dụng trên máy tính và điện thoại.
+
+Các khu vực cần có:
+
+1. Tổng quan AI Marketing.
+2. Kế hoạch tuần.
+3. Danh sách 22 nội dung.
+4. Xem trước và chỉnh sửa.
+5. Duyệt toàn bộ kế hoạch.
+6. Lịch xuất bản.
+7. Trạng thái bài Fanpage.
+8. Media Library.
+9. Báo cáo tháng.
+10. Kết nối Google.
+11. Cấu hình AI.
+12. Lịch sử hoạt động.
+13. Nhật ký lỗi.
+14. Trạng thái Automation.
+
+Ưu tiên:
+
+- Giao diện gọn, chuyên nghiệp.
+- Chữ dễ đọc.
+- Phân nhóm rõ ràng.
+- Không quá nhiều thao tác.
+- Hiển thị trạng thái bằng màu sắc phù hợp.
+- Không làm vỡ giao diện trên mobile.
+- Có xác nhận trước những hành động quan trọng.
+
+Đặc biệt, cần hiển thị rõ các cảnh báo sản phẩm chưa xác minh thông số hoặc chưa xác nhận giá.
+
+---
+
+# XIV. KIỂM THỬ BẮT BUỘC
+
+Sau khi sửa code, phải kiểm tra toàn diện.
+
+## 1. Kiểm tra code
+
+Chạy:
+
+`npm ci`
+
+`npm run check`
+
+`npm run build`
+
+Sửa toàn bộ lỗi TypeScript, lỗi build và lỗi tương thích Cloudflare Workers phát sinh từ phần thay đổi.
+
+Không được bỏ qua lỗi bằng cách tắt kiểm tra hoặc sử dụng `any` tùy tiện.
+
+## 2. Kiểm tra database
+
+- Kiểm tra migration hiện có.
+- Không sửa lịch sử migration đã triển khai.
+- Nếu cần thay đổi database, tạo migration mới có thứ tự tiếp theo.
+- Kiểm tra migration trên database local/test.
+- Kiểm tra tương thích D1.
+- Kiểm tra khóa ngoại, index, unique constraint.
+- Kiểm tra dữ liệu hiện tại không bị mất.
+
+Không chạy migration production khi chưa có xác nhận.
+
+## 3. Kiểm thử AI Marketing
+
+Phải kiểm thử:
+
+- Tạo kế hoạch tuần.
+- Đúng 22 nội dung.
+- Đúng 5 sản phẩm.
+- Đúng 5 bài website.
+- Đúng 5 bài kinh nghiệm.
+- Đúng 7 bài Fanpage.
+- Chỉnh sửa nội dung.
+- Thay ảnh.
+- Duyệt kế hoạch.
+- Sửa nội dung sau duyệt.
+- Bắt buộc duyệt lại.
+- Xuất bản nội dung đủ điều kiện.
+- Chặn xuất bản sản phẩm chưa xác minh.
+- Chặn giá chưa xác nhận.
+- Retry.
+- Chống đăng trùng.
+
+## 4. Kiểm thử Google
+
+Nếu có thông tin xác thực thật:
+
+- Kiểm tra refresh token.
+- Kiểm tra GA4.
+- Kiểm tra Search Console.
+- Kiểm tra Google Drive.
+- Kiểm tra đồng bộ dữ liệu.
+- Kiểm tra lỗi hết quyền.
+- Kiểm tra token hết hạn.
+
+Nếu chưa có thông tin xác thực:
+
+- Kiểm tra code.
+- Kiểm tra cấu trúc API.
+- Kiểm tra giao diện cấu hình.
+- Kiểm tra trạng thái chưa kết nối.
+- Kiểm tra hướng dẫn cấu hình.
+
+Không được giả lập kết quả kết nối thành công.
+
+## 5. Kiểm thử báo cáo
+
+- Đối chiếu dữ liệu D1.
+- Đối chiếu số liệu GA4.
+- Đối chiếu Search Console.
+- Đối chiếu Facebook.
+- Đối chiếu số liệu hiển thị trên Admin.
+- Kiểm tra trường dữ liệu không bị lệch.
+- Kiểm tra báo cáo tháng không bị tạo lặp.
+
+## 6. Kiểm thử giao diện
+
+Kiểm tra cả desktop và mobile:
+
+- Trang chủ.
+- Danh mục.
+- Chi tiết sản phẩm.
+- Bài viết.
+- Giỏ hàng.
+- Tra cứu đơn hàng.
+- Đăng nhập Admin.
+- Media Library.
+- Trung tâm AI Marketing.
+- Báo cáo.
+- Quản lý kết nối Google.
+
+Không được để thay đổi AI Marketing ảnh hưởng các chức năng bán hàng đang hoạt động.
+
+---
+
+# XV. QUY TẮC TRIỂN KHAI PRODUCTION
+
+Đây là yêu cầu bắt buộc.
+
+**Không tự ý:**
+
+- Deploy Cloudflare Worker production.
+- Chạy migration lên D1 production.
+- Thay đổi Cloudflare Secrets.
+- Thay đổi tài khoản Google.
+- Thay đổi quyền Meta.
+- Đăng bài Fanpage thật.
+- Công khai sản phẩm hoặc bài viết.
+- Chạy bất kỳ hoạt động nào có thể gây ảnh hưởng đến khách hàng thật.
+
+Chỉ thực hiện các bước kiểm thử local/test và thay đổi code trong phạm vi được phép.
+
+Khi cần thao tác production, phải ghi rõ:
+
+- Việc cần thực hiện.
+- Lý do.
+- Rủi ro.
+- Các bước triển khai.
+- Cách khôi phục.
+
+Chờ chủ dự án xác nhận trước khi thực hiện.
+
+---
+
+# XVI. KẾT QUẢ BÀN GIAO
+
+Sau khi hoàn thành, phải gửi báo cáo ngắn gọn nhưng đầy đủ, gồm:
+
+## 1. Hiện trạng ban đầu
+
+- Commit đã đọc.
+- Các file đã kiểm tra.
+- Những chức năng đã có.
+- Những lỗi hoặc thiếu sót đã phát hiện.
+
+## 2. Các nội dung đã hoàn thiện
+
+Liệt kê từng nhóm:
+
+- AI Marketing.
+- Quy trình duyệt.
+- Sản phẩm.
+- Bài viết website.
+- Fanpage.
+- Media Library.
+- Gemini.
+- GA4.
+- Search Console.
+- Google Drive.
+- Google Cloud.
+- Báo cáo tháng.
+- Automation.
+- Bảo mật.
+- Giao diện Admin.
+
+## 3. Những lỗi đã sửa
+
+Ghi rõ file và nội dung thay đổi, không chỉ ghi chung chung.
+
+## 4. Kết quả kiểm thử
+
+Lập bảng:
+
+| Nội dung | Kết quả | Ghi chú |
+|---|---|---|
+| npm ci | | |
+| npm run check | | |
+| npm run build | | |
+| Migration local/test | | |
+| AI Marketing 22 mục | | |
+| Quy trình duyệt | | |
+| Điều kiện xuất bản | | |
+| Meta Graph API | | |
+| GA4 | | |
+| Search Console | | |
+| Google Drive | | |
+| Báo cáo tháng | | |
+| Automation | | |
+| Desktop/Mobile | | |
+
+Phân biệt rõ:
+
+- Đã hoàn thiện và kiểm thử thành công.
+- Đã hoàn thiện code nhưng chưa có credentials để kiểm thử.
+- Còn cần chủ cửa hàng cấu hình.
+- Chưa thực hiện.
+
+## 5. Thông tin cấu hình cần chủ dự án cung cấp
+
+Chỉ liệt kê những thông tin thực sự cần thiết.
+
+Ví dụ:
+
+- Google Cloud Project ID.
+- GA4 Property ID.
+- Google Search Console Site URL.
+- Google Drive Folder ID.
+- Các quyền truy cập Google cần cấp.
+- Meta Page ID và quyền Page Access Token.
+- Các GitHub Repository Secrets còn thiếu.
+- Cloudflare Worker Secrets còn thiếu.
+
+Không yêu cầu gửi mật khẩu, Client Secret, Refresh Token hoặc Private Key qua hội thoại.
+
+## 6. Trạng thái cuối cùng
+
+Phải kết luận rõ hệ thống đang ở một trong các mức:
+
+- Đã hoàn thiện code và kiểm thử local.
+- Đã sẵn sàng cấu hình dịch vụ bên ngoài.
+- Đã kết nối và kiểm thử các dịch vụ thật.
+- Đã sẵn sàng triển khai production nhưng đang chờ chủ dự án xác nhận.
+
+Không được dùng cụm từ "đã hoàn thiện 100%" nếu chưa kiểm thử được các chức năng tương ứng.
+
+---
+
+# XVII. YÊU CẦU CUỐI CÙNG
+
+Hãy bắt đầu bằng việc đọc lại commit mới nhất trên GitHub và toàn bộ các file liên quan.
+
+Sau khi rà soát, hãy trực tiếp triển khai các thay đổi cần thiết theo thứ tự ưu tiên:
+
+1. Bảo đảm an toàn dữ liệu, giá và thông số sản phẩm.
+2. Khắc phục các lỗi logic giữa API, database và giao diện.
+3. Hoàn thiện quy trình duyệt và xuất bản.
+4. Hoàn thiện Meta Graph API và đồng bộ trạng thái bài đăng.
+5. Hoàn thiện Automation, chống trùng và báo cáo định kỳ.
+6. Hoàn thiện Google Cloud, GA4, Search Console và Google Drive.
+7. Hoàn thiện giao diện Admin.
+8. Kiểm thử toàn bộ và bàn giao.
+
+Không dừng lại ở việc phân tích hoặc viết kế hoạch. Hãy thực hiện trực tiếp những phần có thể thực hiện bằng quyền truy cập hiện tại.
+
+Tuy nhiên, phải tuân thủ tuyệt đối nguyên tắc bảo toàn website, không làm hỏng các chức năng đang hoạt động và không tự ý triển khai production.
+
+**Mục tiêu cuối cùng:** T Flora có một hệ thống AI Marketing vận hành theo chu kỳ hằng tuần và hằng tháng, tự chuẩn bị nội dung, tự tổ chức lịch, tự triển khai sau khi được chủ cửa hàng duyệt, tự theo dõi kết quả và báo cáo bằng dữ liệu thực tế; chủ cửa hàng chỉ cần kiểm tra, chỉnh sửa và duyệt kế hoạch định kỳ.

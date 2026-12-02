@@ -1,4 +1,6 @@
 import type { Env, Row } from '../types';
+import type { EffectiveGoogleConfig } from './google';
+import { DEFAULT_GEMINI_MODEL, resolveGeminiModel } from './helpers';
 import { s } from '../utils';
 
 export interface SocialPublishInput {
@@ -10,6 +12,7 @@ export interface SocialPublishInput {
   site_origin: string;
   is_ad?: boolean;
   boost?: boolean;
+  extra_params?: Row;
 }
 
 export interface SocialPublishResult {
@@ -18,20 +21,49 @@ export interface SocialPublishResult {
   external_post_id?: string;
   external_url?: string;
   scheduled?: boolean;
+  social_status?: 'published' | 'scheduled' | 'failed';
   code?: string;
+  transient?: boolean;
+  permanent?: boolean;
   error?: string;
 }
 
-export function getSocialConfigStatus(env: Env) {
+export interface SocialSyncResult {
+  ok: boolean;
+  social_status: 'published' | 'scheduled' | 'cancelled' | 'failed' | 'unknown';
+  is_published?: boolean;
+  permalink_url?: string;
+  scheduled_publish_time?: string;
+  transient?: boolean;
+  error?: string;
+}
+
+export function getSocialConfigStatus(env: Env, googleCfg?: EffectiveGoogleConfig) {
   const metaConfigured = !!(env.FB_PAGE_ID && env.FB_PAGE_ACCESS_TOKEN);
   const windsorConfigured = !!env.WINDSOR_API_KEY;
+  const ga4Configured = googleCfg
+    ? !googleCfg.disconnected && !!googleCfg.ga4_property_id && googleCfg.auth_method !== 'unconfigured'
+    : !!(env.GA4_PROPERTY_ID && (env.GA4_ACCESS_TOKEN || env.GOOGLE_REFRESH_TOKEN || env.GOOGLE_SERVICE_ACCOUNT_JSON));
+  const gscConfigured = googleCfg
+    ? !googleCfg.disconnected && !!googleCfg.gsc_site_url && googleCfg.auth_method !== 'unconfigured'
+    : !!(env.GSC_SITE_URL && (env.GSC_ACCESS_TOKEN || env.GOOGLE_REFRESH_TOKEN || env.GOOGLE_SERVICE_ACCOUNT_JSON));
+  const driveConfigured = googleCfg
+    ? !googleCfg.disconnected && !!googleCfg.drive_folder_id && googleCfg.auth_method !== 'unconfigured'
+    : !!(env.GOOGLE_DRIVE_FOLDER_ID && (env.GOOGLE_REFRESH_TOKEN || env.GOOGLE_SERVICE_ACCOUNT_JSON));
+  const geminiModel = googleCfg?.gemini_model || resolveGeminiModel(env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL);
+
   return {
+    meta_configured: metaConfigured,
     meta_graph_configured: metaConfigured,
     fb_page_id_set: !!env.FB_PAGE_ID,
     windsor_configured: windsorConfigured,
+    windsor_export_configured: !!env.WINDSOR_EXPORT_URL,
     gemini_configured: !!env.GEMINI_API_KEY,
-    ga4_configured: !!(env.GA4_PROPERTY_ID && env.GA4_ACCESS_TOKEN),
-    gsc_configured: !!(env.GSC_SITE_URL && env.GSC_ACCESS_TOKEN),
+    gemini_model: geminiModel,
+    ga4_configured: ga4Configured,
+    gsc_configured: gscConfigured,
+    drive_configured: driveConfigured,
+    google_auth_method: googleCfg?.auth_method || (env.GOOGLE_REFRESH_TOKEN && env.GOOGLE_CLIENT_ID ? 'oauth2_refresh_token' : env.GOOGLE_SERVICE_ACCOUNT_JSON ? 'service_account' : env.GA4_ACCESS_TOKEN || env.GSC_ACCESS_TOKEN ? 'legacy_static_token' : 'unconfigured'),
     cron_secret_configured: !!env.MARKETING_CRON_SECRET,
     ads_blocked: true,
     active_social_provider: metaConfigured ? 'meta_graph' : windsorConfigured ? 'windsor_handoff' : 'unconfigured',
@@ -63,13 +95,74 @@ function parseScheduledUnix(scheduledAt?: string): number | null {
   return null;
 }
 
+function isTransientMetaErr(status: number, errCode: unknown): boolean {
+  const c = Number(errCode || 0);
+  return status >= 500 || status === 429 || [1, 2, 4, 17, 32, 341, 613].includes(c);
+}
+
+const DISALLOWED_AD_KEYS = ['is_ad', 'boost', 'ad_account_id', 'campaign_id', 'adset_id', 'promoted_object', 'boost_budget'];
+
+export function hasDisallowedAdsFields(obj: Row): boolean {
+  if (!obj || typeof obj !== 'object') return false;
+  for (const k of DISALLOWED_AD_KEYS) {
+    const val = obj[k];
+    if (val === true || val === 1 || (typeof val === 'string' && val.trim() !== '' && val !== '0' && val !== 'false')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function verifyMetaConnection(env: Env): Promise<Row> {
+  const pageId = s(env.FB_PAGE_ID, 80);
+  const token = s(env.FB_PAGE_ACCESS_TOKEN, 500);
+  if (!pageId || !token) {
+    return {
+      connected: false,
+      status_code: 'NOT_CONFIGURED',
+      status_label: 'Chưa kết nối Meta Graph API',
+      missing_secrets: ['FB_PAGE_ID', 'FB_PAGE_ACCESS_TOKEN'],
+    };
+  }
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}?fields=id,name,fan_count&access_token=${encodeURIComponent(token)}`
+    );
+    const data = (await res.json().catch(() => ({}))) as Row;
+    if (!res.ok || !data.id) {
+      return {
+        connected: false,
+        status_code: res.status === 401 || Number(data?.error?.code) === 190 ? 'AUTH_ERROR' : 'API_ERROR',
+        status_label: 'Lỗi kết nối Meta Fanpage',
+        error: String(data?.error?.message || `HTTP ${res.status}`),
+      };
+    }
+    return {
+      connected: true,
+      status_code: 'CONNECTED',
+      status_label: 'Đã kết nối Meta Graph API v21.0',
+      page_id: data.id,
+      page_name: data.name || '',
+      fan_count: Number(data.fan_count || 0),
+    };
+  } catch (err) {
+    return {
+      connected: false,
+      status_code: 'NETWORK_ERROR',
+      status_label: 'Lỗi kết nối Meta Fanpage',
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 export async function publishFanpagePost(env: Env, input: SocialPublishInput): Promise<SocialPublishResult> {
-  if (input.is_ad || input.boost) {
+  if (input.is_ad || input.boost || (input.extra_params && hasDisallowedAdsFields(input.extra_params))) {
     return {
       ok: false,
       provider: 'policy_guard',
       code: 'ADS_DISABLED',
-      error: 'Hệ thống T Flora Marketing nghiêm cấm bật quảng cáo trả phí (Facebook Ads). Chỉ hỗ trợ đăng bài Organic.',
+      permanent: true,
+      error: 'Hệ thống T Flora Marketing nghiêm cấm bật quảng cáo trả phí (Facebook Ads / Boost). Chỉ hỗ trợ đăng bài Organic.',
     };
   }
 
@@ -80,8 +173,19 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
       ok: false,
       provider: env.WINDSOR_API_KEY ? 'windsor_handoff' : 'unconfigured',
       code: 'META_NOT_CONFIGURED',
+      permanent: true,
       error:
-        'Chưa cấu hình FB_PAGE_ID và FB_PAGE_ACCESS_TOKEN trong Secrets của Cloudflare Worker / .env. Lưu ý: Windsor.ai là connector phân tích dữ liệu (read-only), để tự động đăng bài Fanpage cần Page Access Token từ Meta Graph API, hoặc bạn có thể sao chép nội dung đăng thủ công rồi cập nhật link bài viết.',
+        'Chưa cấu hình FB_PAGE_ID và FB_PAGE_ACCESS_TOKEN trong Secrets của Cloudflare Worker / .env. Lưu ý: Windsor.ai là connector phân tích dữ liệu (read-only), để tự động đăng bài Fanpage cần Page Access Token từ Meta Graph API, hoặc bạn có thể sao chép nội dung đăng thủ công rồi xác nhận link bài viết.',
+    };
+  }
+
+  if ((input.image_urls || []).some((x) => String(x || '').startsWith('data:image/'))) {
+    return {
+      ok: false,
+      provider: 'meta_graph',
+      code: 'INLINE_IMAGE_UNSUPPORTED',
+      permanent: true,
+      error: 'Meta Graph API chỉ nhận URL ảnh HTTPS công khai (ImageKit), không hỗ trợ ảnh inline base64. Hãy tải ảnh qua ImageKit trước khi đăng.',
     };
   }
 
@@ -89,15 +193,6 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
     .map((x) => toAbsHttpUrl(String(x || ''), input.site_origin))
     .filter(Boolean)
     .slice(0, 10);
-
-  if ((input.image_urls || []).some((x) => String(x || '').startsWith('data:image/'))) {
-    return {
-      ok: false,
-      provider: 'meta_graph',
-      code: 'INLINE_IMAGE_UNSUPPORTED',
-      error: 'Meta Graph API chỉ nhận URL ảnh HTTPS công khai (ImageKit), không hỗ trợ ảnh inline base64. Hãy tải ảnh qua ImageKit trước khi đăng.',
-    };
-  }
 
   const scheduledSec = parseScheduledUnix(input.scheduled_at);
   const message = s(input.message, 5000);
@@ -121,10 +216,13 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
       const res = await fetch(`${graphBase}/feed`, { method: 'POST', body: params });
       const data = (await res.json().catch(() => ({}))) as Row;
       if (!res.ok || !data.id) {
+        const transient = isTransientMetaErr(res.status, data?.error?.code);
         return {
           ok: false,
           provider: 'meta_graph',
           code: String(data?.error?.code || res.status),
+          transient,
+          permanent: !transient,
           error: String(data?.error?.message || `Meta Graph API trả về lỗi ${res.status}`),
         };
       }
@@ -135,6 +233,7 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
         external_post_id: postId,
         external_url: `https://www.facebook.com/${postId}`,
         scheduled: !!scheduledSec,
+        social_status: scheduledSec ? 'scheduled' : 'published',
       };
     }
 
@@ -151,10 +250,13 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
       const res = await fetch(`${graphBase}/photos`, { method: 'POST', body: params });
       const data = (await res.json().catch(() => ({}))) as Row;
       if (!res.ok || (!data.post_id && !data.id)) {
+        const transient = isTransientMetaErr(res.status, data?.error?.code);
         return {
           ok: false,
           provider: 'meta_graph',
           code: String(data?.error?.code || res.status),
+          transient,
+          permanent: !transient,
           error: String(data?.error?.message || `Meta Graph API trả về lỗi ${res.status}`),
         };
       }
@@ -165,6 +267,7 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
         external_post_id: postId,
         external_url: `https://www.facebook.com/${postId}`,
         scheduled: !!scheduledSec,
+        social_status: scheduledSec ? 'scheduled' : 'published',
       };
     }
 
@@ -179,10 +282,13 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
       const upRes = await fetch(`${graphBase}/photos`, { method: 'POST', body: upParams });
       const upData = (await upRes.json().catch(() => ({}))) as Row;
       if (!upRes.ok || !upData.id) {
+        const transient = isTransientMetaErr(upRes.status, upData?.error?.code);
         return {
           ok: false,
           provider: 'meta_graph',
           code: String(upData?.error?.code || upRes.status),
+          transient,
+          permanent: !transient,
           error: `Lỗi tải ảnh đa hình lên Fanpage: ${String(upData?.error?.message || upRes.status)}`,
         };
       }
@@ -204,10 +310,13 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
     const feedRes = await fetch(`${graphBase}/feed`, { method: 'POST', body: feedParams });
     const feedData = (await feedRes.json().catch(() => ({}))) as Row;
     if (!feedRes.ok || !feedData.id) {
+      const transient = isTransientMetaErr(feedRes.status, feedData?.error?.code);
       return {
         ok: false,
         provider: 'meta_graph',
         code: String(feedData?.error?.code || feedRes.status),
+        transient,
+        permanent: !transient,
         error: String(feedData?.error?.message || `Meta Graph API trả về lỗi ${feedRes.status}`),
       };
     }
@@ -218,12 +327,15 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
       external_post_id: postId,
       external_url: `https://www.facebook.com/${postId}`,
       scheduled: !!scheduledSec,
+      social_status: scheduledSec ? 'scheduled' : 'published',
     };
   } catch (err) {
     return {
       ok: false,
       provider: 'meta_graph',
       code: 'NETWORK_ERROR',
+      transient: true,
+      permanent: false,
       error: `Không thể kết nối Meta Graph API: ${err instanceof Error ? err.message : String(err)}`,
     };
   }
@@ -232,24 +344,53 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
 export async function syncFanpagePostStatus(
   env: Env,
   externalPostId: string
-): Promise<{ ok: boolean; is_published?: boolean; permalink_url?: string; error?: string }> {
+): Promise<SocialSyncResult> {
   const token = s(env.FB_PAGE_ACCESS_TOKEN, 500);
   if (!token || !externalPostId) {
-    return { ok: false, error: 'Thiếu FB_PAGE_ACCESS_TOKEN hoặc external_post_id để đồng bộ trạng thái.' };
+    return {
+      ok: false,
+      social_status: 'unknown',
+      error: 'Thiếu FB_PAGE_ACCESS_TOKEN hoặc external_post_id để đồng bộ trạng thái.',
+    };
   }
   try {
     const url = `https://graph.facebook.com/v21.0/${encodeURIComponent(externalPostId)}?fields=id,permalink_url,is_published,scheduled_publish_time&access_token=${encodeURIComponent(token)}`;
     const res = await fetch(url);
     const data = (await res.json().catch(() => ({}))) as Row;
     if (!res.ok) {
-      return { ok: false, error: String(data?.error?.message || `Lỗi ${res.status}`) };
+      const errCode = Number(data?.error?.code || 0);
+      const subCode = Number(data?.error?.error_subcode || 0);
+      // Deleted or not found on Facebook Page
+      if (res.status === 404 || (errCode === 100 && subCode === 33)) {
+        return {
+          ok: true,
+          social_status: 'cancelled',
+          is_published: false,
+          error: 'Bài đăng đã bị xóa hoặc hủy lịch trên Facebook Page.',
+        };
+      }
+      return {
+        ok: false,
+        social_status: isTransientMetaErr(res.status, errCode) ? 'unknown' : 'failed',
+        transient: isTransientMetaErr(res.status, errCode),
+        error: String(data?.error?.message || `Lỗi ${res.status}`),
+      };
     }
+
+    const isPublished = data.is_published !== false;
     return {
       ok: true,
-      is_published: data.is_published !== false,
+      social_status: isPublished ? 'published' : 'scheduled',
+      is_published: isPublished,
       permalink_url: data.permalink_url ? String(data.permalink_url) : undefined,
+      scheduled_publish_time: data.scheduled_publish_time ? String(data.scheduled_publish_time) : undefined,
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return {
+      ok: false,
+      social_status: 'unknown',
+      transient: true,
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
 }
