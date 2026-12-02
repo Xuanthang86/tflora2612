@@ -21,6 +21,17 @@ export interface Env {
   IMAGEKIT_PRIVATE_KEY?: string;
   IMAGEKIT_PUBLIC_KEY?: string;
   IMAGEKIT_URL_ENDPOINT?: string;
+  GEMINI_API_KEY?: string;
+  FB_PAGE_ID?: string;
+  FB_PAGE_ACCESS_TOKEN?: string;
+  WINDSOR_API_KEY?: string;
+  WINDSOR_ACCOUNT_ID?: string;
+  WINDSOR_EXPORT_URL?: string;
+  GA4_PROPERTY_ID?: string;
+  GA4_ACCESS_TOKEN?: string;
+  GSC_SITE_URL?: string;
+  GSC_ACCESS_TOKEN?: string;
+  MARKETING_CRON_SECRET?: string;
 }
 
 export type Row = Record<string, any>;

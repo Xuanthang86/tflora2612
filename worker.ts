@@ -1,3 +1,4 @@
+import { handleMarketingRoutes, runMarketingCron } from './src/marketing/routes';
 import { buildOpenApiSpec } from './src/openapi';
 import { AI_SCOPES, isPermAllowedForRole, normalizeRole, PERM_CATALOG, resolveUserPerms, ROLE_DEFAULTS, ROLE_LEVEL, ROLE_META } from './src/rbac';
 import { handleResourceRoutes } from './src/resources';
@@ -261,6 +262,22 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     return J(buildOpenApiSpec(u.origin));
   }
 
+  if (p === '/api/marketing/cron/run' && m === 'POST') {
+    const secret = s(env.MARKETING_CRON_SECRET, 200);
+    if (!secret) return bad('Chưa cấu hình MARKETING_CRON_SECRET trên server', 503);
+    const bh = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') || '');
+    const supplied = bh?.[1] || s(req.headers.get('x-cron-secret'), 200);
+    if (!supplied || (await sha(supplied)) !== (await sha(secret))) {
+      return bad('Không có quyền chạy Marketing Automation Cron', 403);
+    }
+    const b = (await req.json().catch(() => ({}))) as Row;
+    const summary = await runMarketingCron(env, u.origin, {
+      task: s(b.task || u.searchParams.get('task'), 30) || 'all',
+      actor: 'cron:webhook',
+    });
+    return J(summary);
+  }
+
   if (p.startsWith('/api/ai/v1/')) {
     if (p === '/api/ai/v1/me' && m === 'GET') {
       const ai = await authAi(req, env, null, ip, p);
@@ -274,7 +291,10 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       });
     }
     const ai = await authAi(req, env, null, ip, p);
-    const res = await handleResourceRoutes({ kind: 'ai', token: ai.token, scopes: ai.scopes, ip }, req, env, u, p, '/api/ai/v1');
+    const ctx: AuthCtx = { kind: 'ai', token: ai.token, scopes: ai.scopes, ip };
+    const mktRes = await handleMarketingRoutes(ctx, req, env, u, p, '/api/ai/v1');
+    if (mktRes) return mktRes;
+    const res = await handleResourceRoutes(ctx, req, env, u, p, '/api/ai/v1');
     if (res) return res;
     return bad('Endpoint AI API không tồn tại', 404);
   }
@@ -395,6 +415,8 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
   if (p.startsWith('/api/admin/')) {
     const uAuth = await auth(req, env);
     const ctx: AuthCtx = { kind: 'user', user: uAuth, perms: uAuth.permissions, ip };
+    const mktRes = await handleMarketingRoutes(ctx, req, env, u, p, '/api/admin');
+    if (mktRes) return mktRes;
     const handled = await handleResourceRoutes(ctx, req, env, u, p, '/api/admin');
     if (handled) return handled;
   }
@@ -942,5 +964,12 @@ export default {
       console.error(e);
       return bad('Lỗi hệ thống, vui lòng thử lại', 500);
     }
+  },
+  async scheduled(_event: unknown, env: Env, ctx?: { waitUntil?: (p: Promise<unknown>) => void }) {
+    const run = runMarketingCron(env, 'https://tflora.xuanthang.io.vn', { task: 'all', actor: 'cf:scheduled' }).catch((e) => {
+      console.error('Marketing scheduled error:', e);
+    });
+    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(run);
+    else await run;
   },
 };

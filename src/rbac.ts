@@ -72,6 +72,12 @@ export const PERM_CATALOG: Record<string, { label: string; group: string; superO
   'settings.write': { label: 'Cập nhật cấu hình cửa hàng', group: 'Hệ thống' },
   'logs.read': { label: 'Xem nhật ký hoạt động & API', group: 'Hệ thống' },
 
+  'marketing.read': { label: 'Xem kế hoạch, 22 nội dung & lịch AI Marketing', group: 'AI Marketing' },
+  'marketing.write': { label: 'Tạo & biên tập nháp nội dung AI Marketing', group: 'AI Marketing' },
+  'marketing.approve': { label: 'Duyệt kế hoạch tuần & giá sản phẩm đề xuất', group: 'AI Marketing' },
+  'marketing.publish': { label: 'Xuất bản sản phẩm, bài viết & Fanpage đã duyệt', group: 'AI Marketing' },
+  'reports.read': { label: 'Xem & tổng hợp báo cáo Marketing tháng', group: 'AI Marketing' },
+
   'users.manage': { label: 'Quản lý tài khoản & phân quyền cấp dưới', group: 'Quản trị tài khoản', superOnly: true, subAdminOk: true },
   'ai_tokens.manage': { label: 'Quản lý API Token tích hợp AI', group: 'Super Admin', superOnly: true },
   'backup.manage': { label: 'Sao lưu & khôi phục dữ liệu', group: 'Super Admin', superOnly: true },
@@ -97,18 +103,21 @@ export const ROLE_DEFAULTS: Record<RoleKey, string[]> = {
     'media.read', 'media.upload', 'media.update', 'media.delete',
     'banners.read', 'banners.write', 'partners.read', 'partners.write',
     'products.read', 'categories.read', 'logs.read',
+    'marketing.read', 'marketing.write', 'marketing.approve', 'marketing.publish', 'reports.read',
   ],
   product_manager: [
     'products.read', 'products.create', 'products.update', 'products.delete',
     'categories.read', 'categories.write', 'categories.delete',
     'media.read', 'media.upload', 'media.update', 'media.delete',
     'promotions.read', 'promotions.write',
+    'marketing.read', 'marketing.write', 'reports.read',
   ],
   editor: [
     'products.read', 'products.update',
     'categories.read',
     'posts.read', 'posts.create', 'posts.update',
     'media.read', 'media.upload',
+    'marketing.read', 'marketing.write',
   ],
   orders: [
     'orders.read', 'orders.write',
@@ -120,6 +129,7 @@ export const ROLE_DEFAULTS: Record<RoleKey, string[]> = {
     'posts.read', 'posts.create', 'posts.update', 'posts.publish',
     'media.read', 'media.upload', 'media.update',
     'products.read', 'categories.read',
+    'marketing.read', 'marketing.write',
   ],
 };
 
@@ -149,6 +159,10 @@ export const AI_SCOPES: Record<string, string> = {
   'settings:read': 'Xem cấu hình cửa hàng & chính sách',
   'settings:write': 'Cập nhật cấu hình cửa hàng & chính sách',
   'orders:stats': 'Xem thống kê đơn hàng tổng hợp (chỉ đọc, không lộ dữ liệu cá nhân khách)',
+  'marketing:read': 'Xem kế hoạch, 22 nội dung tuần & trạng thái AI Marketing',
+  'marketing:draft': 'Tạo & chỉnh sửa bản nháp kế hoạch AI Marketing (chưa được tự duyệt/xuất bản)',
+  'marketing:publish': 'Triển khai xuất bản các nội dung Marketing đã được quản trị viên duyệt',
+  'reports:read': 'Xem & tổng hợp báo cáo Marketing cuối tháng (chỉ số thực tế, không lộ PII khách)',
 };
 
 export function normalizeRole(raw: unknown): RoleKey | null {

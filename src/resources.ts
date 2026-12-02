@@ -5,6 +5,7 @@ import {
   body,
   cleanPostInput,
   cleanProduct,
+  cleanTags,
   handleMediaUpload,
   hydrateProduct,
   isConflictErr,
@@ -12,6 +13,7 @@ import {
   J,
   log,
   logApi,
+  MEDIA_USAGE_TYPES,
   n,
   normImg,
   nowVN,
@@ -205,7 +207,8 @@ export async function handleResourceRoutes(
     }
     if (m === 'POST') {
       await requirePerm('products.create', 'products:write');
-      const o = cleanProduct(await body(req));
+      const raw = await body(req);
+      const o = cleanProduct(raw);
       if (o.category_id) {
         const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(o.category_id).first();
         if (!cat) return bad('Danh mục sản phẩm không tồn tại', 400);
@@ -224,8 +227,16 @@ export async function handleResourceRoutes(
         throw e;
       }
       const id = Number(res.meta?.last_row_id || 0);
-      if (o.image && id) {
-        await db.prepare('INSERT INTO product_images(product_id,url,sort) VALUES(?,?,1)').bind(id, o.image).run();
+      const galleryUrls = Array.isArray(raw.gallery_urls)
+        ? raw.gallery_urls.map((x: unknown) => normImg(x)).filter((x: string) => x && isImgUrl(x))
+        : [];
+      const mergedImgs = Array.from(new Set([o.image, ...galleryUrls].filter(Boolean))).slice(0, 20);
+      if (mergedImgs.length && id) {
+        await db.batch(
+          mergedImgs.map((u2, idx) =>
+            db.prepare('INSERT INTO product_images(product_id,url,sort,alt) VALUES(?,?,?,?)').bind(id, u2, idx + 1, o.name)
+          )
+        );
       }
       await record('product.create', o.code);
       const created = await db.prepare('SELECT * FROM products WHERE id=?').bind(id).first<Row>();
@@ -466,14 +477,43 @@ export async function handleResourceRoutes(
   if (sub === '/media' && m === 'GET') {
     await requirePerm('media.read', 'media:read');
     const q = s(u.searchParams.get('q'), 80);
+    const tag = s(u.searchParams.get('tag'), 50);
+    const catId = n(u.searchParams.get('category_id'));
+    const usageType = s(u.searchParams.get('usage_type'), 20);
+    const ownerOnly = u.searchParams.get('owner_only') === '1';
     const pg = Math.max(1, n(u.searchParams.get('page')) || 1);
     const lim = Math.min(100, Math.max(1, n(u.searchParams.get('limit')) || 40));
-    const where = q ? 'WHERE filename LIKE ? OR alt LIKE ? OR caption LIKE ?' : '';
-    const args = q ? [`%${q}%`, `%${q}%`, `%${q}%`] : [];
-    const total = (await db.prepare(`SELECT COUNT(*) c FROM media ${where}`).bind(...args).first<{ c: number }>())?.c || 0;
+
+    const w: string[] = [];
+    const args: unknown[] = [];
+    if (q) {
+      w.push('(m.filename LIKE ? OR m.alt LIKE ? OR m.caption LIKE ? OR m.tags LIKE ? OR m.keywords LIKE ?)');
+      const term = `%${q}%`;
+      args.push(term, term, term, term, term);
+    }
+    if (catId > 0) {
+      w.push('m.category_id=?');
+      args.push(catId);
+    }
+    if (usageType && (MEDIA_USAGE_TYPES as readonly string[]).includes(usageType)) {
+      w.push('m.usage_type=?');
+      args.push(usageType);
+    }
+    if (tag) {
+      w.push('(m.tags LIKE ? OR m.keywords LIKE ?)');
+      const term = `%${tag}%`;
+      args.push(term, term);
+    }
+    if (ownerOnly) {
+      w.push('COALESCE(m.is_owner_photo,1)=1');
+    }
+    const whereSql = w.length ? 'WHERE ' + w.join(' AND ') : '';
+    const total = (await db.prepare(`SELECT COUNT(*) c FROM media m ${whereSql}`).bind(...args).first<{ c: number }>())?.c || 0;
     const items = (
       await db
-        .prepare(`SELECT * FROM media ${where} ORDER BY id DESC LIMIT ? OFFSET ?`)
+        .prepare(
+          `SELECT m.*, c.name category_name FROM media m LEFT JOIN categories c ON c.id=m.category_id ${whereSql} ORDER BY COALESCE(m.is_owner_photo,1) DESC, m.id DESC LIMIT ? OFFSET ?`
+        )
         .bind(...args, lim, (pg - 1) * lim)
         .all<Row>()
     ).results;
@@ -489,7 +529,7 @@ export async function handleResourceRoutes(
 
   if ((mm = /^\/media\/(\d+)$/.exec(sub))) {
     const id = +mm[1];
-    const row = await db.prepare('SELECT * FROM media WHERE id=?').bind(id).first<Row>();
+    const row = await db.prepare('SELECT m.*, c.name category_name FROM media m LEFT JOIN categories c ON c.id=m.category_id WHERE m.id=?').bind(id).first<Row>();
     if (!row) return bad('Không tìm thấy tệp ảnh', 404);
     if (m === 'GET') {
       await requirePerm('media.read', 'media:read');
@@ -498,12 +538,40 @@ export async function handleResourceRoutes(
     if (m === 'PUT' || m === 'PATCH') {
       await requirePerm('media.update', 'media:write');
       const b = await body(req);
+      let nextCatId = row.category_id ?? null;
+      if (b.category_id !== undefined) {
+        const cid = n(b.category_id);
+        if (cid > 0) {
+          const catOk = await db.prepare('SELECT id FROM categories WHERE id=?').bind(cid).first();
+          if (!catOk) return bad('Danh mục ảnh không tồn tại', 400);
+          nextCatId = cid;
+        } else {
+          nextCatId = null;
+        }
+      }
+      const nextUsage =
+        b.usage_type !== undefined && (MEDIA_USAGE_TYPES as readonly string[]).includes(String(b.usage_type))
+          ? String(b.usage_type)
+          : row.usage_type || 'general';
+      const nextOwner = b.is_owner_photo !== undefined ? (b.is_owner_photo ? 1 : 0) : row.is_owner_photo ?? 1;
       await db
-        .prepare('UPDATE media SET alt=?, caption=? WHERE id=?')
-        .bind(b.alt !== undefined ? s(b.alt, 200) : row.alt, b.caption !== undefined ? s(b.caption, 300) : row.caption, id)
+        .prepare('UPDATE media SET alt=?, caption=?, category_id=?, tags=?, keywords=?, usage_type=?, is_owner_photo=? WHERE id=?')
+        .bind(
+          b.alt !== undefined ? s(b.alt, 200) : row.alt || '',
+          b.caption !== undefined ? s(b.caption, 300) : row.caption || '',
+          nextCatId,
+          b.tags !== undefined ? cleanTags(b.tags) : row.tags || '',
+          b.keywords !== undefined ? cleanTags(b.keywords) : row.keywords || '',
+          nextUsage,
+          nextOwner,
+          id
+        )
         .run();
       await record('media.update', String(id));
-      const updated = await db.prepare('SELECT * FROM media WHERE id=?').bind(id).first<Row>();
+      const updated = await db
+        .prepare('SELECT m.*, c.name category_name FROM media m LEFT JOIN categories c ON c.id=m.category_id WHERE m.id=?')
+        .bind(id)
+        .first<Row>();
       return J({ ok: true, media: updated });
     }
     if (m === 'DELETE') {

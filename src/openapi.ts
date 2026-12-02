@@ -85,6 +85,7 @@ export function buildOpenApiSpec(origin: string) {
             is_new: { type: 'boolean', default: true },
             seo_title: { type: 'string' },
             seo_desc: { type: 'string' },
+            gallery_urls: { type: 'array', items: { type: 'string' }, description: 'Danh sách URL ảnh từ Thư viện ảnh để gắn gallery ngay khi tạo' },
             specs: { $ref: '#/components/schemas/ProductSpecs' },
           },
         },
@@ -212,6 +213,12 @@ export function buildOpenApiSpec(origin: string) {
             alt: { type: 'string' },
             caption: { type: 'string' },
             product_id: { type: 'integer', nullable: true, description: 'Nếu truyền product_id, ảnh sẽ tự động gắn vào gallery sản phẩm đó' },
+            category_id: { type: 'integer', nullable: true },
+            tags: { type: 'string', example: 'hoa hồng, sinh nhật' },
+            keywords: { type: 'string' },
+            usage_type: { type: 'string', enum: ['product', 'post', 'fanpage', 'banner', 'general'], default: 'general' },
+            is_owner_photo: { type: 'boolean', default: true },
+            allow_duplicate: { type: 'boolean', default: false },
             keepRatio: { type: 'boolean', default: false, description: 'Bật true khi tải banner để giữ nguyên tỷ lệ ảnh gốc trên ImageKit' },
           },
         },
@@ -220,6 +227,11 @@ export function buildOpenApiSpec(origin: string) {
           properties: {
             alt: { type: 'string' },
             caption: { type: 'string' },
+            category_id: { type: 'integer', nullable: true },
+            tags: { type: 'string' },
+            keywords: { type: 'string' },
+            usage_type: { type: 'string', enum: ['product', 'post', 'fanpage', 'banner', 'general'] },
+            is_owner_photo: { type: 'boolean' },
           },
         },
         BannerInput: {
@@ -516,9 +528,13 @@ export function buildOpenApiSpec(origin: string) {
       '/api/ai/v1/media': {
         get: {
           operationId: 'listMedia',
-          summary: 'Xem thư viện hình ảnh (media:read)',
+          summary: 'Tìm & lọc thư viện hình ảnh theo danh mục, mục đích dùng, từ khóa (ưu tiên ảnh thật cửa hàng) (media:read)',
           parameters: [
             { name: 'q', in: 'query', schema: { type: 'string' } },
+            { name: 'category_id', in: 'query', schema: { type: 'integer' } },
+            { name: 'usage_type', in: 'query', schema: { type: 'string', enum: ['product', 'post', 'fanpage', 'banner', 'general'] } },
+            { name: 'tag', in: 'query', schema: { type: 'string' } },
+            { name: 'owner_only', in: 'query', schema: { type: 'string', enum: ['0', '1'] } },
             { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
             { name: 'limit', in: 'query', schema: { type: 'integer', default: 40, maximum: 100 } },
           ],
@@ -528,7 +544,7 @@ export function buildOpenApiSpec(origin: string) {
       '/api/ai/v1/media/upload': {
         post: {
           operationId: 'uploadMedia',
-          summary: 'Tải ảnh lên ImageKit/thư viện qua multipart/form-data hoặc JSON data_url/data_base64 (media:write)',
+          summary: 'Tải ảnh lên ImageKit/thư viện (có kiểm tra chống trùng SHA-256) (media:write)',
           requestBody: {
             required: true,
             content: {
@@ -542,6 +558,11 @@ export function buildOpenApiSpec(origin: string) {
                     alt: { type: 'string' },
                     caption: { type: 'string' },
                     product_id: { type: 'integer' },
+                    category_id: { type: 'integer' },
+                    tags: { type: 'string' },
+                    keywords: { type: 'string' },
+                    usage_type: { type: 'string', enum: ['product', 'post', 'fanpage', 'banner', 'general'] },
+                    is_owner_photo: { type: 'boolean' },
                     keepRatio: { type: 'boolean' },
                   },
                 },
@@ -800,6 +821,149 @@ export function buildOpenApiSpec(origin: string) {
           operationId: 'getOrdersSummary',
           summary: 'Xem thống kê tổng hợp đơn hàng không gồm PII khách hàng (orders:stats)',
           responses: { '200': { description: 'Số lượng đơn theo trạng thái, doanh thu, sản phẩm bán chạy' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/status': {
+        get: {
+          operationId: 'getMarketingStatus',
+          summary: 'Kiểm tra trạng thái cấu hình Gemini, Meta Graph, Windsor, GA4, Search Console (marketing:read)',
+          responses: { '200': { description: 'Trạng thái cấu hình và tổng số kế hoạch/nội dung' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/plans': {
+        get: {
+          operationId: 'listMarketingPlans',
+          summary: 'Xem danh sách kế hoạch Marketing tuần/tháng (marketing:read)',
+          parameters: [
+            { name: 'week_key', in: 'query', schema: { type: 'string', example: '2026-W49' } },
+            { name: 'month_key', in: 'query', schema: { type: 'string', example: '2026-12' } },
+            { name: 'status', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'Danh sách kế hoạch Marketing' }, ...ERR_REFS },
+        },
+        post: {
+          operationId: 'createMarketingPlanDraft',
+          summary: 'Tạo nháp kế hoạch Marketing (22 mục) chờ quản trị viên duyệt (marketing:draft)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    title: { type: 'string' },
+                    plan_type: { type: 'string', enum: ['weekly', 'monthly'], default: 'weekly' },
+                    week_key: { type: 'string', example: '2026-W49' },
+                    summary: { type: 'string' },
+                    submit_review: { type: 'boolean', default: true },
+                    items: { type: 'array', items: { type: 'object' } },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '201': { description: 'Đã tạo nháp kế hoạch Marketing' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/plans/generate-weekly': {
+        post: {
+          operationId: 'generateWeeklyPlanWithGemini',
+          summary: 'Kích hoạt Gemini tạo 22 nội dung tuần (5 SP + 5 bài web + 5 kinh nghiệm + 7 Fanpage) ở trạng thái chờ duyệt (marketing:draft)',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    week_key: { type: 'string', example: '2026-W49' },
+                    focus_note: { type: 'string' },
+                    replace_draft: { type: 'boolean', default: false },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '201': { description: 'Đã sinh kế hoạch 22 nội dung chờ duyệt' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/plans/{id}': {
+        get: {
+          operationId: 'getMarketingPlan',
+          summary: 'Xem chi tiết kế hoạch, 22 nội dung, lịch sử duyệt và nhật ký (marketing:read)',
+          parameters: [ID_PARAM],
+          responses: { '200': { description: 'Chi tiết kế hoạch Marketing' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/plans/{id}/publish': {
+        post: {
+          operationId: 'publishApprovedMarketingPlan',
+          summary: 'Triển khai xuất bản các nội dung đã được quản trị viên duyệt trong kế hoạch (marketing:publish)',
+          parameters: [ID_PARAM],
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    item_ids: { type: 'array', items: { type: 'integer' } },
+                    retry_failed: { type: 'boolean', default: false },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: 'Kết quả xuất bản từng mục' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/items/{id}': {
+        get: {
+          operationId: 'getMarketingItem',
+          summary: 'Xem chi tiết 1 nội dung trong kế hoạch Marketing (marketing:read)',
+          parameters: [ID_PARAM],
+          responses: { '200': { description: 'Chi tiết nội dung Marketing' }, ...ERR_REFS },
+        },
+        patch: {
+          operationId: 'patchMarketingItem',
+          summary: 'Biên tập nháp nội dung Marketing (tự yêu cầu duyệt lại nếu mục đã từng được duyệt) (marketing:draft)',
+          parameters: [ID_PARAM],
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+          responses: { '200': { description: 'Đã cập nhật nội dung nháp' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/items/{id}/retry': {
+        post: {
+          operationId: 'retryFailedMarketingItem',
+          summary: 'Thử lại xuất bản an toàn cho 1 nội dung bị lỗi đã được duyệt (marketing:publish)',
+          parameters: [ID_PARAM],
+          responses: { '200': { description: 'Kết quả thử lại' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/reports': {
+        get: {
+          operationId: 'listMarketingReports',
+          summary: 'Xem danh sách báo cáo Marketing cuối tháng (reports:read)',
+          responses: { '200': { description: 'Danh sách báo cáo tháng' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/reports/generate': {
+        post: {
+          operationId: 'generateMonthlyMarketingReport',
+          summary: 'Tổng hợp báo cáo Marketing tháng từ số liệu thực tế D1 và nguồn kết nối thật (reports:read)',
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    month_key: { type: 'string', example: '2026-12' },
+                    with_ai: { type: 'boolean', default: false },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '200': { description: 'Báo cáo tháng tổng hợp' }, ...ERR_REFS },
         },
       },
     },

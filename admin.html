@@ -218,6 +218,39 @@ html,body{margin:0;padding:0;min-height:100vh}
 .tf-toast-msg{flex:1;min-width:0;word-break:break-word}
 .tf-toast-x{border:0;background:transparent;color:var(--mut);width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .tf-toast-x:hover{background:var(--stone);color:var(--ink)}
+
+/* AI Marketing & Media Picker */
+#a .mkt-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+#a .mkt-tabs button.on{background:var(--leaf-d);color:#fff}
+#a .mkt-prov{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px;margin-bottom:16px}
+#a .mkt-prov-c{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 13px;display:grid;gap:4px}
+#a .mkt-prov-c .row{justify-content:space-between}
+#a .mkt-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;margin-bottom:18px}
+#a .mkt-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:9px;align-content:start;box-shadow:0 2px 8px rgba(34,42,36,.03)}
+#a .mkt-card.err{border-color:#e8b3b0;background:#fffafa}
+#a .mkt-card-hd{display:flex;gap:10px;align-items:flex-start}
+#a .mkt-card-hd img{width:68px;aspect-ratio:5/4;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:var(--stone);flex-shrink:0}
+#a .mkt-card-meta{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+#a .mkt-warn{background:#fff8eb;border:1px solid #f0c975;color:#8a5600;padding:7px 10px;border-radius:8px;font-size:12px;line-height:1.4}
+#a .mkt-err{background:#fdecee;border:1px solid #f2b8b5;color:#931b15;padding:7px 10px;border-radius:8px;font-size:12px;line-height:1.4;word-break:break-word}
+#a .mkt-modal-bg{position:fixed;inset:0;z-index:9990;background:rgba(20,29,23,.52);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px}
+#a .mkt-modal{background:var(--surface);border:1px solid var(--line);border-radius:16px;width:min(980px,96vw);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(15,24,18,.34);overflow:hidden}
+#a .mkt-modal-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--stone)}
+#a .mkt-modal-hd h3{margin:0;font-family:'Playfair Display',Georgia,serif;font-size:19px;color:var(--leaf-d)}
+#a .mkt-modal-bd{padding:16px 18px;overflow:auto;flex:1;display:grid;gap:14px;align-content:start}
+#a .mkt-modal-ft{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line);background:var(--stone)}
+#a .mp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+#a .mp-item{border:2px solid var(--line);border-radius:10px;padding:7px;background:#fff;cursor:pointer;display:grid;gap:5px;transition:border-color .15s,background .15s}
+#a .mp-item:hover{border-color:var(--leaf)}
+#a .mp-item.sel{border-color:var(--leaf-d);background:#e9f4ec}
+#a .mp-item img{width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:6px;background:var(--stone)}
+#a .gal-strip{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+#a .gal-chip{position:relative;display:inline-flex;align-items:center;gap:6px;padding:4px 8px 4px 4px;border:1px solid var(--line);border-radius:8px;background:var(--stone);font-size:12px}
+#a .gal-chip img{width:34px;height:28px;object-fit:cover;border-radius:5px}
+#a .mkt-pv{background:#fcfaf6;border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.65;max-height:360px;overflow:auto}
+#a .mkt-pv h2,#a .mkt-pv h3{font-family:'Playfair Display',Georgia,serif;color:var(--leaf-d);margin:14px 0 6px}
+#a .mkt-pv ul{margin:6px 0 10px 18px}
+@media(max-width:640px){#a .mkt-cards{grid-template-columns:1fr}#a .mkt-modal{width:100%;max-height:95vh}}
 </style>
 </head>
 <body>
@@ -315,6 +348,7 @@ const EYE_OPEN='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stro
 const EYE_HIDE='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 const IC={
   dash:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
+  mkt:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L15 8.5L22 9.3L17 14L18.3 21L12 17.6L5.7 21L7 14L2 9.3L9 8.5Z"/></svg>',
   prod:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
   media:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>',
   promo:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
@@ -445,6 +479,12 @@ const uploadToServer=async(file,opts={})=>{
   if(opts.alt)fd.append('alt',opts.alt);
   if(opts.caption)fd.append('caption',opts.caption);
   if(opts.product_id)fd.append('product_id',String(opts.product_id));
+  if(opts.category_id)fd.append('category_id',String(opts.category_id));
+  if(opts.usage_type)fd.append('usage_type',String(opts.usage_type));
+  if(opts.tags)fd.append('tags',String(opts.tags));
+  if(opts.keywords)fd.append('keywords',String(opts.keywords));
+  if(opts.is_owner_photo!==undefined)fd.append('is_owner_photo',opts.is_owner_photo?'1':'0');
+  if(opts.allow_duplicate)fd.append('allow_duplicate','1');
   if(opts.keepRatio)fd.append('keepRatio','1');
   const headers={};
   const tok=getTok();
@@ -455,6 +495,7 @@ const uploadToServer=async(file,opts={})=>{
     if(r.status===401)setTok('');
     const e=new Error(d.error||'Tải ảnh lên thất bại');
     e.status=r.status;
+    e.data=d;
     throw e;
   }
   if(tok)setLast();
@@ -463,18 +504,111 @@ const uploadToServer=async(file,opts={})=>{
 
 const ikUpload=async(rawFile,opts={})=>{
   const f=await prepImageFile(rawFile,opts);
+  const tryUp=async fileObj=>{
+    try{
+      const d=await uploadToServer(fileObj,opts);
+      return d.url;
+    }catch(err){
+      if(err&&err.status===409&&err.data&&err.data.duplicate&&err.data.existing&&opts.reuseOnDuplicate){
+        toast('Ảnh đã có trong thư viện — đã tự động dùng lại ảnh có sẵn!');
+        return err.data.existing.url;
+      }
+      throw err;
+    }
+  };
   try{
-    const d=await uploadToServer(f,opts);
-    return d.url;
+    return await tryUp(f);
   }catch(err){
     if(err&&err.status===400&&/ImageKit|270KB/i.test(err.message)){
       const smaller=await prepImageFile(rawFile,{...opts,maxW:opts.keepRatio?960:760,quality:0.7});
-      const d=await uploadToServer(smaller,opts);
-      return d.url;
+      return await tryUp(smaller);
     }
     throw err;
   }
 };
+
+const USAGE_LABELS={general:'Chung',product:'Sản phẩm',post:'Bài viết website',fanpage:'Fanpage Facebook',banner:'Banner'};
+const mdToHtml=raw=>{
+  const lines=String(raw||'').replace(/\r\n/g,'\n').replace(/\\n/g,'\n').split('\n');
+  let out='',inList=false;
+  const fmt=t=>esc(t).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  for(const ln of lines){
+    const tr=ln.trim();
+    if(!tr){if(inList){out+='</ul>';inList=false}continue}
+    if(tr.startsWith('### ')){if(inList){out+='</ul>';inList=false}out+='<h3>'+fmt(tr.slice(4))+'</h3>';continue}
+    if(tr.startsWith('## ')){if(inList){out+='</ul>';inList=false}out+='<h2>'+fmt(tr.slice(3))+'</h2>';continue}
+    if(tr.startsWith('- ')||tr.startsWith('* ')){if(!inList){out+='<ul>';inList=true}out+='<li>'+fmt(tr.slice(2))+'</li>';continue}
+    if(inList){out+='</ul>';inList=false}
+    out+='<p>'+fmt(tr)+'</p>';
+  }
+  if(inList)out+='</ul>';
+  return out||'<p><i>Chưa có nội dung</i></p>';
+};
+function closeMktModal(){document.querySelectorAll('.mkt-modal-bg').forEach(x=>x.remove())}
+function openMktModal(title,bodyHtml,footerHtml=''){
+  closeMktModal();
+  const wrap=document.createElement('div');
+  wrap.className='mkt-modal-bg';
+  wrap.innerHTML=`<div class="mkt-modal" role="dialog" aria-modal="true"><div class="mkt-modal-hd"><h3>${title}</h3><button type="button" class="g mkt-mx">Đóng ×</button></div><div class="mkt-modal-bd">${bodyHtml}</div>${footerHtml?`<div class="mkt-modal-ft">${footerHtml}</div>`:''}</div>`;
+  A.appendChild(wrap);
+  wrap.onclick=e=>{if(e.target===wrap||e.target.closest('.mkt-mx'))closeMktModal()};
+  return wrap;
+}
+async function openMediaPicker(opts={}){
+  const multi=!!opts.multi;
+  let q='',cat=opts.category_id||'',usage=opts.usage||'',ownerOnly=false;
+  let selected=new Set(Array.isArray(opts.selected)?opts.selected.filter(Boolean):[]);
+  let catList=[];
+  try{catList=await call('/api/admin/categories')}catch{}
+  const wrap=openMktModal(
+    opts.title||(multi?'Chọn nhiều ảnh từ Thư viện T Flora':'Chọn ảnh từ Thư viện T Flora'),
+    `<div class="flt-bar" style="margin:0">
+      <input id="mp-q" placeholder="Tìm tên tệp, từ khóa, tags..." value="${esc(q)}">
+      <select id="mp-cat"><option value="">Tất cả danh mục</option>${catList.map(c=>`<option value="${c.id}" ${c.id==cat?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+      <select id="mp-usg"><option value="">Mọi mục đích</option>${Object.entries(USAGE_LABELS).map(([k,v])=>`<option value="${k}" ${usage===k?'selected':''}>${v}</option>`).join('')}</select>
+      <label class="rem-row"><input type="checkbox" id="mp-own"><span>Chỉ ảnh thật shop</span></label>
+      <button type="button" id="mp-go">Lọc</button>
+    </div>
+    <div id="mp-list" class="mp-grid"></div>`,
+    multi?`<span id="mp-cnt" style="margin-right:auto;font-weight:600;color:var(--leaf-d)">Đã chọn ${selected.size} ảnh</span><button type="button" class="g mkt-mx">Hủy</button><button type="button" id="mp-ok">Dùng ảnh đã chọn</button>`:`<button type="button" class="g mkt-mx">Đóng</button>`
+  );
+  const loadList=async()=>{
+    const qp=new URLSearchParams({limit:'80'});
+    if(q)qp.set('q',q);
+    if(cat)qp.set('category_id',cat);
+    if(usage)qp.set('usage_type',usage);
+    if(ownerOnly)qp.set('owner_only','1');
+    const res=await call('/api/admin/media?'+qp.toString());
+    const box=wrap.querySelector('#mp-list');
+    box.innerHTML=(res.items||[]).map(m=>{
+      const on=selected.has(m.url);
+      return`<div class="mp-item ${on?'sel':''}" data-u="${esc(m.url)}" data-alt="${esc(m.alt||m.filename)}">
+        <img src="${esc(m.url)}" alt="${esc(m.alt||m.filename)}">
+        <b style="font-size:12px;word-break:break-all;line-height:1.25">${esc(m.filename)}</b>
+        <div class="row" style="gap:4px">
+          ${m.is_owner_photo!==0?'<span class="bd">Ảnh shop</span>':'<span class="bd mut">Ảnh phụ</span>'}
+          <span class="bd mut">${esc(USAGE_LABELS[m.usage_type||'general']||'Chung')}</span>
+        </div>
+        ${m.category_name?`<small>${esc(m.category_name)}</small>`:''}
+      </div>`;
+    }).join('')||'<p style="grid-column:1/-1">Không tìm thấy ảnh phù hợp trong thư viện.</p>';
+    box.querySelectorAll('.mp-item').forEach(el=>el.onclick=()=>{
+      const url=el.dataset.u;
+      if(multi){
+        if(selected.has(url))selected.delete(url);else selected.add(url);
+        el.classList.toggle('sel',selected.has(url));
+        const cnt=wrap.querySelector('#mp-cnt');if(cnt)cnt.textContent=`Đã chọn ${selected.size} ảnh`;
+      }else{
+        closeMktModal();
+        if(opts.onSelect)opts.onSelect(url,{url,alt:el.dataset.alt});
+      }
+    });
+  };
+  wrap.querySelector('#mp-go').onclick=()=>{q=wrap.querySelector('#mp-q').value.trim();cat=wrap.querySelector('#mp-cat').value;usage=wrap.querySelector('#mp-usg').value;ownerOnly=wrap.querySelector('#mp-own').checked;loadList()};
+  wrap.querySelector('#mp-q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();wrap.querySelector('#mp-go').click()}};
+  if(multi&&wrap.querySelector('#mp-ok'))wrap.querySelector('#mp-ok').onclick=()=>{closeMktModal();if(opts.onSelect)opts.onSelect([...selected])};
+  loadList().catch(x=>toast(x.message,'err'));
+}
 
 const crud=(kind,title,desc,fields,writePerm)=>{
   const run=async()=>{
@@ -529,6 +663,7 @@ setInterval(checkIdle,15000);
 
 function buildMenu(){
   const items=[['dash','Tổng quan',true]];
+  if(can('marketing.read')||can('reports.read'))items.push(['mkt','AI Marketing',true]);
   if(can('products.read'))items.push(['prod','Sản phẩm',true]);
   if(can('media.read'))items.push(['media','Thư viện ảnh',true]);
   if(can('promotions.read'))items.push(['promo','Khuyến mãi',true]);
@@ -596,7 +731,7 @@ function shell(initTab){
 }
 
 document.addEventListener('click',e=>{const m=$('#amenu');if(m&&m.style.display==='flex'&&!e.target.closest('.am'))m.style.display='none'});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeToast();const m=$('#amenu');if(m&&m.style.display==='flex')m.style.display='none'}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeToast();closeMktModal();const m=$('#amenu');if(m&&m.style.display==='flex')m.style.display='none'}});
 
 const pvUrl=p=>{
   if(window.PREVIEW)return'#'+p;
@@ -632,52 +767,123 @@ prev(){
 },
 
 async media(){
-  let q='',data={items:[],total:0};
+  let q='',catF='',usgF='',tagF='',ownerF=false,data={items:[],total:0},dupInfo=null;
+  let catList=[];
+  try{catList=await call('/api/admin/categories')}catch{}
   const load=async()=>{
-    data=await call('/api/admin/media?limit=60'+(q?'&q='+encodeURIComponent(q):''));
+    const qp=new URLSearchParams({limit:'60'});
+    if(q)qp.set('q',q);
+    if(catF)qp.set('category_id',catF);
+    if(usgF)qp.set('usage_type',usgF);
+    if(tagF)qp.set('tag',tagF);
+    if(ownerF)qp.set('owner_only','1');
+    data=await call('/api/admin/media?'+qp.toString());
     const canUp=can('media.upload'),canEd=can('media.update'),canDel=can('media.delete');
-    $('#v').innerHTML=`${pageHd('Thư viện hình ảnh','Tải ảnh lên máy chủ (JPG, PNG, WebP — tối đa 5MB), chỉnh mô tả Alt và sao chép URL sử dụng cho sản phẩm, bài viết.')}
+    $('#v').innerHTML=`${pageHd('Thư viện hình ảnh','Quản lý ảnh theo danh mục, thẻ từ khóa, mục đích sử dụng, ưu tiên ảnh thật cửa hàng và chống tải trùng SHA-256.')}
     ${canUp?`<form class="f" id="mf">
       <label>Chọn ảnh từ thiết bị (tối đa 5MB)<input type="file" id="m-file" accept="image/jpeg,image/png,image/webp" required></label>
+      <label>Danh mục sản phẩm / hoa<select name="category_id"><option value="">Chung (không gắn danh mục)</option>${catList.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label>
+      <label>Mục đích sử dụng<select name="usage_type">${Object.entries(USAGE_LABELS).map(([k,v])=>`<option value="${k}" ${k==='product'?'selected':''}>${v}</option>`).join('')}</select></label>
       <label>Văn bản thay thế (SEO Alt)<input name="alt" placeholder="Ví dụ: Bó hoa hồng phấn T Flora"></label>
       <label>Chú thích (Caption)<input name="caption" placeholder="Ghi chú ảnh"></label>
+      <label>Thẻ phân loại (Tags)<input name="tags" placeholder="hoa sinh nhật, hoa hồng, giỏ quà"></label>
+      <label>Từ khóa tìm kiếm / SEO<input name="keywords" placeholder="bó hoa đẹp, hoa tặng mẹ"></label>
+      <label class="rem-row"><input type="checkbox" name="is_owner_photo" checked><span>Ảnh thật do cửa hàng chụp (AI ưu tiên dùng)</span></label>
       <label class="rem-row"><input type="checkbox" name="keepRatio"><span>Giữ nguyên tỷ lệ gốc (dùng cho Banner)</span></label>
       <div class="f-act"><button type="submit">Tải ảnh lên</button><span id="mo"></span></div>
+      ${dupInfo?`<div class="mkt-warn" style="grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <img src="${esc(dupInfo.url)}" alt="" style="width:72px;aspect-ratio:5/4;object-fit:cover;border-radius:8px;border:1px solid #d8d0c4">
+        <div style="flex:1;min-width:200px"><b>Ảnh trùng lặp đã có sẵn trong thư viện!</b><br><small>${esc(dupInfo.filename)} · ${esc(dupInfo.alt||'Chưa có Alt')}</small></div>
+        <button type="button" class="g" id="dup-cp">Copy URL có sẵn</button>
+        <button type="button" class="g" id="dup-ok">Đã hiểu</button>
+      </div>`:''}
     </form>`:''}
     <div class="flt-bar">
-      <input id="m-q" placeholder="Tìm theo tên tệp hoặc Alt..." value="${esc(q)}">
-      <button type="button" id="m-go">Tìm kiếm</button>
+      <input id="m-q" placeholder="Tìm tên tệp, Alt, từ khóa..." value="${esc(q)}">
+      <select id="m-cat"><option value="">Tất cả danh mục</option>${catList.map(c=>`<option value="${c.id}" ${c.id==catF?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+      <select id="m-usg"><option value="">Mọi mục đích</option>${Object.entries(USAGE_LABELS).map(([k,v])=>`<option value="${k}" ${usgF===k?'selected':''}>${v}</option>`).join('')}</select>
+      <input id="m-tag" placeholder="Lọc tag..." value="${esc(tagF)}" style="max-width:160px">
+      <label class="rem-row"><input type="checkbox" id="m-own" ${ownerF?'checked':''}><span>Chỉ ảnh thật shop</span></label>
+      <button type="button" id="m-go">Lọc ảnh</button>
       <small>Tổng ${data.total||data.items.length} ảnh</small>
     </div>
     <div class="gal">${(data.items||[]).map(m=>`<div class="gi" data-id="${m.id}">
       <img src="${esc(m.url)}" alt="${esc(m.alt||m.filename)}">
-      <div><b style="font-size:12.5px;word-break:break-all">${esc(m.filename)}</b><br><small>${esc(m.storage)} · ${Math.round((m.size||0)/1024)}KB</small></div>
+      <div>
+        <b style="font-size:12.5px;word-break:break-all">${esc(m.filename)}</b>
+        <div class="row" style="gap:4px;margin-top:4px">
+          ${m.is_owner_photo!==0?'<span class="bd">Ảnh thật shop</span>':'<span class="bd mut">Ảnh phụ</span>'}
+          <span class="bd mut">${esc(USAGE_LABELS[m.usage_type||'general']||'Chung')}</span>
+          ${m.category_name?`<span class="bd mut">${esc(m.category_name)}</span>`:''}
+        </div>
+        <small>${esc(m.storage)} · ${Math.round((m.size||0)/1024)}KB</small>
+      </div>
+      <select class="m-cat" ${canEd?'':'disabled'}><option value="">Chưa gắn danh mục</option>${catList.map(c=>`<option value="${c.id}" ${c.id==m.category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+      <select class="m-usg" ${canEd?'':'disabled'}>${Object.entries(USAGE_LABELS).map(([k,v])=>`<option value="${k}" ${(m.usage_type||'general')===k?'selected':''}>${v}</option>`).join('')}</select>
       <input class="m-alt" placeholder="Alt SEO" value="${esc(m.alt||'')}" ${canEd?'':'disabled'}>
       <input class="m-cap" placeholder="Chú thích" value="${esc(m.caption||'')}" ${canEd?'':'disabled'}>
+      <input class="m-tags" placeholder="Tags phân loại" value="${esc(m.tags||'')}" ${canEd?'':'disabled'}>
+      <input class="m-kw" placeholder="Từ khóa SEO" value="${esc(m.keywords||'')}" ${canEd?'':'disabled'}>
+      <label class="rem-row" style="font-size:12.5px"><input type="checkbox" class="m-own" ${m.is_owner_photo!==0?'checked':''} ${canEd?'':'disabled'}><span>Ảnh thật cửa hàng</span></label>
       <div class="row">
         <button type="button" class="g" data-a="cp" data-u="${esc(m.url)}">Copy URL</button>
         ${canEd?'<button type="button" data-a="sv">Lưu</button>':''}
         ${canDel?'<button type="button" class="g" data-a="dl">Xóa</button>':''}
       </div>
-    </div>`).join('')||'<p>Chưa có ảnh nào trong thư viện.</p>'}</div>`;
+    </div>`).join('')||'<p>Chưa có ảnh nào khớp bộ lọc.</p>'}</div>`;
+    if($('#dup-cp')&&dupInfo)$('#dup-cp').onclick=async()=>{try{await navigator.clipboard.writeText(dupInfo.url);toast('Đã sao chép URL ảnh có sẵn!')}catch{prompt('URL ảnh:',dupInfo.url)}};
+    if($('#dup-ok'))$('#dup-ok').onclick=()=>{dupInfo=null;load()};
     if($('#mf'))$('#mf').onsubmit=async e=>{
       e.preventDefault();
+      const fd=new FormData(e.target);
       const f=$('#m-file').files[0];if(!f)return;
-      $('#mo').textContent='Đang kiểm tra & tải ảnh lên...';
+      dupInfo=null;
+      $('#mo').textContent='Đang kiểm tra trùng & tải ảnh lên...';
       try{
-        await ikUpload(f,{alt:e.target.alt.value.trim(),caption:e.target.caption.value.trim(),keepRatio:e.target.keepRatio.checked});
+        await ikUpload(f,{
+          alt:String(fd.get('alt')||'').trim(),
+          caption:String(fd.get('caption')||'').trim(),
+          category_id:fd.get('category_id')||'',
+          usage_type:fd.get('usage_type')||'general',
+          tags:String(fd.get('tags')||'').trim(),
+          keywords:String(fd.get('keywords')||'').trim(),
+          is_owner_photo:fd.has('is_owner_photo'),
+          keepRatio:fd.has('keepRatio')
+        });
         await load();
         toast('Đã tải ảnh lên thư viện!');
-      }catch(x){$('#mo').textContent='';toast(x.message,'err')}
+      }catch(x){
+        $('#mo').textContent='';
+        if(x&&x.status===409&&x.data&&x.data.duplicate&&x.data.existing){
+          dupInfo=x.data.existing;
+          await load();
+          toast('Ảnh này đã tồn tại trong thư viện (không tải trùng).','err');
+        }else{
+          toast(x.message,'err');
+        }
+      }
     };
-    $('#m-go').onclick=()=>{q=$('#m-q').value.trim();load()};
-    $('#m-q').onkeydown=e=>{if(e.key==='Enter'){q=$('#m-q').value.trim();load()}};
+    const applyM=()=>{q=$('#m-q').value.trim();catF=$('#m-cat').value;usgF=$('#m-usg').value;tagF=$('#m-tag').value.trim();ownerF=$('#m-own').checked;load()};
+    $('#m-go').onclick=applyM;
+    $('#m-own').onchange=applyM;
+    $('#m-q').onkeydown=e=>{if(e.key==='Enter')applyM()};
     $('#v').onclick=async e=>{
       const a=e.target.dataset.a;if(!a)return;
       const g=e.target.closest('.gi');
       if(a==='cp'){try{await navigator.clipboard.writeText(e.target.dataset.u);toast('Đã sao chép URL ảnh!')}catch{prompt('Sao chép URL:',e.target.dataset.u)}return}
       if(a==='sv'){
-        try{await call('/api/admin/media/'+g.dataset.id,'PUT',{alt:g.querySelector('.m-alt').value,caption:g.querySelector('.m-cap').value});toast('Đã lưu thông tin ảnh!')}catch(x){toast(x.message,'err')}
+        try{
+          await call('/api/admin/media/'+g.dataset.id,'PUT',{
+            category_id:g.querySelector('.m-cat').value||null,
+            usage_type:g.querySelector('.m-usg').value,
+            alt:g.querySelector('.m-alt').value,
+            caption:g.querySelector('.m-cap').value,
+            tags:g.querySelector('.m-tags').value,
+            keywords:g.querySelector('.m-kw').value,
+            is_owner_photo:g.querySelector('.m-own').checked
+          });
+          toast('Đã lưu phân loại & thông tin ảnh!');
+        }catch(x){toast(x.message,'err')}
       }
       if(a==='dl'){
         if(!confirm('Xóa ảnh này khỏi thư viện?'))return;
@@ -758,10 +964,10 @@ async post(id){
     </select>${!canPub?'<small>Vai trò hiện tại chỉ lưu bản nháp; Quản lý nội dung sẽ duyệt xuất bản.</small>':''}</label>
     <label>Ngày & giờ đăng (chọn tương lai để lên lịch)<input type="datetime-local" name="published_at" value="${esc(pubRaw)}"></label>
     <label>Tags / Từ khóa (cách nhau bằng dấu phẩy)<input name="tags" value="${esc(p.tags||'')}" placeholder="hoa sinh nhật, chọn hoa, quà tặng"></label>
-    <label>Ảnh đại diện (https hoặc /assets/)<input name="image" id="qi" value="${esc(p.image)}"></label>
-    ${canUp?'<label>Tải ảnh từ thiết bị<input type="file" id="qu" accept="image/jpeg,image/png,image/webp"></label>':''}
+    <label>Ảnh đại diện (https hoặc /assets/)<input name="image" id="qi" value="${esc(p.image)}"><button type="button" class="g" id="q-pick" style="margin-top:4px">Chọn ảnh từ Thư viện T Flora</button></label>
+    ${canUp?'<label>Hoặc tải ảnh từ thiết bị<input type="file" id="qu" accept="image/jpeg,image/png,image/webp"></label>':''}
     <label style="grid-column:1/-1">Mô tả ngắn<input name="excerpt" value="${esc(p.excerpt)}"></label>
-    <div style="grid-column:1/-1"><div class="tbar"><button type="button" class="g" data-t="h2">Tiêu đề</button><button type="button" class="g" data-t="b">Đậm</button><button type="button" class="g" data-t="ul">Danh sách</button><button type="button" class="g" data-t="a">Liên kết</button><button type="button" class="g" data-t="img">Hình ảnh</button></div><textarea name="content" id="qc" rows="12" style="margin-top:6px">${esc(p.content)}</textarea></div>
+    <div style="grid-column:1/-1"><div class="tbar"><button type="button" class="g" data-t="h2">Tiêu đề</button><button type="button" class="g" data-t="b">Đậm</button><button type="button" class="g" data-t="ul">Danh sách</button><button type="button" class="g" data-t="a">Liên kết</button><button type="button" class="g" data-t="img">Hình ảnh</button><button type="button" class="g" id="q-ins-lib">Chèn ảnh từ Thư viện</button></div><textarea name="content" id="qc" rows="12" style="margin-top:6px">${esc(p.content)}</textarea></div>
     <label>SEO title<input name="seo_title" value="${esc(p.seo_title)}"></label>
     <label>SEO description<input name="seo_desc" value="${esc(p.seo_desc)}"></label>
     <div class="f-act"><button>${isEdit?'Lưu thay đổi':'Tạo bài viết'}</button>${isEdit?'<button type="button" class="g" id="q-cancel">Hủy</button>':''}<span id="qo"></span></div>
@@ -785,7 +991,9 @@ async post(id){
   if($('.tbar'))$('.tbar').onclick=e=>{if(e.target.dataset.t)tbi($('#qc'),e.target.dataset.t)};
   if($('#q-back'))$('#q-back').onclick=()=>V.post();
   if($('#q-cancel'))$('#q-cancel').onclick=()=>V.post();
-  if($('#qu'))$('#qu').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$('#qi').value=await ikUpload(f,{alt:p.title||'Bài viết T Flora'});toast('Đã tải ảnh bài viết lên!')}catch(x){toast(x.message,'err')}};
+  if($('#q-pick'))$('#q-pick').onclick=()=>openMediaPicker({usage:'post',onSelect:url=>{$('#qi').value=url;toast('Đã chọn ảnh đại diện từ thư viện!')}});
+  if($('#q-ins-lib'))$('#q-ins-lib').onclick=()=>openMediaPicker({usage:'post',onSelect:(url,meta)=>{const ta=$('#qc');const snip=`\n\n![${meta.alt||'Ảnh T Flora'}](${url})\n\n`;ta.setRangeText(snip,ta.selectionStart,ta.selectionEnd,'end');ta.focus();toast('Đã chèn ảnh vào nội dung bài viết!')}});
+  if($('#qu'))$('#qu').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$('#qi').value=await ikUpload(f,{alt:p.title||'Bài viết T Flora',usage_type:'post',reuseOnDuplicate:true});toast('Đã gắn ảnh bài viết!')}catch(x){toast(x.message,'err')}};
   if($('#qf'))$('#qf').onsubmit=async e=>{
     e.preventDefault();
     const payload=Object.fromEntries(new FormData(e.target));
@@ -817,12 +1025,28 @@ async img(id){
   const canUp=can('media.upload'),canEd=can('media.update'),canDel=can('media.delete');
   $('#v').innerHTML=`${pageHd('Thư viện ảnh sản phẩm',esc(p.name),'<button class="g" id="bk">← Về danh sách sản phẩm</button><button class="g" id="pvp">Xem trước sản phẩm</button>')}
   ${p.image?`<div class="f" style="grid-template-columns:96px 1fr;align-items:center"><img src="${esc(p.image)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px"><div><b>Ảnh đại diện hiện tại</b><br><small>${esc(p.image.startsWith('data:')?'Ảnh tải lên từ thiết bị':p.image)}</small></div></div>`:''}
-  ${canUp?`<div class="f"><label>Thêm ảnh bằng URL (https hoặc /assets/)<input id="iu" placeholder="/assets/images/... hoặc https://..."></label><label>Hoặc tải ảnh từ thiết bị<input type="file" id="if" accept="image/jpeg,image/png,image/webp"></label><label>Alt ảnh<input id="ia-alt" placeholder="${esc(p.name)}"></label><div class="f-act"><button id="ia">Thêm ảnh vào thư viện</button><span id="io"></span></div></div>`:''}
+  ${canUp?`<div class="f"><label>Thêm ảnh bằng URL (https hoặc /assets/)<input id="iu" placeholder="/assets/images/... hoặc https://..."></label><label>Hoặc tải ảnh từ thiết bị<input type="file" id="if" accept="image/jpeg,image/png,image/webp"></label><label>Alt ảnh<input id="ia-alt" placeholder="${esc(p.name)}"></label><div class="f-act"><button id="ia">Thêm ảnh vào thư viện</button><button type="button" class="g" id="ia-pick">+ Chọn nhiều ảnh từ Thư viện T Flora</button><span id="io"></span></div></div>`:''}
   <div class="gal">${ims.map((m,i)=>`<div class="gi" data-id="${m.id}"><img src="${esc(m.url)}" alt="${esc(m.alt||p.name)}"><small>${esc(m.alt||'Chưa có Alt')}</small>${canEd?`<div class="row"><button class="g" data-a="up" ${i?'':'disabled'}>↑</button><button class="g" data-a="down" ${i<ims.length-1?'':'disabled'}>↓</button><button class="g" data-a="cover">${m.url===p.image?'Ảnh đại diện ✓':'Đặt làm đại diện'}</button></div>`:''}${canDel?'<div class="row"><button class="g" data-a="del">Xóa</button></div>':''}</div>`).join('')||'<p>Chưa có ảnh trong bộ sưu tập.</p>'}</div>`;
   const add=async u=>{try{await call('/api/admin/products/'+id+'/images','POST',{url:u,alt:$('#ia-alt')?.value?.trim()||p.name});await V.img(id);toast('Đã thêm ảnh vào thư viện!')}catch(x){toast(x.message,'err')}};
   $('#bk').onclick=()=>V.prod();$('#pvp').onclick=()=>{previewPath='/p/'+p.slug;goTab('prev')};
   if($('#ia'))$('#ia').onclick=()=>add($('#iu').value.trim());
-  if($('#if'))$('#if').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#io').textContent='Đang tải ảnh lên...';try{await ikUpload(f,{product_id:id,alt:$('#ia-alt')?.value?.trim()||p.name});await V.img(id);toast('Đã tải ảnh sản phẩm lên!')}catch(x){$('#io').textContent='';toast(x.message,'err')}};
+  if($('#ia-pick'))$('#ia-pick').onclick=()=>openMediaPicker({
+    multi:true,
+    usage:'product',
+    category_id:p.category_id||'',
+    selected:ims.map(x=>x.url),
+    onSelect:async urls=>{
+      const existingSet=new Set(ims.map(x=>x.url));
+      const toAdd=urls.filter(u=>!existingSet.has(u));
+      if(!toAdd.length)return toast('Các ảnh đã chọn đều đã có trong bộ ảnh sản phẩm');
+      try{
+        for(const u of toAdd)await call('/api/admin/products/'+id+'/images','POST',{url:u,alt:p.name});
+        await V.img(id);
+        toast(`Đã gắn thêm ${toAdd.length} ảnh từ thư viện!`);
+      }catch(x){toast(x.message,'err')}
+    }
+  });
+  if($('#if'))$('#if').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#io').textContent='Đang tải ảnh lên...';try{await ikUpload(f,{product_id:id,category_id:p.category_id||'',usage_type:'product',alt:$('#ia-alt')?.value?.trim()||p.name,reuseOnDuplicate:true});await V.img(id);toast('Đã gắn ảnh sản phẩm!')}catch(x){$('#io').textContent='';toast(x.message,'err')}};
   $('#v').onclick=async e=>{const k=e.target.dataset.a,g=e.target.closest('.gi');if(!k||!g)return;try{if(k==='del'){if(!confirm('Xóa ảnh này?'))return;await call('/api/admin/images/'+g.dataset.id,'DELETE');await V.img(id);toast('Đã xóa ảnh!')}else{await call('/api/admin/images/'+g.dataset.id,'PUT',{action:k});await V.img(id);toast('Đã cập nhật ảnh!')}}catch(x){toast(x.message,'err')}};
 },
 
@@ -943,7 +1167,8 @@ async ai(){
   const presets={
     all:allScopes,
     none:[],
-    read:['products:read','categories:read','media:read','posts:read','post_categories:read','banners:read','partners:read','promotions:read','settings:read','orders:stats'],
+    read:['products:read','categories:read','media:read','posts:read','post_categories:read','banners:read','partners:read','promotions:read','settings:read','orders:stats','marketing:read','reports:read'],
+    marketing:['marketing:read','marketing:draft','reports:read','products:read','posts:read','post_categories:read','media:read','media:write','categories:read'],
     content:['posts:read','posts:write','posts:publish','post_categories:read','post_categories:write','media:read','media:write','banners:read','banners:write','partners:read','partners:write','products:read','categories:read'],
     product:['products:read','products:write','categories:read','categories:write','media:read','media:write','promotions:read','promotions:write','orders:stats']
   };
@@ -977,6 +1202,7 @@ async ai(){
         <div class="row">
           <button type="button" class="g" data-pr="all">Chọn tất cả</button>
           <button type="button" class="g" data-pr="none">Bỏ chọn</button>
+          <button type="button" class="g" data-pr="marketing">Mẫu: Marketing AI (soạn & đọc)</button>
           <button type="button" class="g" data-pr="read">Mẫu: Chỉ đọc & Thống kê</button>
           <button type="button" class="g" data-pr="content">Mẫu: Content AI</button>
           <button type="button" class="g" data-pr="product">Mẫu: Product AI</button>
@@ -1150,9 +1376,10 @@ async prod(editId){
       <label>Trạng thái kinh doanh<select name="status">${opt(PST,p.status||(p.visible===0?'hidden':'selling'))}</select></label>
       <label>Tình trạng kho<select name="stock"><option value="in_stock">Còn hàng</option><option value="preorder" ${p.stock==='preorder'?'selected':''}>Nhận đặt trước</option></select></label>
       <label>Số lượng tồn kho<input name="stock_qty" type="number" min="0" value="${p.stock_qty??0}"></label>
-      <label>Ảnh (https hoặc /assets/)<input name="image" id="im" value="${esc(p.image)}"></label>
+      <label>Ảnh (https hoặc /assets/)<input name="image" id="im" value="${esc(p.image)}"><button type="button" class="g" id="p-pick-im" style="margin-top:4px">Chọn ảnh chính từ Thư viện</button></label>
       ${canUp?'<label>Tải ảnh từ thiết bị (tự căn chỉnh 5:4)<input type="file" id="fi" accept="image/jpeg,image/png,image/webp"></label>':''}
       <div style="display:flex;align-items:center;gap:10px"><img id="im-prev" src="${esc(p.image||'')}" alt="" style="width:90px;aspect-ratio:5/4;object-fit:cover;border-radius:8px;border:1px solid #d8d0c4;background:#f4efe8;${p.image?'':'display:none'}"><small id="im-note">${p.image?'Ảnh được tự động căn chỉnh hiển thị 5:4':'Chưa chọn ảnh'}</small></div>
+      ${!p.id?`<div style="grid-column:1/-1"><button type="button" class="g" id="p-pick-gal">+ Chọn nhiều ảnh phụ (Gallery) từ Thư viện T Flora</button><div id="p-gal-strip" class="gal-strip"></div></div>`:''}
       <label style="grid-column:1/-1">Mô tả ngắn<input name="short_desc" value="${esc(p.short_desc)}"></label>
       <label style="grid-column:1/-1">Mô tả chi tiết<textarea name="description" rows="4">${esc(p.description)}</textarea></label>
       <div class="sec-box">
@@ -1202,20 +1429,29 @@ async prod(editId){
       </div></td>
     </tr>`).join('')||'<tr><td colspan="5">Chưa có sản phẩm phù hợp.</td></tr>'}</tbody></table></div>`;
 
+  let selectedGalUrls=[];
+  const drawGalStrip=()=>{
+    const el=$('#p-gal-strip');if(!el)return;
+    el.innerHTML=selectedGalUrls.map((u,idx)=>`<span class="gal-chip"><img src="${esc(u)}" alt=""><span>#${idx+1}</span><button type="button" class="g" data-rm="${idx}" style="padding:2px 6px">×</button></span>`).join('');
+    el.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{selectedGalUrls.splice(+b.dataset.rm,1);drawGalStrip()});
+  };
   if($('#pm')){
     const pm=()=>document.querySelectorAll('.px').forEach(l=>l.style.display=$('#pm').value==='fixed'?'':'none');$('#pm').onchange=pm;pm();
   }
   const syncPrev=()=>{const pv=$('#im-prev'),nt=$('#im-note'),val=normImgClient($('#im')?.value);if(!pv)return;if(val){pv.src=val;pv.style.display='block';if(nt)nt.textContent='Ảnh tự căn chỉnh khung 5:4'}else{pv.style.display='none';if(nt)nt.textContent='Chưa chọn ảnh'}};
   if($('#im'))$('#im').oninput=syncPrev;
+  if($('#p-pick-im'))$('#p-pick-im').onclick=()=>openMediaPicker({usage:'product',onSelect:url=>{$('#im').value=url;syncPrev();toast('Đã chọn ảnh chính từ thư viện!')}});
+  if($('#p-pick-gal'))$('#p-pick-gal').onclick=()=>openMediaPicker({multi:true,usage:'product',selected:selectedGalUrls,onSelect:urls=>{selectedGalUrls=urls;if(!$('#im').value&&urls[0]){$('#im').value=urls[0];syncPrev()}drawGalStrip();toast(`Đã chọn ${urls.length} ảnh cho sản phẩm!`)}});
   if($('#p-back'))$('#p-back').onclick=()=>V.prod();
   if($('#p-cancel'))$('#p-cancel').onclick=()=>V.prod();
   if($('#p-gal'))$('#p-gal').onclick=()=>V.img(editItem.id);
   if($('#bf'))$('#bf').onchange=async e=>{const f=e.target.files[0],o=$('#bo');if(!f)return;if(!window.XLSX){toast('Không tải được thư viện đọc Excel. Hãy kiểm tra kết nối mạng.','err');return}o.textContent='Đang đọc file...';try{const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(r=>{const x={};for(const k in r)if(HM[norm(k)])x[HM[norm(k)]]=r[k];if(x.image)x.image=normImgClient(x.image);return x});if(!rows.length)throw new Error('File không có dữ liệu');const d=await call('/api/admin/products/bulk','POST',{rows});o.innerHTML=d.errors.length?'<span class="e">'+d.errors.map(esc).join('<br>')+'</span>':'';toast(`Đã thêm ${d.created}/${rows.length} sản phẩm!`,d.errors.length&&!d.created?'err':'ok');if(d.created)setTimeout(()=>V.prod(),1600)}catch(x){o.textContent='';toast(x.message,'err')}};
-  if($('#fi'))$('#fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#po').textContent='Đang căn chỉnh & tải ảnh...';try{const url=await ikUpload(f,{alt:editItem?.name||'Sản phẩm T Flora'});$('#im').value=url;syncPrev();$('#po').textContent='';toast('Đã tải & căn chỉnh ảnh sản phẩm!')}catch(x){$('#po').textContent='';toast(x.message,'err')}};
+  if($('#fi'))$('#fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#po').textContent='Đang căn chỉnh & tải ảnh...';try{const url=await ikUpload(f,{alt:editItem?.name||'Sản phẩm T Flora',usage_type:'product',reuseOnDuplicate:true});$('#im').value=url;syncPrev();$('#po').textContent='';toast('Đã gắn ảnh sản phẩm!')}catch(x){$('#po').textContent='';toast(x.message,'err')}};
   if($('#pf'))$('#pf').onsubmit=async e=>{
     e.preventDefault();
     const fd=new FormData(e.target),o=Object.fromEntries(fd);
     o.image=normImgClient(o.image);
+    if(!isEdit&&selectedGalUrls.length)o.gallery_urls=selectedGalUrls;
     ['visible','featured','is_new'].forEach(k=>o[k]=fd.has(k));
     o.specs={
       flower_type:o.sp_flower_type||'',color:o.sp_color||'',size:o.sp_size||'',
@@ -1346,6 +1582,417 @@ async set(){
   ];
   $('#v').innerHTML=`${pageHd('Cấu hình cửa hàng','Cập nhật thông tin liên hệ, mạng xã hội, thanh toán, phí giao hàng và các chính sách.')}<form class="f f-set" id="sf">${fields.map(([k,t,cls])=>`<label class="${cls}">${t}${k.startsWith('policy_')?`<textarea name="${k}" rows="4" ${canW?'':'disabled'}>${esc(s[k])}</textarea>`:`<input name="${k}" value="${esc(s[k])}" ${canW?'':'disabled'}>`}</label>`).join('')}${canW?'<div class="f-act"><button>Lưu cấu hình</button></div>':''}</form>`;
   if(canW)$('#sf').onsubmit=async e=>{e.preventDefault();const payload=Object.fromEntries(new FormData(e.target));try{await call('/api/admin/settings','PUT',payload);siteCfg={...siteCfg,...payload};renderAdminFooter(siteCfg);toast('Đã lưu cấu hình')}catch(x){toast(x.message,'err')}};
+},
+
+async mkt(subTab='plans',planId=null,typeFilter='all'){
+  const MKT_ST={draft:'Bản nháp',pending_review:'Chờ duyệt',approved:'Đã duyệt',scheduled:'Đã lên lịch',published:'Đã xuất bản',partial:'Xuất bản 1 phần',failed:'Lỗi xuất bản'};
+  const MKT_CLS={draft:'mut',pending_review:'warn',approved:'',scheduled:'',published:'',partial:'warn',failed:'dg'};
+  const MKT_TP={product:'Sản phẩm',post:'Bài website',care_guide:'Kinh nghiệm',fanpage:'Fanpage FB'};
+  const canReadMkt=can('marketing.read'),canW=can('marketing.write'),canApp=can('marketing.approve'),canPub=can('marketing.publish'),canRep=can('reports.read');
+  if(!canReadMkt&&canRep&&subTab==='plans')subTab='reports';
+
+  let stOverview=null;
+  if(canReadMkt){try{stOverview=await call('/api/admin/marketing/status')}catch{}}
+  const prov=stOverview?.providers||{};
+
+  const tabBar=`${pageHd('Trung tâm AI Marketing','Lập kế hoạch 22 nội dung/tuần (5 sản phẩm, 5 bài viết, 5 kinh nghiệm, 7 Fanpage), duyệt tập trung 1 lần, theo dõi trạng thái và báo cáo cuối tháng.')}
+  <div class="mkt-tabs">
+    ${canReadMkt?`<button type="button" class="${subTab==='plans'?'on':'g'}" data-mt="plans">Kế hoạch tuần & Tự động hóa</button>`:''}
+    ${canReadMkt?`<button type="button" class="${subTab==='detail'?'on':'g'}" data-mt="detail">Biên tập & Duyệt 22 mục</button>`:''}
+    ${canRep?`<button type="button" class="${subTab==='reports'?'on':'g'}" data-mt="reports">Báo cáo cuối tháng</button>`:''}
+    ${canReadMkt?`<button type="button" class="${subTab==='logs'?'on':'g'}" data-mt="logs">Nhật ký AI Marketing</button>`:''}
+  </div>`;
+
+  const provBar=stOverview?`<div class="mkt-prov">
+    <div class="mkt-prov-c"><div class="row"><b>Gemini AI</b><span class="bd ${prov.gemini_configured?'':'mut'}">${prov.gemini_configured?'Đã kết nối':'Chưa cấu hình'}</span></div><small>Model: ${esc(prov.gemini_model||'gemini-4-hydrogen')}</small></div>
+    <div class="mkt-prov-c"><div class="row"><b>Fanpage Organic</b><span class="bd ${prov.meta_configured?'':'mut'}">${prov.meta_configured?'Meta Graph v21.0':'Chưa kết nối'}</span></div><small>Chỉ đăng bài tự nhiên, chặn Ads</small></div>
+    <div class="mkt-prov-c"><div class="row"><b>Windsor.ai</b><span class="bd ${prov.windsor_configured?'':'mut'}">${prov.windsor_configured?'Đã kết nối':'Chưa kết nối'}</span></div><small>Hỗ trợ số liệu & social export</small></div>
+    <div class="mkt-prov-c"><div class="row"><b>GA4 & Search Console</b><span class="bd ${(prov.ga4_configured||prov.gsc_configured)?'':'mut'}">${prov.ga4_configured&&prov.gsc_configured?'GA4 + GSC OK':prov.ga4_configured?'Chỉ có GA4':prov.gsc_configured?'Chỉ có GSC':'Chưa kết nối'}</span></div><small>Dữ liệu thực tế, không tạo giả</small></div>
+    <div class="mkt-prov-c"><div class="row"><b>Cron tự động</b><span class="bd ${prov.cron_secret_configured?'':'mut'}">${prov.cron_secret_configured?'Sẵn sàng':'Chưa đặt secret'}</span></div><small>Tuần hiện tại: ${esc(stOverview.current_week?.weekKey||'')}</small></div>
+  </div>
+  <details style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:600;color:var(--leaf-d);font-size:13px">Hướng dẫn cấu hình kết nối (Cloudflare Worker Secrets / .env)</summary><div class="bulk-note" style="margin-top:6px">Các khóa kết nối được lưu bảo mật ở phía máy chủ (Cloudflare Secrets hoặc <code>.env</code>), không nhập trên trình duyệt: <code>GEMINI_API_KEY</code>, <code>FB_PAGE_ID</code>, <code>FB_PAGE_ACCESS_TOKEN</code>, <code>WINDSOR_API_KEY</code>, <code>GA4_PROPERTY_ID</code>, <code>GA4_ACCESS_TOKEN</code>, <code>GSC_SITE_URL</code>, <code>GSC_ACCESS_TOKEN</code>, <code>MARKETING_CRON_SECRET</code>.</div></details>`:'';
+
+  const openItemEditor=async(item,curPlan)=>{
+    const [catList,pcatList]=await Promise.all([call('/api/admin/categories').catch(()=>[]),call('/api/admin/x/post-categories').catch(()=>[])]);
+    const pay=item.payload||{};
+    let galList=Array.isArray(item.gallery)&&item.gallery.length?item.gallery.slice():(item.image_url?[item.image_url]:[]);
+    const isProd=item.item_type==='product',isFb=item.item_type==='fanpage',isPost=!isProd&&!isFb;
+    const lockedPub=item.status==='published';
+    const reappWarn=(Number(item.approved_revision||0)>0&&['approved','scheduled','failed'].includes(item.status))?'<div class="mkt-warn">Mục này đã từng được duyệt. Nếu bạn thay đổi nội dung rồi lưu, hệ thống sẽ tự tăng revision và chuyển về <b>Chờ duyệt lại</b> trước khi xuất bản.</div>':'';
+
+    const bodyHtml=`${reappWarn}
+    <form id="mk-ed-f" class="f" style="margin:0;box-shadow:none;border:0;padding:0">
+      <label style="grid-column:1/-1">Tiêu đề (${esc(MKT_TP[item.item_type]||item.item_type)} #${item.item_order})<input name="title" value="${esc(item.title)}" required ${lockedPub?'disabled':''}></label>
+      ${!isFb?`<label>Slug URL<input name="slug" value="${esc(item.slug||'')}" ${lockedPub?'disabled':''}></label>`:''}
+      ${isProd?`<label>Danh mục sản phẩm<select name="category_id" ${lockedPub?'disabled':''}><option value="">Chọn danh mục...</option>${catList.map(c=>`<option value="${c.id}" ${c.id==item.category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`:''}
+      ${isPost?`<label>Danh mục bài viết<select name="post_category_id" ${lockedPub?'disabled':''}><option value="">Tự động theo loại bài</option>${pcatList.map(c=>`<option value="${c.id}" ${c.id==item.post_category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`:''}
+      <label>Thời gian lên lịch (YYYY-MM-DD HH:mm)<input name="scheduled_at" value="${esc(item.scheduled_at||'')}" placeholder="2026-12-08 09:00" ${lockedPub?'disabled':''}></label>
+      <label>Từ khóa chính (SEO)<input name="primary_keyword" value="${esc(item.primary_keyword||'')}" ${lockedPub?'disabled':''}></label>
+      <label>Từ khóa phụ<input name="secondary_keywords" value="${esc(item.secondary_keywords||'')}" ${lockedPub?'disabled':''}></label>
+      ${!isFb?`<label>SEO Title<input name="seo_title" value="${esc(item.seo_title||'')}" ${lockedPub?'disabled':''}></label>
+      <label>SEO Description<input name="seo_desc" value="${esc(item.seo_desc||'')}" ${lockedPub?'disabled':''}></label>`:''}
+      <label style="grid-column:1/-1">Ảnh chính (ưu tiên ảnh thật từ Thư viện T Flora)<div class="row"><input name="image_url" id="mk-im" value="${esc(item.image_url||'')}" style="flex:1" ${lockedPub?'disabled':''}><button type="button" class="g" id="mk-pick1" ${lockedPub?'disabled':''}>Chọn từ Thư viện</button><button type="button" class="g" id="mk-pickm" ${lockedPub?'disabled':''}>+ Nhiều ảnh (${galList.length})</button></div><div id="mk-gal-s" class="gal-strip"></div></label>
+      ${isProd?`
+        <label>Chế độ giá<select name="price_mode" ${lockedPub?'disabled':''}><option value="contact" ${item.price_mode!=='fixed'?'selected':''}>Giá liên hệ (an toàn nếu chưa chốt giá)</option><option value="fixed" ${item.price_mode==='fixed'?'selected':''}>Giá bán cụ thể</option></select></label>
+        <label>Giá bán đề xuất (VNĐ)<input name="proposed_price" type="number" min="0" value="${Number(item.proposed_price||0)}" ${lockedPub?'disabled':''}></label>
+        <label style="grid-column:1/-1">Mô tả ngắn<input name="short_desc" value="${esc(pay.short_desc||'')}" ${lockedPub?'disabled':''}></label>
+        <label style="grid-column:1/-1">Mô tả chi tiết sản phẩm<textarea name="description" rows="4" ${lockedPub?'disabled':''}>${esc(pay.description||'')}</textarea></label>
+        <div class="sec-box">
+          <h4>Thông số sản phẩm (cần xác minh thực tế với cửa hàng trước khi bán)</h4>
+          <label>Loại hoa chính<input name="flower_type" value="${esc(pay.flower_type||'')}" ${lockedPub?'disabled':''}></label>
+          <label>Màu sắc<input name="color" value="${esc(pay.color||'')}" ${lockedPub?'disabled':''}></label>
+          <label>Kích thước<input name="size" value="${esc(pay.size||'')}" ${lockedPub?'disabled':''}></label>
+          <label>Trái cây / Thành phần giỏ<input name="fruit_types" value="${esc(pay.fruit_types||'')}" ${lockedPub?'disabled':''}></label>
+          <label>Phụ kiện đi kèm<input name="basket_items" value="${esc(pay.basket_items||'')}" ${lockedPub?'disabled':''}></label>
+          <label>Dịp tặng<input name="occasion" value="${esc(pay.occasion||'')}" ${lockedPub?'disabled':''}></label>
+          <label>Phân khúc giá<input name="price_range" value="${esc(pay.price_range||'')}" ${lockedPub?'disabled':''}></label>
+          <label class="rem-row" style="grid-column:1/-1"><input type="checkbox" name="specs_verified" ${item.specs_verified?'checked':''} ${lockedPub?'disabled':''}><span>Đã xác minh thông số, thành phần & giá đúng thực tế cửa hàng T Flora</span></label>
+          <label style="grid-column:1/-1">Ghi chú kiểm chứng của chủ shop<input name="verified_notes" value="${esc(item.verified_notes||'')}" placeholder="Ví dụ: Đã kiểm tra ảnh thật và báo giá thực tế" ${lockedPub?'disabled':''}></label>
+        </div>
+      `:''}
+      ${isPost?`
+        <label style="grid-column:1/-1">Tóm tắt (Excerpt)<input name="excerpt" value="${esc(pay.excerpt||'')}" ${lockedPub?'disabled':''}></label>
+        <div style="grid-column:1/-1">
+          <div class="row" style="justify-content:space-between;margin-bottom:6px">
+            <div class="tbar">
+              <button type="button" class="g" data-mt="h2">H2</button>
+              <button type="button" class="g" data-mt="b">Đậm</button>
+              <button type="button" class="g" data-mt="ul">Danh sách</button>
+              <button type="button" class="g" id="mk-ins-img">Chèn ảnh thư viện</button>
+            </div>
+            <button type="button" class="g" id="mk-tog-pv">Xem trước định dạng bài viết</button>
+          </div>
+          <textarea name="content" id="mk-cnt" rows="11" ${lockedPub?'disabled':''}>${esc(pay.content||pay.content_markdown||'')}</textarea>
+          <div id="mk-pv-box" class="mkt-pv" style="display:none;margin-top:8px"></div>
+        </div>
+      `:''}
+      ${isFb?`
+        <div class="notice" style="grid-column:1/-1;margin:0">Bài đăng Fanpage Organic tự nhiên (miễn phí). Hệ thống chặn hoàn toàn mọi tham số quảng cáo trả phí (Ads/Boost).</div>
+        <label style="grid-column:1/-1">Nội dung bài đăng Facebook (Caption)<textarea name="caption" rows="6" ${lockedPub?'disabled':''}>${esc(pay.caption||'')}</textarea></label>
+        <label>Lời kêu gọi (CTA)<input name="cta" value="${esc(pay.cta||'')}" ${lockedPub?'disabled':''}></label>
+        <label>Hashtags<input name="hashtags" value="${esc(pay.hashtags||'')}" ${lockedPub?'disabled':''}></label>
+        <label>Đường dẫn kèm bài (/san-pham, /tu-van...)<input name="link_path" value="${esc(pay.link_path||'/san-pham')}" ${lockedPub?'disabled':''}></label>
+      `:''}
+    </form>`;
+
+    const wrap=openMktModal(
+      `Biên tập mục #${item.item_order} · ${esc(MKT_TP[item.item_type]||item.item_type)}`,
+      bodyHtml,
+      `<button type="button" class="g mkt-mx">Đóng</button>${!lockedPub&&canW?'<button type="button" id="mk-save-btn">Lưu thay đổi</button>':''}`
+    );
+    const drawGal=()=>{
+      const box=wrap.querySelector('#mk-gal-s'),btn=wrap.querySelector('#mk-pickm');
+      if(btn)btn.textContent=`+ Nhiều ảnh (${galList.length})`;
+      if(!box)return;
+      box.innerHTML=galList.map((u,i)=>`<span class="gal-chip"><img src="${esc(u)}" alt=""><span>#${i+1}</span>${!lockedPub?`<button type="button" class="g" data-rm="${i}" style="padding:2px 6px">×</button>`:''}</span>`).join('');
+      box.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{galList.splice(+b.dataset.rm,1);drawGal()});
+    };
+    drawGal();
+    if(wrap.querySelector('#mk-pick1'))wrap.querySelector('#mk-pick1').onclick=()=>openMediaPicker({usage:isProd?'product':isFb?'fanpage':'post',onSelect:url=>{wrap.querySelector('#mk-im').value=url;if(!galList.includes(url))galList.unshift(url);drawGal();toast('Đã chọn ảnh chính!')}});
+    if(wrap.querySelector('#mk-pickm'))wrap.querySelector('#mk-pickm').onclick=()=>openMediaPicker({multi:true,usage:isProd?'product':isFb?'fanpage':'post',selected:galList,onSelect:urls=>{galList=urls;if(!wrap.querySelector('#mk-im').value&&urls[0])wrap.querySelector('#mk-im').value=urls[0];drawGal();toast(`Đã chọn ${urls.length} ảnh!`)}});
+    if(wrap.querySelector('#mk-ins-img'))wrap.querySelector('#mk-ins-img').onclick=()=>openMediaPicker({usage:'post',onSelect:(url,meta)=>{const ta=wrap.querySelector('#mk-cnt');ta.setRangeText(`\n\n![${meta.alt||'Hoa T Flora'}](${url})\n\n`,ta.selectionStart,ta.selectionEnd,'end');ta.focus()}});
+    wrap.querySelectorAll('[data-mt]').forEach(b=>b.onclick=()=>{const ta=wrap.querySelector('#mk-cnt');if(ta)tbi(ta,b.dataset.mt)});
+    if(wrap.querySelector('#mk-tog-pv'))wrap.querySelector('#mk-tog-pv').onclick=()=>{
+      const pv=wrap.querySelector('#mk-pv-box'),ta=wrap.querySelector('#mk-cnt');
+      const show=pv.style.display==='none';
+      if(show)pv.innerHTML=mdToHtml(ta.value);
+      pv.style.display=show?'block':'none';
+    };
+    if(wrap.querySelector('#mk-save-btn'))wrap.querySelector('#mk-save-btn').onclick=async()=>{
+      const f=wrap.querySelector('#mk-ed-f'),fd=new FormData(f);
+      const nextPayload={...pay};
+      if(isProd){
+        nextPayload.short_desc=fd.get('short_desc')||'';
+        nextPayload.description=fd.get('description')||'';
+        nextPayload.flower_type=fd.get('flower_type')||'';
+        nextPayload.color=fd.get('color')||'';
+        nextPayload.size=fd.get('size')||'';
+        nextPayload.fruit_types=fd.get('fruit_types')||'';
+        nextPayload.basket_items=fd.get('basket_items')||'';
+        nextPayload.occasion=fd.get('occasion')||'';
+        nextPayload.price_range=fd.get('price_range')||'';
+      }else if(isPost){
+        nextPayload.excerpt=fd.get('excerpt')||'';
+        nextPayload.content=fd.get('content')||'';
+      }else if(isFb){
+        nextPayload.caption=fd.get('caption')||'';
+        nextPayload.cta=fd.get('cta')||'';
+        nextPayload.hashtags=fd.get('hashtags')||'';
+        nextPayload.link_path=fd.get('link_path')||'/san-pham';
+      }
+      const imVal=String(fd.get('image_url')||'').trim();
+      const bodyObj={
+        title:fd.get('title'),
+        slug:fd.get('slug'),
+        category_id:fd.get('category_id')||null,
+        post_category_id:fd.get('post_category_id')||null,
+        scheduled_at:fd.get('scheduled_at')||'',
+        primary_keyword:fd.get('primary_keyword')||'',
+        secondary_keywords:fd.get('secondary_keywords')||'',
+        seo_title:fd.get('seo_title'),
+        seo_desc:fd.get('seo_desc'),
+        image_url:imVal,
+        gallery_urls:galList.length?galList:(imVal?[imVal]:[]),
+        price_mode:fd.get('price_mode'),
+        proposed_price:Number(fd.get('proposed_price')||0),
+        specs_verified:fd.has('specs_verified'),
+        verified_notes:fd.get('verified_notes')||'',
+        payload:nextPayload
+      };
+      try{
+        await call('/api/admin/marketing/items/'+item.id,'PUT',bodyObj);
+        closeMktModal();
+        await V.mkt('detail',curPlan.id,typeFilter);
+        toast('Đã lưu nội dung Marketing!');
+      }catch(x){toast(x.message,'err')}
+    };
+  };
+
+  if(subTab==='plans'){
+    const res=await call('/api/admin/marketing/plans');
+    const plans=res.items||[];
+    const defWk=stOverview?.current_week?.weekKey||'';
+    $('#v').innerHTML=`${tabBar}${provBar}
+    ${canW?`<form class="f" id="mk-gen-f">
+      <label>Tuần ISO (YYYY-Www)<input name="week_key" id="mk-wk" value="${esc(defWk)}" placeholder="2026-W49" required></label>
+      <label style="grid-column:span 2">Chủ đề / Từ khóa ưu tiên trong tuần (tùy chọn)<input name="focus_note" id="mk-focus" placeholder="Ví dụ: Hoa khai trương hồng phát, giỏ nho mẫu đơn, chăm sóc lan hồ điệp"></label>
+      <div class="f-act">
+        <button type="button" id="mk-btn-ai">Tạo 22 nội dung bằng Gemini AI</button>
+        <button type="button" class="g" id="mk-btn-sk">Tạo khung nháp 22 mục thủ công</button>
+        ${canPub?'<button type="button" class="g" id="mk-btn-cron">Chạy tác vụ đăng mục đã duyệt đến hạn</button>':''}
+        <span id="mk-gen-st"></span>
+      </div>
+    </form>`:''}
+    <div class="tw"><table><thead><tr><th>Tuần / Tháng</th><th>Tiêu đề kế hoạch</th><th>Nguồn tạo</th><th>Phân bổ & Tiến độ</th><th>Duyệt</th><th>Trạng thái</th><th></th></tr></thead><tbody>${plans.map(p=>{
+      const sc=p.summary_counts||{};
+      const bt=sc.by_type||{};
+      const bs=sc.by_status||{};
+      return`<tr data-id="${p.id}">
+        <td><b>${esc(p.week_key||p.month_key)}</b><br><small>${esc(p.start_date||'')} → ${esc(p.end_date||'')}</small></td>
+        <td><b>${esc(p.title)}</b>${p.summary?`<br><small>${esc(p.summary.slice(0,95))}</small>`:''}</td>
+        <td><span class="bd mut">${esc(p.ai_provider||'manual')}</span>${p.ai_model?`<br><small>${esc(p.ai_model)}</small>`:''}</td>
+        <td><small>${bt.product||0} SP · ${bt.post||0} Bài · ${bt.care_guide||0} KN · ${bt.fanpage||0} FB<br>Đã đăng: <b>${bs.published||0}</b> · Duyệt: <b>${bs.approved||0}</b> · Lỗi: <b class="${bs.failed?'e':''}">${bs.failed||0}</b></small></td>
+        <td>${p.approved_version?`<span class="bd">v${p.approved_version}</span><br><small>${esc(p.approved_by||'')}</small>`:'<span class="bd warn">Chưa duyệt</span>'}</td>
+        <td><span class="bd ${MKT_CLS[p.status]||'mut'}">${esc(MKT_ST[p.status]||p.status)}</span></td>
+        <td><div class="row"><button data-open="${p.id}">Mở & Duyệt</button></div></td>
+      </tr>`;
+    }).join('')||'<tr><td colspan="7">Chưa có kế hoạch AI Marketing nào. Hãy nhấn tạo kế hoạch tuần mới ở trên.</td></tr>'}</tbody></table></div>`;
+
+    if($('#mk-btn-ai'))$('#mk-btn-ai').onclick=async()=>{
+      const wk=$('#mk-wk').value.trim(),focus_note=$('#mk-focus').value.trim();
+      $('#mk-gen-st').textContent='Gemini AI đang soạn đủ 22 nội dung tuần...';
+      try{
+        const r=await call('/api/admin/marketing/plans/generate-weekly','POST',{week_key:wk,focus_note});
+        toast('Đã tạo kế hoạch 22 nội dung bằng Gemini AI!');
+        V.mkt('detail',r.id,'all');
+      }catch(x){$('#mk-gen-st').textContent='';toast(x.message,'err')}
+    };
+    if($('#mk-btn-sk'))$('#mk-btn-sk').onclick=async()=>{
+      const wk=$('#mk-wk').value.trim(),focus_note=$('#mk-focus').value.trim();
+      try{
+        const r=await call('/api/admin/marketing/plans','POST',{plan_type:'weekly',week_key:wk,summary:focus_note,submit_review:true});
+        toast('Đã tạo khung nháp 22 mục để biên tập hoặc để ChatGPT điền nội dung!');
+        V.mkt('detail',r.id,'all');
+      }catch(x){toast(x.message,'err')}
+    };
+    if($('#mk-btn-cron'))$('#mk-btn-cron').onclick=async()=>{
+      try{
+        const r=await call('/api/admin/marketing/automation/run','POST',{task:'publish_due'});
+        toast(`Đã kiểm tra tự động: xử lý ${r.due_items_processed||0} mục (thành công ${r.due_items_ok||0}, lỗi ${r.due_items_failed||0})`);
+        V.mkt('plans');
+      }catch(x){toast(x.message,'err')}
+    };
+    $('#v').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>V.mkt('detail',+b.dataset.open,'all'));
+  }
+
+  else if(subTab==='detail'){
+    let targetId=planId;
+    if(!targetId){
+      const listRes=await call('/api/admin/marketing/plans');
+      const first=(listRes.items||[])[0];
+      if(!first){$('#v').innerHTML=`${tabBar}<div class="notice">Chưa có kế hoạch nào. Hãy tạo kế hoạch tuần ở tab đầu tiên.</div>`;$('#v').querySelectorAll('[data-mt]').forEach(b=>b.onclick=()=>V.mkt(b.dataset.mt));return}
+      targetId=first.id;
+    }
+    const detail=await call('/api/admin/marketing/plans/'+targetId);
+    const plan=detail.plan,items=detail.items||[],revs=detail.revisions||[],sc=detail.summary_counts||{};
+    const bt=sc.by_type||{},bs=sc.by_status||{};
+    const filtered=items.filter(it=>{
+      if(typeFilter==='all')return true;
+      if(typeFilter==='need_action')return['draft','pending_review','failed'].includes(it.status)||Number(it.revision_no||1)>Number(it.approved_revision||0);
+      return it.item_type===typeFilter;
+    });
+    const unverifiedProds=items.filter(it=>it.item_type==='product'&&!it.specs_verified).length;
+
+    $('#v').innerHTML=`${tabBar}
+    <div class="bulk-box">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h3 style="margin:0;color:var(--leaf-d);font-family:'Playfair Display',serif">${esc(plan.title)}</h3>
+          <small>Tuần: <b>${esc(plan.week_key||plan.month_key)}</b> · Trạng thái: <span class="bd ${MKT_CLS[plan.status]||'mut'}">${esc(MKT_ST[plan.status]||plan.status)}</span> · Phiên bản duyệt: <b>${plan.approved_version?'v'+plan.approved_version:'Chưa duyệt'}</b>${plan.approved_by?` (${esc(plan.approved_by)} · ${esc(plan.approved_at||'')})`:''}</small>
+        </div>
+        <div class="row">
+          <button type="button" class="g" id="mk-back-plans">← Danh sách kế hoạch</button>
+          <button type="button" class="g" id="mk-revs-btn">Lịch sử duyệt (${revs.length})</button>
+          <button type="button" class="g" id="mk-gpt-btn">Prompt cho ChatGPT</button>
+          ${canApp?'<button type="button" id="mk-app-all">Duyệt toàn bộ kế hoạch tuần (1 lần)</button>':''}
+          ${canPub?'<button type="button" id="mk-pub-all">Triển khai xuất bản đã duyệt</button>':''}
+          ${canPub&&(bs.failed||0)>0?'<button type="button" class="dg" id="mk-retry-all">Thử lại mục lỗi ('+bs.failed+')</button>':''}
+        </div>
+      </div>
+      ${unverifiedProds>0?`<div class="mkt-warn">Có <b>${unverifiedProds}</b> sản phẩm AI đề xuất chưa được chủ shop tích xác minh thông số (<code>specs_verified</code>). Hãy rà lại trước khi bán giá cố định hoặc để chế độ Giá liên hệ.</div>`:''}
+    </div>
+    <div class="flt-bar">
+      <button type="button" class="${typeFilter==='all'?'':'g'}" data-tf="all">Tất cả (${items.length})</button>
+      <button type="button" class="${typeFilter==='product'?'':'g'}" data-tf="product">Sản phẩm (${bt.product||0})</button>
+      <button type="button" class="${typeFilter==='post'?'':'g'}" data-tf="post">Bài website (${bt.post||0})</button>
+      <button type="button" class="${typeFilter==='care_guide'?'':'g'}" data-tf="care_guide">Kinh nghiệm (${bt.care_guide||0})</button>
+      <button type="button" class="${typeFilter==='fanpage'?'':'g'}" data-tf="fanpage">Fanpage FB (${bt.fanpage||0})</button>
+      <button type="button" class="${typeFilter==='need_action'?'':'g'}" data-tf="need_action">Cần duyệt / Lỗi (${(bs.draft||0)+(bs.pending_review||0)+(bs.failed||0)})</button>
+    </div>
+    <div class="mkt-cards">${filtered.map(it=>{
+      const needsReapp=Number(it.approved_revision||0)>0&&Number(it.revision_no||1)>Number(it.approved_revision||0);
+      const isErr=it.status==='failed';
+      return`<div class="mkt-card ${isErr?'err':''}" data-iid="${it.id}">
+        <div class="mkt-card-hd">
+          ${it.image_url?`<img src="${esc(it.image_url)}" alt="">`:''}
+          <div style="min-width:0;flex:1">
+            <div class="mkt-card-meta">
+              <span class="bd mut">#${it.item_order} · ${esc(MKT_TP[it.item_type]||it.item_type)}</span>
+              <span class="bd ${MKT_CLS[it.status]||'mut'}">${esc(MKT_ST[it.status]||it.status)}</span>
+              ${needsReapp?'<span class="bd warn">Đã sửa — Cần duyệt lại</span>':''}
+              ${it.item_type==='product'&&!it.specs_verified?'<span class="bd warn">Chưa xác minh thông số</span>':''}
+            </div>
+            <b style="display:block;margin-top:5px;font-size:14.5px;line-height:1.3">${esc(it.title)}</b>
+            <small>Từ khóa: ${esc(it.primary_keyword||'—')}${it.scheduled_at?` · Lịch: ${esc(it.scheduled_at)}`:''}</small>
+            ${it.item_type==='product'?`<br><small>Giá: <b>${it.price_mode==='fixed'&&Number(it.proposed_price)>0?Number(it.proposed_price).toLocaleString('vi-VN')+'đ':'Liên hệ'}</b>${it.price_mode==='fixed'?(it.price_approved?' (Đã duyệt giá)':' (Chờ duyệt giá)'):''}</small>`:''}
+          </div>
+        </div>
+        ${it.error_message?`<div class="mkt-err">${esc(it.error_message)}</div>`:''}
+        ${it.external_url?`<small>Đã gắn kết quả: <a href="${esc(it.external_url)}" target="_blank" rel="noopener noreferrer">${esc(it.external_url)} ↗</a></small>`:''}
+        <div class="row">
+          <button type="button" class="g" data-ia="edit">${it.status==='published'?'Xem chi tiết':'Chỉnh sửa & Xem trước'}</button>
+          ${canApp&&!['published','scheduled'].includes(it.status)&&!(it.status==='approved'&&!needsReapp)?'<button type="button" data-ia="app">Duyệt mục</button>':''}
+          ${canPub&&it.status==='failed'?'<button type="button" class="dg" data-ia="retry">Thử lại</button>':''}
+          ${canPub&&it.item_type==='fanpage'&&['approved','failed'].includes(it.status)&&Number(it.approved_revision||0)===Number(it.revision_no||1)?'<button type="button" class="g" data-ia="manualfb">Xác nhận đã đăng FB</button>':''}
+          ${it.external_post_id?'<button type="button" class="g" data-ia="syncfb">Đồng bộ FB</button>':''}
+        </div>
+      </div>`;
+    }).join('')||'<p>Không có mục nào trong bộ lọc này.</p>'}</div>`;
+
+    $('#mk-back-plans').onclick=()=>V.mkt('plans');
+    $('#v').querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>V.mkt('detail',plan.id,b.dataset.tf));
+    if($('#mk-revs-btn'))$('#mk-revs-btn').onclick=()=>{
+      openMktModal('Lịch sử phiên bản duyệt (Snapshots)',revs.length
+        ?`<div class="tw" style="margin:0"><table><thead><tr><th>Phiên bản</th><th>Người duyệt</th><th>Thời gian</th><th>Ghi chú</th></tr></thead><tbody>${revs.map(r=>`<tr><td><span class="bd">v${r.version}</span></td><td>${esc(r.approved_by)}</td><td>${esc(r.approved_at)}</td><td>${esc(r.note||'—')}</td></tr>`).join('')}</tbody></table></div>`
+        :'<p>Kế hoạch này chưa có bản lưu duyệt nào.</p>','<button type="button" class="g mkt-mx">Đóng</button>');
+    };
+    if($('#mk-gpt-btn'))$('#mk-gpt-btn').onclick=()=>{
+      const pr=`Hãy kiểm tra danh sách ảnh thật trong thư viện media (/api/ai/v1/media?owner_only=1) và hoàn thiện chi tiết 22 mục trong Kế hoạch Marketing ID #${plan.id} (Tuần ${plan.week_key||plan.month_key}) thông qua endpoint PUT /api/ai/v1/marketing/items/{id}. Giữ đúng tiếng Việt tự nhiên cho T Flora, đủ H2/H3 chuẩn SEO cho bài viết, gán ảnh thật của shop, đặt chế độ giá 'contact' cho sản phẩm chưa có giá chốt, không tạo quảng cáo trả phí, và giữ trạng thái chờ quản trị viên duyệt.`;
+      const w=openMktModal('Prompt mẫu giao việc cho ChatGPT Actions',`<textarea id="mk-gpt-ta" rows="6" readonly>${esc(pr)}</textarea><small>ChatGPT cần sử dụng AI Token có phạm vi quyền <code>marketing:read</code>, <code>marketing:draft</code>, <code>media:read</code>.</small>`,'<button type="button" class="g mkt-mx">Đóng</button><button type="button" id="mk-gpt-cp">Sao chép Prompt</button>');
+      w.querySelector('#mk-gpt-cp').onclick=async()=>{try{await navigator.clipboard.writeText(pr);toast('Đã sao chép Prompt!')}catch{w.querySelector('#mk-gpt-ta').select();document.execCommand('copy');toast('Đã sao chép Prompt!')}};
+    };
+    if($('#mk-app-all'))$('#mk-app-all').onclick=async()=>{
+      const msg=unverifiedProds>0
+        ?`Xác nhận duyệt toàn bộ kế hoạch tuần ${plan.week_key||plan.month_key}? (Lưu ý còn ${unverifiedProds} sản phẩm chưa đánh dấu xác minh thông số.)`
+        :`Xác nhận duyệt toàn bộ kế hoạch tuần ${plan.week_key||plan.month_key} và ghi snapshot phiên bản duyệt?`;
+      if(!confirm(msg))return;
+      try{
+        const r=await call('/api/admin/marketing/plans/'+plan.id+'/approve','POST',{approve_prices:true,note:'Duyệt 1 lần từ trang quản trị'});
+        toast(`Đã duyệt ${r.approved_items} mục (Snapshot v${r.approved_version})!`);
+        V.mkt('detail',plan.id,typeFilter);
+      }catch(x){toast(x.message,'err')}
+    };
+    if($('#mk-pub-all'))$('#mk-pub-all').onclick=async()=>{
+      try{
+        const r=await call('/api/admin/marketing/plans/'+plan.id+'/publish','POST',{});
+        toast(`Đã xuất bản ${r.published} mục${r.failed?`, ${r.failed} mục báo lỗi (xem chi tiết từng thẻ)`:'!'}`,r.failed?'err':'ok');
+        V.mkt('detail',plan.id,typeFilter);
+      }catch(x){toast(x.message,'err')}
+    };
+    if($('#mk-retry-all'))$('#mk-retry-all').onclick=async()=>{
+      try{
+        const r=await call('/api/admin/marketing/plans/'+plan.id+'/publish','POST',{retry_failed:true});
+        toast(`Thử lại: thành công ${r.published}, lỗi ${r.failed}`,r.failed?'err':'ok');
+        V.mkt('detail',plan.id,typeFilter);
+      }catch(x){toast(x.message,'err')}
+    };
+    $('#v').onclick=async e=>{
+      const ia=e.target.dataset.ia;if(!ia)return;
+      const card=e.target.closest('.mkt-card');if(!card)return;
+      const it=items.find(x=>x.id==card.dataset.iid);if(!it)return;
+      try{
+        if(ia==='edit')return openItemEditor(it,plan);
+        if(ia==='app'){await call('/api/admin/marketing/items/'+it.id+'/approve','POST',{price_approved:true});toast('Đã duyệt mục #'+it.item_order);return V.mkt('detail',plan.id,typeFilter)}
+        if(ia==='retry'){const r=await call('/api/admin/marketing/items/'+it.id+'/retry','POST');toast(r.ok?'Đã xuất bản lại thành công!':(r.error||'Vẫn lỗi'),r.ok?'ok':'err');return V.mkt('detail',plan.id,typeFilter)}
+        if(ia==='syncfb'){const r=await call('/api/admin/marketing/items/'+it.id+'/sync-social','POST');toast('Trạng thái Fanpage: '+(MKT_ST[r.status]||r.status));return V.mkt('detail',plan.id,typeFilter)}
+        if(ia==='manualfb'){
+          const mw=openMktModal('Xác nhận đã đăng Fanpage thủ công',`<label>Link bài viết trên Facebook (tùy chọn, bắt đầu bằng https://)<input id="fb-man-url" placeholder="https://www.facebook.com/..."></label><label>Copy nội dung để đăng lên Fanpage<textarea rows="5" readonly>${esc([it.payload?.caption,it.payload?.cta,it.payload?.hashtags].filter(Boolean).join('\n\n'))}</textarea></label>`,'<button type="button" class="g mkt-mx">Hủy</button><button type="button" id="fb-man-ok">Xác nhận đã đăng</button>');
+          mw.querySelector('#fb-man-ok').onclick=async()=>{
+            try{
+              await call('/api/admin/marketing/items/'+it.id+'/mark-manual-published','POST',{external_url:mw.querySelector('#fb-man-url').value.trim()});
+              closeMktModal();toast('Đã ghi nhận bài Fanpage đã đăng thủ công!');V.mkt('detail',plan.id,typeFilter);
+            }catch(x){toast(x.message,'err')}
+          };
+        }
+      }catch(x){toast(x.message,'err')}
+    };
+  }
+
+  else if(subTab==='reports'){
+    const defMonth=stOverview?.current_month||new Date(Date.now()+7*3600000).toISOString().slice(0,7);
+    const listData=await call('/api/admin/marketing/reports');
+    const curMonth=(listData.reports&&listData.reports[0]?.month_key)||defMonth;
+    const latest=await call('/api/admin/marketing/reports/'+curMonth);
+    const renderRep=rep=>{
+      const p=rep.payload||{},prod=p.production||{},sales=p.sales||{},ext=p.external_analytics||{},ga=ext.ga4||{},gsc=ext.search_console||{},fb=ext.facebook_organic||{},wd=ext.windsor||{};
+      const extCard=(name,obj,extraHtml)=>`<div class="k-card"><div class="row" style="justify-content:space-between"><span class="k-lbl">${name}</span><span class="bd ${obj.connected?'':'mut'}">${esc(obj.status_label||'Chưa kết nối')}</span></div>${obj.connected?extraHtml:`<small>${esc(obj.error||'Chưa cấu hình biến môi trường kết nối.')}</small>`}</div>`;
+      return`
+      <div class="k" style="margin-top:14px">
+        <div class="k-card"><span class="k-lbl">Nội dung Marketing tháng ${esc(rep.month_key)}</span><b>${prod.total_items||0} mục</b><small>${prod.products_published||0} SP · ${prod.posts_published||0} Bài · ${prod.care_guides_published||0} KN · ${prod.fanpage_published||0} FB</small></div>
+        <div class="k-card"><span class="k-lbl">Đơn hàng & Doanh thu (D1 thực tế)</span><b>${Number(sales.revenue_done||0).toLocaleString('vi-VN')}đ</b><small>${sales.orders_done||0}/${sales.orders_total||0} đơn hoàn thành · ${sales.consultations_new||0} tư vấn mới</small></div>
+        <div class="k-card"><span class="k-lbl">Tồn đọng / Lỗi xuất bản</span><b>${(prod.pending_or_draft||0)+(prod.failed||0)}</b><small>Chờ duyệt: ${prod.pending_or_draft||0} · Lỗi: ${prod.failed||0}</small></div>
+      </div>
+      <div class="k">
+        ${extCard('Google Analytics 4 (GA4)',ga,`<b>${Number(ga.sessions||0).toLocaleString('vi-VN')} phiên</b><small>${Number(ga.active_users||0).toLocaleString('vi-VN')} người dùng · ${Number(ga.page_views||0).toLocaleString('vi-VN')} lượt xem</small>`)}
+        ${extCard('Google Search Console',gsc,`<b>${Number(gsc.clicks||0).toLocaleString('vi-VN')} lượt nhấp</b><small>${Number(gsc.impressions||0).toLocaleString('vi-VN')} hiển thị · Hạng TB ${gsc.avg_position||'—'}</small>`)}
+        ${extCard('Facebook Fanpage Organic',fb,`<b>${Number(fb.page_fans||0).toLocaleString('vi-VN')} theo dõi</b><small>Tiếp cận bài viết: ${Number(fb.post_impressions||0).toLocaleString('vi-VN')} · Tương tác: ${Number(fb.engaged_users||0).toLocaleString('vi-VN')}</small>`)}
+      </div>
+      ${wd.connected?`<div class="notice">Windsor.ai đã kết nối: ${esc(wd.note||'OK')}</div>`:''}
+      ${rep.ai_summary?`<div class="tok-box"><b>Phân tích & Đề xuất tháng tiếp theo từ Gemini AI:</b><div>${esc(rep.ai_summary)}</div>${rep.next_month_plan?.focus?`<small><b>Trọng tâm đề xuất:</b> ${esc(rep.next_month_plan.focus)}</small>`:''}</div>`:''}
+      <div class="acc-grid">
+        <div class="tw"><table><thead><tr><th colspan="3">Sản phẩm bán chạy tháng ${esc(rep.month_key)}</th></tr><tr><th>Sản phẩm</th><th>SL</th><th>Doanh thu</th></tr></thead><tbody>${(sales.top_products||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${x.qty}</td><td>${Number(x.revenue||0).toLocaleString('vi-VN')}đ</td></tr>`).join('')||'<tr><td colspan="3">Chưa có dữ liệu bán hàng tháng này.</td></tr>'}</tbody></table></div>
+        <div class="tw"><table><thead><tr><th colspan="2">Sản phẩm ít lượt mua cần đẩy mạnh</th></tr><tr><th>Tên sản phẩm</th><th>SL bán</th></tr></thead><tbody>${(sales.low_products||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${x.qty_sold||0}</td></tr>`).join('')||'<tr><td colspan="2">Chưa có dữ liệu.</td></tr>'}</tbody></table></div>
+      </div>`;
+    };
+
+    $('#v').innerHTML=`${tabBar}
+    <div class="flt-bar">
+      <label style="display:flex;align-items:center;gap:8px">Tháng:<input type="month" id="rep-m" value="${esc(curMonth)}" style="width:auto"></label>
+      <button type="button" id="rep-load" class="g">Xem báo cáo</button>
+      <button type="button" id="rep-gen">Tổng hợp số liệu tháng</button>
+      <button type="button" id="rep-ai">Tổng hợp + Phân tích Gemini AI</button>
+    </div>
+    <div id="rep-body">${renderRep(latest)}</div>`;
+    const runRep=async(gen,withAi)=>{
+      const mk=$('#rep-m').value||defMonth;
+      try{
+        const r=gen?await call('/api/admin/marketing/reports/generate','POST',{month_key:mk,with_ai:withAi}):await call('/api/admin/marketing/reports/'+mk);
+        $('#rep-body').innerHTML=renderRep(r);
+        if(withAi&&r.ai_warning)toast(r.ai_warning,'err');
+        else toast(gen?'Đã tổng hợp báo cáo tháng '+mk:'Đã tải báo cáo tháng '+mk);
+      }catch(x){toast(x.message,'err')}
+    };
+    $('#rep-load').onclick=()=>runRep(false,false);
+    $('#rep-gen').onclick=()=>runRep(true,false);
+    $('#rep-ai').onclick=()=>runRep(true,true);
+  }
+
+  else if(subTab==='logs'){
+    const res=await call('/api/admin/marketing/logs?limit=100');
+    $('#v').innerHTML=`${tabBar}<div class="tw"><table><thead><tr><th>Thời gian</th><th>Tác nhân</th><th>Plan / Item</th><th>Hành động</th><th>Trạng thái</th><th>Chi tiết</th></tr></thead><tbody>${(res.logs||[]).map(x=>`<tr><td>${esc(x.created_at)}</td><td>${esc(x.actor)}</td><td>#${x.plan_id||0} / #${x.item_id||0}</td><td><code>${esc(x.action)}</code></td><td><span class="bd ${x.status==='error'?'dg':x.status==='warn'?'warn':''}">${esc(x.status)}</span></td><td>${esc(x.detail||'—')}</td></tr>`).join('')||'<tr><td colspan="6">Chưa có nhật ký AI Marketing.</td></tr>'}</tbody></table></div>`;
+  }
+
+  $('#v').querySelectorAll('[data-mt]').forEach(b=>b.onclick=()=>V.mkt(b.dataset.mt));
 }
 };
 

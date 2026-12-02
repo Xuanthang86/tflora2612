@@ -15,6 +15,12 @@ export const enc = new TextEncoder();
 export const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 export const sha = async (v: string) => hex(await crypto.subtle.digest('SHA-256', enc.encode(v)));
+export const shaBytes = async (bytes: Uint8Array) => {
+  const copy = new Uint8Array(bytes.length);
+  copy.set(bytes);
+  return hex(await crypto.subtle.digest('SHA-256', copy.buffer));
+};
+export const MEDIA_USAGE_TYPES = ['product', 'post', 'fanpage', 'banner', 'general'] as const;
 export const rnd = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)).buffer);
 
 export async function pbkdf2(pw: string, salt: string) {
@@ -494,6 +500,12 @@ export async function handleMediaUpload(req: Request, env: Env, actorLabel: stri
   let alt = '';
   let caption = '';
   let productId = 0;
+  let categoryId: number | null = null;
+  let tags = '';
+  let keywords = '';
+  let usageType = 'general';
+  let isOwnerPhoto = 1;
+  let allowDuplicate = false;
   let keepRatio = false;
 
   if (ct.includes('multipart/form-data')) {
@@ -505,6 +517,15 @@ export async function handleMediaUpload(req: Request, env: Env, actorLabel: stri
     alt = s(fd.get('alt'), 200);
     caption = s(fd.get('caption'), 300);
     productId = n(fd.get('product_id'));
+    const rawCat = n(fd.get('category_id'));
+    categoryId = rawCat > 0 ? rawCat : null;
+    tags = cleanTags(fd.get('tags'));
+    keywords = cleanTags(fd.get('keywords'));
+    const rawUsage = s(fd.get('usage_type'), 20);
+    if ((MEDIA_USAGE_TYPES as readonly string[]).includes(rawUsage)) usageType = rawUsage;
+    const rawOwner = fd.get('is_owner_photo');
+    if (rawOwner === '0' || rawOwner === 'false') isOwnerPhoto = 0;
+    allowDuplicate = fd.get('allow_duplicate') === '1' || fd.get('allow_duplicate') === 'true';
     keepRatio = fd.get('keepRatio') === '1' || fd.get('keepRatio') === 'true';
   } else {
     const b = await body(req);
@@ -521,6 +542,14 @@ export async function handleMediaUpload(req: Request, env: Env, actorLabel: stri
     alt = s(b.alt, 200);
     caption = s(b.caption, 300);
     productId = n(b.product_id);
+    const rawCat = n(b.category_id);
+    categoryId = rawCat > 0 ? rawCat : null;
+    tags = cleanTags(b.tags);
+    keywords = cleanTags(b.keywords);
+    const rawUsage = s(b.usage_type, 20);
+    if ((MEDIA_USAGE_TYPES as readonly string[]).includes(rawUsage)) usageType = rawUsage;
+    if (b.is_owner_photo === false || b.is_owner_photo === 0 || b.is_owner_photo === '0') isOwnerPhoto = 0;
+    allowDuplicate = !!b.allow_duplicate;
     keepRatio = !!b.keepRatio;
   }
 
@@ -529,6 +558,42 @@ export async function handleMediaUpload(req: Request, env: Env, actorLabel: stri
 
   const detected = inspectImageBytes(bytes);
   if (!detected) throw bad('Định dạng ảnh không hợp lệ (chỉ chấp nhận tệp JPG, JPEG, PNG hoặc WebP thực tế)');
+
+  if (categoryId) {
+    const catExists = await env.DB.prepare('SELECT id FROM categories WHERE id=?').bind(categoryId).first();
+    if (!catExists) throw bad('Danh mục ảnh không tồn tại', 400);
+  }
+
+  const digest = await shaBytes(bytes);
+  if (!allowDuplicate) {
+    const dup = await env.DB.prepare('SELECT * FROM media WHERE sha256=? ORDER BY id DESC LIMIT 1').bind(digest).first<Row>();
+    if (dup) {
+      if (productId > 0) {
+        const exists = await env.DB.prepare("SELECT id FROM products WHERE id=? AND COALESCE(deleted_at,'')=''").bind(productId).first();
+        if (exists) {
+          const alreadyLinked = await env.DB.prepare('SELECT id FROM product_images WHERE product_id=? AND url=?')
+            .bind(productId, dup.url)
+            .first();
+          if (!alreadyLinked) {
+            const mx = await env.DB.prepare('SELECT COALESCE(MAX(sort),0)+1 c FROM product_images WHERE product_id=?')
+              .bind(productId)
+              .first<{ c: number }>();
+            await env.DB.prepare('INSERT INTO product_images(product_id,url,sort,alt,caption) VALUES(?,?,?,?,?)')
+              .bind(productId, dup.url, mx?.c || 1, alt || dup.alt || '', caption || dup.caption || '')
+              .run();
+          }
+        }
+      }
+      throw J(
+        {
+          error: `Ảnh này đã tồn tại trong thư viện (${dup.filename || 'ID #' + dup.id}). Hệ thống không tải trùng để tiết kiệm dung lượng.`,
+          duplicate: true,
+          existing: dup,
+        },
+        409
+      );
+    }
+  }
 
   const safeBase = (filename.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '-') || 'tflora').slice(0, 60);
   const safeName = `${safeBase}.${detected.ext}`;
@@ -574,9 +639,25 @@ export async function handleMediaUpload(req: Request, env: Env, actorLabel: stri
   }
 
   const res = await env.DB.prepare(
-    'INSERT INTO media(url,filename,mime,size,alt,caption,storage,external_id,uploaded_by) VALUES(?,?,?,?,?,?,?,?,?)'
+    'INSERT INTO media(url,filename,mime,size,alt,caption,storage,external_id,uploaded_by,category_id,tags,keywords,usage_type,is_owner_photo,sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
   )
-    .bind(finalUrl, safeName, detected.mime, bytes.length, alt, caption, storage, externalId, s(actorLabel, 120))
+    .bind(
+      finalUrl,
+      safeName,
+      detected.mime,
+      bytes.length,
+      alt,
+      caption,
+      storage,
+      externalId,
+      s(actorLabel, 120),
+      categoryId,
+      tags,
+      keywords,
+      usageType,
+      isOwnerPhoto,
+      digest
+    )
     .run();
   const mediaId = Number(res.meta?.last_row_id || 0);
 
@@ -592,7 +673,22 @@ export async function handleMediaUpload(req: Request, env: Env, actorLabel: stri
     }
   }
 
-  return { id: mediaId, url: finalUrl, filename: safeName, mime: detected.mime, size: bytes.length, alt, caption, storage };
+  return {
+    id: mediaId,
+    url: finalUrl,
+    filename: safeName,
+    mime: detected.mime,
+    size: bytes.length,
+    alt,
+    caption,
+    storage,
+    category_id: categoryId,
+    tags,
+    keywords,
+    usage_type: usageType,
+    is_owner_photo: isOwnerPhoto,
+    sha256: digest,
+  };
 }
 
 export const extSocialUrl = (raw: any, kind: 'fb' | 'tiktok') => {

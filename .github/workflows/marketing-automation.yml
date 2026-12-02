@@ -1,0 +1,33 @@
+name: T Flora Marketing Automation
+
+on:
+  schedule:
+    # Thứ 2 hàng tuần 08:00 giờ VN (01:00 UTC) - tạo nháp 22 nội dung tuần mới (không tự xuất bản khi chưa duyệt)
+    - cron: '0 1 * * 1'
+    # Mỗi 6 giờ kiểm tra và đăng các mục đã được quản trị viên duyệt tới hạn
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 'Task cần chạy (all | weekly_plan | publish_due | monthly_report)'
+        required: true
+        default: 'all'
+
+jobs:
+  trigger-marketing-cron:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call T Flora Marketing Automation Endpoint
+        env:
+          TFLORA_SITE_URL: ${{ secrets.TFLORA_SITE_URL }}
+          MARKETING_CRON_SECRET: ${{ secrets.MARKETING_CRON_SECRET }}
+          TASK_NAME: ${{ github.event.inputs.task || 'all' }}
+        run: |
+          if [ -z "$TFLORA_SITE_URL" ] || [ -z "$MARKETING_CRON_SECRET" ]; then
+            echo "Missing TFLORA_SITE_URL or MARKETING_CRON_SECRET in GitHub Repository Secrets."
+            exit 1
+          fi
+          curl --fail-with-body -sS -X POST "${TFLORA_SITE_URL%/}/api/marketing/cron/run" \
+            -H "Authorization: Bearer ${MARKETING_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d "{\"task\":\"${TASK_NAME}\"}"
