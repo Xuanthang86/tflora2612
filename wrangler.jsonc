@@ -1,0 +1,9 @@
+{
+  "name": "t-flora",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-01-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*","/sitemap.xml","/robots.txt","/","/san-pham","/p/*","/bai-viet","/bai-viet/*","/tu-van","/gio-hang","/tra-cuu","/chinh-sach/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "t-flora-db", "database_id": "THAY_BANG_ID_D1", "migrations_dir": "migrations" }]
+  // Secrets (wrangler secret put): SETUP_TOKEN, IMAGEKIT_PRIVATE_KEY
+  // Vars (dashboard hoặc .dev.vars): IMAGEKIT_PUBLIC_KEY, IMAGEKIT_URL_ENDPOINT
+}

@@ -1,0 +1,2 @@
+{"name":"t-flora","private":true,"scripts":{"dev":"wrangler dev","deploy":"wrangler deploy","db:local":"wrangler d1 migrations apply t-flora-db --local","db:prod":"wrangler d1 migrations apply t-flora-db --remote","check":"tsc --noEmit"},
+"devDependencies":{"@cloudflare/workers-types":"^4.20250101.0","typescript":"^5.5.0","wrangler":"^4.0.0"}}
