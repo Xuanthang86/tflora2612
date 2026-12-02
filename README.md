@@ -1,27 +1,39 @@
-# T Flora – hướng dẫn chạy và triển khai
+# T Flora – Hoa tươi & Giỏ quà trái cây
 
-## Chạy local
-1. Cài Node.js 20+ rồi chạy `npm install`.
-2. `npx wrangler d1 create t-flora-db` → chép `database_id` vào `wrangler.jsonc`.
-3. `npm run db:local` (áp dụng migration vào D1 local).
-4. Tạo file `.dev.vars`:
-```
-SETUP_TOKEN=chuoi-bi-mat-dai
-IMAGEKIT_PRIVATE_KEY=private_xxx
-IMAGEKIT_PUBLIC_KEY=public_xxx
-IMAGEKIT_URL_ENDPOINT=https://ik.imagekit.io/ten_cua_ban
-```
-5. `npm run dev`, mở http://localhost:8787. Cookie đăng nhập dùng `Secure`: nếu trình duyệt không nhận trên localhost, dùng Chrome hoặc truy cập qua HTTPS (`wrangler dev --local-protocol https`).
+Website bán hàng chuẩn SEO, quản trị nội dung và đơn hàng cho T Flora.
 
-## Tạo Super Admin
-Vào `/admin` → mở mục "Khởi tạo tài khoản Super Admin", nhập SETUP_TOKEN, email và mật khẩu (≥10 ký tự). Chỉ dùng được khi chưa có tài khoản nào.
+## Chạy local (Node.js)
+1. Cài dependencies: `npm install`
+2. Tạo file `.env` từ `.env.example` (tự đặt `SETUP_TOKEN` bí mật để khởi tạo tài khoản Super Admin).
+3. Chạy `npm run dev` và mở `http://localhost:3000`.
+4. Vào `/admin` → mở mục **Khởi tạo tài khoản Super Admin** để tạo tài khoản đầu tiên.
 
-## Deploy
-1. `npm run db:prod`
-2. `npx wrangler secret put SETUP_TOKEN` và `npx wrangler secret put IMAGEKIT_PRIVATE_KEY`; thêm `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_URL_ENDPOINT` ở Settings → Variables.
-3. `npm run deploy` (hoặc đẩy lên GitHub rồi kết nối Workers Builds). Gắn domain riêng ở Settings → Domains & Routes.
-4. Vào `/admin`, tạo Super Admin, rồi điền Cấu hình (hotline, Zalo, ngân hàng…) và thêm sản phẩm.
+## Đưa lên Internet từ GitHub qua Cloudflare Workers + D1
+1. Tạo D1 database: `npx wrangler d1 create t-flora-db`
+   - Sao chép `database_id` trả về và điền vào `wrangler.jsonc`.
+2. Chuẩn bị tài nguyên tĩnh & migrations cho Cloudflare:
+   - Chạy `npm run build` (hệ thống tự động đồng bộ `index.html`, `admin.html` vào `public/` và các file `0001_...` → `0009_...` vào `migrations/`).
+   - Chạy migration lên D1 production: `npx wrangler d1 migrations apply t-flora-db --remote`.
+3. Thiết lập biến bảo mật trên Cloudflare (KHÔNG lưu vào GitHub):
+   - Đặt mã khởi tạo tài khoản Admin: `npx wrangler secret put SETUP_TOKEN` (nhập một chuỗi bí mật dài, ví dụ 32 ký tự ngẫu nhiên).
+   - Đặt khóa ImageKit (nếu dùng tải ảnh lên ImageKit): `npx wrangler secret put IMAGEKIT_PRIVATE_KEY`.
+   - Thêm biến công khai `IMAGEKIT_PUBLIC_KEY` và `IMAGEKIT_URL_ENDPOINT` trong Cloudflare Dashboard → Workers & Pages → Settings → Variables.
+4. Kết nối GitHub với Cloudflare Workers (hoặc deploy trực tiếp):
+   - Push code sạch lên GitHub (file `.gitignore` đã loại trừ `.env`, `.dev.vars`, `*.db`).
+   - Trong Cloudflare Dashboard → **Workers & Pages** → **Create** → **Import a repository** → chọn repo GitHub.
+   - Cấu hình **Build command**: `npm run build`, **Deploy command**: `npx wrangler d1 migrations apply t-flora-db --remote && npx wrangler deploy`.
 
-## Tình trạng
-Đã viết: API (sản phẩm 2 chế độ giá, đơn hàng xác minh giá phía server, tư vấn, tra cứu, đăng nhập PBKDF2 + cookie HttpOnly, giới hạn tần suất, phân quyền theo vai trò, nhật ký thao tác, ký upload ImageKit), schema D1, storefront, admin.
-Đã bổ sung: quản lý danh mục, khách hàng, trang chính sách (nội dung sửa trong Cấu hình).\nChưa làm: banner/bài viết/khuyến mãi/mã giảm giá/tài khoản nhân viên trong admin, SEO (trang sản phẩm hiện dùng hash-route nên Google khó lập chỉ mục; cần chuyển sang đường dẫn thật + sitemap), biểu đồ, thông báo email/Zalo, ảnh phụ của sản phẩm, tùy chọn sản phẩm. Chưa chạy thử trên Cloudflare.
+## Hướng dẫn tạo tài khoản Admin sau khi đưa lên Cloudflare
+1. Mở trang quản trị tại `https://<ten-mien-cua-ban>/admin`.
+2. Ở lần truy cập đầu tiên (khi chưa có tài khoản nào trong D1):
+   - Mở mục **Khởi tạo tài khoản Super Admin (chỉ lần đầu)**.
+   - Nhập đúng chuỗi `SETUP_TOKEN` bạn đã cài bằng lệnh `npx wrangler secret put SETUP_TOKEN`.
+   - Nhập Họ tên, Email và Mật khẩu (tối thiểu 10 ký tự gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt).
+   - Nhấn **Tạo tài khoản Super Admin** (chức năng khởi tạo sẽ tự động khóa vĩnh viễn sau khi tạo xong tài khoản đầu tiên).
+3. Để tạo thêm tài khoản nhân viên (`Quản lý`, `Nhân viên đơn hàng`, `Nhân viên nội dung`):
+   - Đăng nhập bằng tài khoản **Super Admin** tại `/admin`.
+   - Chọn mục **Tài khoản** ở menu bên trái → điền Email, Họ tên, Vai trò, Mật khẩu → nhấn **Tạo tài khoản**.
+
+## Lưu ý bảo mật GitHub
+- File `.gitignore` đã loại trừ `.env`, `.env.*`, `.dev.vars`, `.wrangler/`, `*.db`, `node_modules/`.
+- Không đưa `SETUP_TOKEN`, `IMAGEKIT_PRIVATE_KEY` hoặc file `.dev.vars` lên GitHub.

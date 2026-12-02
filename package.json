@@ -1,2 +1,17 @@
-{"name":"t-flora","private":true,"scripts":{"dev":"wrangler dev","deploy":"wrangler deploy","db:local":"wrangler d1 migrations apply t-flora-db --local","db:prod":"wrangler d1 migrations apply t-flora-db --remote","check":"tsc --noEmit"},
-"devDependencies":{"@cloudflare/workers-types":"^4.20250101.0","typescript":"^5.5.0","wrangler":"^4.0.0"}}
+{
+  "name": "t-flora",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "tsc --noEmit && node prepare-cf.mjs",
+    "start": "tsx server.ts",
+    "check": "tsc --noEmit",
+    "lint": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^5.5.0"
+  }
+}

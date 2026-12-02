@@ -6,4 +6,4 @@ CREATE INDEX idx_posts ON posts(status,category_id);
 CREATE TABLE banners(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT,subtitle TEXT,image TEXT,link TEXT,btn TEXT,sort INTEGER DEFAULT 0,active INTEGER DEFAULT 1);
 CREATE TABLE partners(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,logo TEXT,link TEXT,sort INTEGER DEFAULT 0,active INTEGER DEFAULT 1);
 INSERT INTO post_categories(name,slug,sort) VALUES('Cách chọn hoa','cach-chon-hoa',1),('Kinh nghiệm','kinh-nghiem',2),('Tin tức','tin-tuc',3);
-UPDATE settings SET v=REPLACE(v,'Giao hỏa tốc trong ngày','Giao hoả tốc') WHERE k='perks';
+UPDATE settings SET v=REPLACE(REPLACE(v,'Giao hỏa tốc trong ngày','Giao hoả tốc'),'Giao hoả tốc trong ngày','Giao hoả tốc') WHERE k='perks';
