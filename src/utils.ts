@@ -97,10 +97,14 @@ export function validateSchedule(dateRaw: any, timeRaw: any) {
 }
 
 export async function limit(env: Env, key: string, max: number, mins: number) {
-  const since = Date.now() - mins * 6e4;
+  const now = Date.now();
+  const since = now - mins * 6e4;
+  if (Math.random() < 0.05) {
+    await env.DB.prepare('DELETE FROM rate WHERE t<?').bind(now - 2 * 3600_000).run().catch(() => {});
+  }
   const r = await env.DB.prepare('SELECT COUNT(*) c FROM rate WHERE k=? AND t>?').bind(key, since).first<{ c: number }>();
   if ((r?.c || 0) >= max) throw bad('Bạn thao tác quá nhiều lần, vui lòng thử lại sau', 429);
-  await env.DB.prepare('INSERT INTO rate(k,t) VALUES(?,?)').bind(key, Date.now()).run();
+  await env.DB.prepare('INSERT INTO rate(k,t) VALUES(?,?)').bind(key, now).run();
 }
 
 export const log = (env: Env, u: Row, a: string, d: string) =>
