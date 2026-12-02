@@ -1,5 +1,6 @@
 export type RoleKey =
   | 'super_admin'
+  | 'sub_admin'
   | 'admin'
   | 'content_manager'
   | 'product_manager'
@@ -9,6 +10,10 @@ export type RoleKey =
 
 export const ROLE_META: Record<RoleKey, { label: string; desc: string }> = {
   super_admin: { label: 'Super Admin', desc: 'Toàn quyền hệ thống, tài khoản, phân quyền, AI Token và sao lưu' },
+  sub_admin: {
+    label: 'Phó quản trị (Sub Admin)',
+    desc: 'Quản trị vận hành và quản lý tài khoản cấp dưới; thấp hơn Super Admin, không thể tạo tài khoản toàn quyền, AI Token hay sao lưu',
+  },
   admin: { label: 'Quản lý (Admin)', desc: 'Quản trị vận hành website theo phạm vi quyền được cấp' },
   content_manager: { label: 'Quản lý nội dung (Content Manager)', desc: 'Quản lý bài viết, xuất bản, hình ảnh, banner và đối tác' },
   product_manager: { label: 'Quản lý sản phẩm (Product Manager)', desc: 'Quản lý sản phẩm, danh mục, giá bán, tồn kho và khuyến mãi' },
@@ -17,7 +22,18 @@ export const ROLE_META: Record<RoleKey, { label: string; desc: string }> = {
   content: { label: 'Nhân viên nội dung', desc: 'Quản lý bài viết và hình ảnh' },
 };
 
-export const PERM_CATALOG: Record<string, { label: string; group: string; superOnly?: boolean }> = {
+export const ROLE_LEVEL: Record<RoleKey, number> = {
+  super_admin: 100,
+  sub_admin: 80,
+  admin: 60,
+  content_manager: 40,
+  product_manager: 40,
+  editor: 20,
+  orders: 20,
+  content: 20,
+};
+
+export const PERM_CATALOG: Record<string, { label: string; group: string; superOnly?: boolean; subAdminOk?: boolean }> = {
   'products.read': { label: 'Xem sản phẩm', group: 'Sản phẩm' },
   'products.create': { label: 'Tạo sản phẩm', group: 'Sản phẩm' },
   'products.update': { label: 'Sửa sản phẩm, giá, tồn kho, SEO', group: 'Sản phẩm' },
@@ -56,7 +72,7 @@ export const PERM_CATALOG: Record<string, { label: string; group: string; superO
   'settings.write': { label: 'Cập nhật cấu hình cửa hàng', group: 'Hệ thống' },
   'logs.read': { label: 'Xem nhật ký hoạt động & API', group: 'Hệ thống' },
 
-  'users.manage': { label: 'Quản lý tài khoản & phân quyền', group: 'Super Admin', superOnly: true },
+  'users.manage': { label: 'Quản lý tài khoản & phân quyền cấp dưới', group: 'Quản trị tài khoản', superOnly: true, subAdminOk: true },
   'ai_tokens.manage': { label: 'Quản lý API Token tích hợp AI', group: 'Super Admin', superOnly: true },
   'backup.manage': { label: 'Sao lưu & khôi phục dữ liệu', group: 'Super Admin', superOnly: true },
 };
@@ -64,8 +80,17 @@ export const PERM_CATALOG: Record<string, { label: string; group: string; superO
 export const ALL_PERMS = Object.keys(PERM_CATALOG);
 export const SUPER_ONLY_PERMS = new Set(ALL_PERMS.filter((k) => PERM_CATALOG[k].superOnly));
 
+export function isPermAllowedForRole(perm: string, role: RoleKey): boolean {
+  const meta = PERM_CATALOG[perm];
+  if (!meta) return false;
+  if (role === 'super_admin') return true;
+  if (!meta.superOnly) return true;
+  return role === 'sub_admin' && !!meta.subAdminOk;
+}
+
 export const ROLE_DEFAULTS: Record<RoleKey, string[]> = {
   super_admin: [...ALL_PERMS],
+  sub_admin: ALL_PERMS.filter((k) => isPermAllowedForRole(k, 'sub_admin')),
   admin: ALL_PERMS.filter((k) => !SUPER_ONLY_PERMS.has(k)),
   content_manager: [
     'posts.read', 'posts.create', 'posts.update', 'posts.publish', 'posts.delete',
@@ -129,7 +154,7 @@ export function resolveUserPerms(role: string, customRaw: unknown): string[] {
     try {
       const parsed = JSON.parse(customRaw);
       if (Array.isArray(parsed)) {
-        const clean = parsed.filter((x) => typeof x === 'string' && x in PERM_CATALOG && !SUPER_ONLY_PERMS.has(x));
+        const clean = parsed.filter((x) => typeof x === 'string' && isPermAllowedForRole(x, rk));
         if (clean.length > 0) return Array.from(new Set(clean));
       }
     } catch {

@@ -50,7 +50,19 @@ html,body{margin:0;padding:0;min-height:100vh}
 #a aside button.on{background:#e4f0e7;color:var(--leaf-d);font-weight:700;box-shadow:inset 3px 0 0 var(--leaf)}
 #a aside button.on svg{opacity:1;color:var(--leaf)}
 #a main{flex:1;min-width:0;padding:clamp(16px,2.2vw,28px)}
-#a .ft{margin-top:auto;padding:13px 16px;text-align:center;color:var(--leaf-d);font-weight:700;font-size:12.5px;background:var(--surface);border-top:1px solid var(--line)}
+#a .ft{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);padding:16px clamp(14px,2.5vw,28px) 12px;font-size:13px;line-height:1.45;color:var(--ink)}
+#a .foot-wrap{max-width:1320px;margin:0 auto;width:100%}
+#a .foot-grid{display:grid;grid-template-columns:1.05fr 1fr 1.3fr;gap:12px 24px;align-items:center}
+#a .foot-brand{display:flex;align-items:center;gap:10px}
+#a .foot-brand img{width:34px;height:34px;border-radius:50%;object-fit:cover;border:1px solid var(--line);flex-shrink:0}
+#a .foot-brand b{color:var(--leaf-d);font-family:'Playfair Display',serif;font-size:16px}
+#a .foot-grid p{margin:2px 0 0;color:var(--mut)}
+#a .foot-right{display:flex;flex-direction:column;align-items:flex-end;gap:7px}
+#a .foot-social,#a .foot-links{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center}
+#a .foot-social a,#a .foot-links a{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:7px;background:#fff;border:1px solid var(--line);color:var(--leaf-d);font-weight:600;font-size:12.5px;white-space:nowrap;text-decoration:none;transition:background .15s,border-color .15s,color .15s}
+#a .foot-social a:hover,#a .foot-links a:hover{background:var(--leaf);border-color:var(--leaf);color:#fff}
+#a .foot-copy{grid-column:1/-1;text-align:center;font-weight:700;color:var(--leaf-d);font-size:12.5px;padding-top:10px;border-top:1px solid var(--line)}
+@media(max-width:1023px){#a .foot-grid{grid-template-columns:1fr}#a .foot-right{align-items:flex-start}#a .foot-social,#a .foot-links{justify-content:flex-start}}
 
 /* Page Header inside main */
 #a .pg-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px;padding:14px 18px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 8px rgba(34,42,36,.03)}
@@ -81,6 +93,15 @@ html,body{margin:0;padding:0;min-height:100vh}
 
 /* Forms & Filter Bars */
 #a .f{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));background:var(--surface);padding:18px;border-radius:14px;border:1px solid var(--line);box-shadow:0 2px 8px rgba(34,42,36,.03);margin:0 0 18px;align-items:start;max-width:none}
+#a .f-set{grid-template-columns:repeat(12,minmax(0,1fr));align-items:end}
+#a .f-set label{align-self:stretch;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+#a .set-c2{grid-column:span 2}
+#a .set-c3{grid-column:span 3}
+#a .set-c4{grid-column:span 4}
+#a .set-c5{grid-column:span 5}
+#a .set-full{grid-column:1/-1}
+@media(max-width:1100px){#a .f-set{grid-template-columns:repeat(2,minmax(0,1fr))}#a .set-c2,#a .set-c3,#a .set-c4,#a .set-c5{grid-column:auto}}
+@media(max-width:640px){#a .f-set{grid-template-columns:1fr}}
 #a .f-act{grid-column:1/-1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:4px}
 #a .f-2col{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
 #a .f-3col{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
@@ -116,6 +137,9 @@ html,body{margin:0;padding:0;min-height:100vh}
 #a table{display:table;width:100%;min-width:640px;border-collapse:collapse}
 #a th{background:var(--stone);color:var(--leaf-d);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 #a td{padding:11px 12px;border-bottom:1px solid #f0ebe3;text-align:left;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:13.5px}
+#a td .row{flex-wrap:nowrap}
+@media(max-width:760px){#a td .row{flex-wrap:wrap}}
+#a .scope-list{display:flex;flex-wrap:wrap;gap:5px;max-width:560px}
 #a tr:last-child td{border-bottom:0}
 #a tbody tr:hover td{background:#fcfaf6}
 
@@ -130,8 +154,8 @@ html,body{margin:0;padding:0;min-height:100vh}
 #a .k-card b{font-size:26px;line-height:1.15;color:var(--leaf-d);font-variant-numeric:tabular-nums}
 #a .acc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
 @media(max-width:860px){#a .acc-grid{grid-template-columns:1fr}}
-#a .ban-prev-box{display:flex;align-items:center;gap:12px;grid-column:1/-1;padding:10px 12px;border-radius:10px;background:var(--stone);border:1px solid var(--line)}
-#a .ban-prev-box img{width:170px;height:82px;object-fit:cover;border-radius:8px;border:1px solid #d8d0c4;background:#fff;flex-shrink:0}
+#a .ban-prev-box{display:flex;align-items:center;gap:12px;grid-column:1/-1;padding:10px 12px;border-radius:10px;background:var(--stone);border:1px solid var(--line);flex-wrap:wrap}
+#a .ban-prev-box img{width:min(240px,100%);aspect-ratio:2056/765;height:auto;object-fit:cover;border-radius:8px;border:1px solid #d8d0c4;background:#fff;flex-shrink:0}
 
 #a .e{color:#b3261e;font-size:13px}
 #a .ok{color:#2e7d32;font-size:13px;font-weight:600}
@@ -182,13 +206,39 @@ html,body{margin:0;padding:0;min-height:100vh}
 #a .pv-tb select{width:auto;min-width:160px;padding:7px 10px}
 #a .pv-frame-wrap{flex:1;display:flex;justify-content:center;background:#e8e1d7;border-radius:14px;padding:12px;overflow:auto;border:1px solid #d8d0c4}
 #a .pv-frame{width:100%;height:100%;border:1px solid #cfc6b8;border-radius:10px;background:#fff;transition:width .2s}
+.tf-toast-wrap{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:none;background:rgba(20,29,23,.22);backdrop-filter:blur(2px);opacity:0;visibility:hidden;transition:opacity .18s,visibility .18s}
+.tf-toast-wrap.open{opacity:1;visibility:visible;pointer-events:auto}
+.tf-toast{display:flex;align-items:center;gap:12px;min-width:min(320px,90vw);max-width:460px;background:#fff;color:var(--ink);border:1.5px solid var(--leaf);border-radius:16px;padding:16px 20px;box-shadow:0 20px 50px rgba(20,29,23,.26);font:600 15px/1.45 'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;transform:scale(.94);transition:transform .18s cubic-bezier(.16,1,.3,1)}
+.tf-toast-wrap.open .tf-toast{transform:scale(1)}
+.tf-toast.err{border-color:#c62828}
+.tf-toast-ic{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;background:#e4f0e7;color:var(--leaf-d)}
+.tf-toast.err .tf-toast-ic{background:#fdecee;color:#b3261e}
+.tf-toast-msg{flex:1;min-width:0;word-break:break-word}
+.tf-toast-x{border:0;background:transparent;color:var(--mut);width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;line-height:1;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.tf-toast-x:hover{background:var(--stone);color:var(--ink)}
 </style>
 </head>
 <body>
 <div id="a"></div>
+<div class="tf-toast-wrap" id="tf-toast" role="status" aria-live="polite"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const $=s=>document.querySelector(s),A=$('#a'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastTimer=null;
+function closeToast(){const w=$('#tf-toast');if(!w)return;w.classList.remove('open');clearTimeout(toastTimer);toastTimer=null}
+function toast(msg,type='ok'){
+  const w=$('#tf-toast');if(!w||!msg)return;
+  clearTimeout(toastTimer);
+  const isErr=type==='err';
+  const ic=isErr
+    ?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>'
+    :'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+  w.innerHTML=`<div class="tf-toast ${isErr?'err':''}" role="alert"><span class="tf-toast-ic">${ic}</span><div class="tf-toast-msg">${esc(msg)}</div><button type="button" class="tf-toast-x" aria-label="Đóng thông báo">×</button></div>`;
+  w.classList.add('open');
+  w.querySelector('.tf-toast-x').onclick=closeToast;
+  w.onclick=e=>{if(e.target===w)closeToast()};
+  toastTimer=setTimeout(closeToast,isErr?3800:2600);
+}
 const IDLE_MS=40*60*1000;
 try{localStorage.removeItem('tf_adm_tok')}catch{}
 const getTok=()=>{try{return sessionStorage.getItem('tf_adm_tok')||''}catch{return''}};
@@ -217,6 +267,7 @@ const CUS=window.CUSTOMER_URL||'/',norm=t=>String(t||'').normalize('NFD').replac
 const RULES=[['Ít nhất 10 ký tự',p=>p.length>=10],['Có chữ in hoa',p=>/[A-Z]/.test(p)],['Có chữ in thường',p=>/[a-z]/.test(p)],['Có chữ số',p=>/\d/.test(p)],['Có ký tự đặc biệt',p=>/[^A-Za-z0-9]/.test(p)]];
 const RL={
   super_admin:'Super Admin',
+  sub_admin:'Phó quản trị (Sub Admin)',
   admin:'Quản lý (Admin)',
   content_manager:'Quản lý nội dung',
   product_manager:'Quản lý sản phẩm',
@@ -225,6 +276,37 @@ const RL={
   content:'Nhân viên nội dung'
 };
 const can=perm=>!!(me&&(me.role==='super_admin'||(Array.isArray(me.permissions)&&me.permissions.includes(perm))));
+const cusUrl=p=>{const base=CUS.endsWith('/')?CUS.slice(0,-1):CUS;return base+p};
+const extUrl=(raw,kind)=>{
+  const v=String(raw||'').trim();if(!v)return'';
+  if(/^https?:\/\//i.test(v))return v;
+  const h=v.replace(/^@/,'');
+  if(kind==='fb')return h.includes('facebook.com')||h.includes('fb.com')?'https://'+h.replace(/^\/+/,''):'https://facebook.com/'+h;
+  if(kind==='tiktok')return h.includes('tiktok.com')?'https://'+h.replace(/^\/+/,''):'https://www.tiktok.com/@'+h;
+  return'https://'+v;
+};
+let siteCfg={};
+const IC_FB='<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 22v-8h2.7l.4-3h-3.1V9.1c0-.9.3-1.5 1.6-1.5h1.6V4.9c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1V11H7.7v3h2.6v8h3.2z"/></svg>';
+const IC_TT='<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.6 6.7a4.9 4.9 0 0 1-3.1-2.8V3h-3.2v12.2a2.9 2.9 0 1 1-2-2.7V9.2a6.1 6.1 0 1 0 5.2 6V9a8 8 0 0 0 4.6 1.5V7.3c-.5 0-1-.2-1.5-.6z"/></svg>';
+function renderAdminFooter(st=siteCfg){
+  const el=$('#adm-foot');if(!el)return;
+  const S=st&&typeof st==='object'?st:{};
+  const brand=S.brand||'T Flora';
+  const ph=String(S.phone||'').trim();
+  const fbHref=extUrl(S.facebook,'fb'),ttHref=extUrl(S.tiktok,'tiktok');
+  const yr=(()=>{const y=new Date().getFullYear();return y>2026?'2026-'+y:'2026'})();
+  el.innerHTML=`<div class="foot-brand"><img src="/assets/aistudio/image_1ca35161.png" alt="Logo ${esc(brand)}"><div><b>${esc(brand)}</b><p>${esc(S.tagline||'Hoa tươi & giỏ quà trái cây tinh tế')}</p></div></div>
+    <div>${ph?`Hotline: <b>${esc(ph)}</b> · `:''}${S.hours?esc(S.hours):''}${S.email?`<br>${esc(S.email)}`:''}${S.address?` · ${esc(S.address)}`:''}</div>
+    <div class="foot-right">
+      <div class="foot-social">${fbHref?`<a href="${esc(fbHref)}" target="_blank" rel="noopener noreferrer">${IC_FB}<span>Fanpage</span></a>`:`<a href="#" onclick="goTab('set');return false">${IC_FB}<span>Fanpage</span></a>`}${ttHref?`<a href="${esc(ttHref)}" target="_blank" rel="noopener noreferrer">${IC_TT}<span>TikTok</span></a>`:`<a href="#" onclick="goTab('set');return false">${IC_TT}<span>TikTok</span></a>`}</div>
+      <div class="foot-links"><a href="${esc(cusUrl('/tra-cuu'))}" target="_blank" rel="noopener noreferrer">Tra cứu đơn</a><a href="${esc(cusUrl('/chinh-sach/shipping'))}" target="_blank" rel="noopener noreferrer">Giao hàng</a><a href="${esc(cusUrl('/chinh-sach/return'))}" target="_blank" rel="noopener noreferrer">Đổi trả</a><a href="${esc(cusUrl('/chinh-sach/privacy'))}" target="_blank" rel="noopener noreferrer">Bảo mật</a><a href="${esc(cusUrl('/chinh-sach/terms'))}" target="_blank" rel="noopener noreferrer">Điều khoản</a></div>
+    </div>
+    <div class="foot-copy">Copyright © ${yr} by ${esc(brand)}</div>`;
+}
+async function loadAdminFooter(){
+  try{siteCfg=await (await fetch('/api/settings')).json();}catch{}
+  renderAdminFooter(siteCfg);
+}
 
 const EYE_OPEN='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_HIDE='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
@@ -325,7 +407,7 @@ async function login(msg=''){
   $('#sf').onsubmit=async e=>{e.preventDefault();const m=pwErr(e.target);if(m)return $('#so').innerHTML=`<span class="e">${m}</span>`;const data=Object.fromEntries(new FormData(e.target));try{await call('/api/admin/setup','POST',data);const res=await call('/api/admin/login','POST',{email:data.email,password:data.password});if(res.token)setTok(res.token);me=res;shell()}catch(x){$('#so').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
 }
 
-const normImgClient=raw=>{let v=String(raw||'').trim();if(!v)return'';if(v.startsWith('data:image/'))return v;const gd=/^https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/.exec(v)||/^https:\/\/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/.exec(v);if(gd)v='https://drive.google.com/uc?export=view&id='+gd[1];if(/^https:\/\/ik\.imagekit\.io\//.test(v)&&!/[?&]tr=/.test(v)&&!/\/tr:/.test(v))v+=(v.includes('?')?'&':'?')+'tr=w-900,h-720,fo-auto,q-85';return v};
+const normImgClient=(raw,keepRatio=false)=>{let v=String(raw||'').trim();if(!v)return'';if(v.startsWith('data:image/'))return v;const gd=/^https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/.exec(v)||/^https:\/\/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/.exec(v);if(gd)v='https://drive.google.com/uc?export=view&id='+gd[1];if(!keepRatio&&/^https:\/\/ik\.imagekit\.io\//.test(v)&&!/[?&]tr=/.test(v)&&!/\/tr:/.test(v))v+=(v.includes('?')?'&':'?')+'tr=w-900,h-720,fo-auto,q-85';return v};
 const prepImageFile=(file,opts={})=>new Promise(resolve=>{
   if(!file||!file.type.startsWith('image/')||file.type==='image/svg+xml'||file.type==='image/gif')return resolve(file);
   const img=new Image(),u=URL.createObjectURL(file);
@@ -399,8 +481,8 @@ const crud=(kind,title,desc,fields,writePerm)=>{
     ${canW?`<form class="f" id="xf">${fields.map(([k,t,ty])=>ty==='check'?`<label><span><input type="checkbox" name="${k}" checked> ${t}</span></label>`:`<label>${t}<input name="${k}" ${ty==='number'?'type="number" value="0"':''}></label>`).join('')}<div class="f-act"><button>Thêm mới</button><span id="xo" class="e"></span></div></form>`:''}
     <div class="tw"><table><thead><tr>${fields.map(f=>`<th>${f[1]}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map(r=>`<tr data-id="${r.id}">${fields.map(([k,t,ty])=>`<td>${inp(k,ty,`data-k="${k}" value="${esc(r[k])}"`,r[k])}</td>`).join('')}<td>${canW?'<div class="row"><button data-a="s">Lưu</button><button class="g" data-a="d">Xóa</button></div>':''}</td></tr>`).join('')||'<tr><td colspan="8">Chưa có dữ liệu.</td></tr>'}</tbody></table></div>`;
     const col=tr=>{const o={};tr.querySelectorAll('[data-k]').forEach(i=>o[i.dataset.k]=i.type==='checkbox'?i.checked:i.value);return o};
-    if($('#xf'))$('#xf').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);fields.filter(f=>f[2]==='check').forEach(f=>o[f[0]]=fd.has(f[0]));try{await call('/api/admin/x/'+kind,'POST',o);run()}catch(x){$('#xo').textContent=x.message}};
-    $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k||!canW)return;const tr=e.target.closest('tr');try{if(k==='d'){if(!confirm('Xóa mục này?'))return;await call('/api/admin/x/'+kind+'/'+tr.dataset.id,'DELETE');run()}else{await call('/api/admin/x/'+kind+'/'+tr.dataset.id,'PUT',col(tr));e.target.textContent='Đã lưu ✓'}}catch(x){alert(x.message)}};
+    if($('#xf'))$('#xf').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);fields.filter(f=>f[2]==='check').forEach(f=>o[f[0]]=fd.has(f[0]));try{await call('/api/admin/x/'+kind,'POST',o);await run();toast('Đã thêm mới thành công!')}catch(x){toast(x.message,'err')}};
+    $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k||!canW)return;const tr=e.target.closest('tr');try{if(k==='d'){if(!confirm('Xóa mục này?'))return;await call('/api/admin/x/'+kind+'/'+tr.dataset.id,'DELETE');await run();toast('Đã xóa thành công!')}else{await call('/api/admin/x/'+kind+'/'+tr.dataset.id,'PUT',col(tr));toast('Đã lưu thay đổi!')}}catch(x){toast(x.message,'err')}};
   };
   return run;
 };
@@ -497,7 +579,9 @@ function shell(initTab){
     </div>
   </header>
   <div class="lay"><aside id="sd">${T.map(([k,t])=>`<button data-t="${k}">${IC[k]||''}<span>${t}</span></button>`).join('')}</aside><main id="v"></main></div>
-  <footer class="ft">Copyright © ${(()=>{const y=new Date().getFullYear();return y>2026?'2026-'+y:'2026'})()} by T Flora</footer>`;
+  <footer class="ft"><div class="foot-wrap foot-grid" id="adm-foot"></div></footer>`;
+  renderAdminFooter(siteCfg);
+  loadAdminFooter();
   $('#mn').onclick=()=>$('#sd').classList.toggle('open');
   $('#ac').onclick=e=>{e.stopPropagation();const m=$('#amenu');m.style.display=m.style.display==='flex'?'none':'flex'};
   $('#sd').onclick=e=>{const b=e.target.closest('button[data-t]');if(b){if(b.dataset.t==='prev')previewPath='/';go(b.dataset.t)}};
@@ -508,7 +592,7 @@ function shell(initTab){
 }
 
 document.addEventListener('click',e=>{const m=$('#amenu');if(m&&m.style.display==='flex'&&!e.target.closest('.am'))m.style.display='none'});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('#amenu');if(m&&m.style.display==='flex')m.style.display='none'}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeToast();const m=$('#amenu');if(m&&m.style.display==='flex')m.style.display='none'}});
 
 const pvUrl=p=>{
   if(window.PREVIEW)return'#'+p;
@@ -579,20 +663,21 @@ async media(){
       try{
         await ikUpload(f,{alt:e.target.alt.value.trim(),caption:e.target.caption.value.trim(),keepRatio:e.target.keepRatio.checked});
         await load();
-      }catch(x){$('#mo').innerHTML=`<span class="e">${esc(x.message)}</span>`}
+        toast('Đã tải ảnh lên thư viện!');
+      }catch(x){$('#mo').textContent='';toast(x.message,'err')}
     };
     $('#m-go').onclick=()=>{q=$('#m-q').value.trim();load()};
     $('#m-q').onkeydown=e=>{if(e.key==='Enter'){q=$('#m-q').value.trim();load()}};
     $('#v').onclick=async e=>{
       const a=e.target.dataset.a;if(!a)return;
       const g=e.target.closest('.gi');
-      if(a==='cp'){try{await navigator.clipboard.writeText(e.target.dataset.u);e.target.textContent='Đã chép ✓'}catch{prompt('Sao chép URL:',e.target.dataset.u)}return}
+      if(a==='cp'){try{await navigator.clipboard.writeText(e.target.dataset.u);toast('Đã sao chép URL ảnh!')}catch{prompt('Sao chép URL:',e.target.dataset.u)}return}
       if(a==='sv'){
-        try{await call('/api/admin/media/'+g.dataset.id,'PUT',{alt:g.querySelector('.m-alt').value,caption:g.querySelector('.m-cap').value});e.target.textContent='Đã lưu ✓'}catch(x){alert(x.message)}
+        try{await call('/api/admin/media/'+g.dataset.id,'PUT',{alt:g.querySelector('.m-alt').value,caption:g.querySelector('.m-cap').value});toast('Đã lưu thông tin ảnh!')}catch(x){toast(x.message,'err')}
       }
       if(a==='dl'){
         if(!confirm('Xóa ảnh này khỏi thư viện?'))return;
-        try{await call('/api/admin/media/'+g.dataset.id,'DELETE');load()}catch(x){alert(x.message)}
+        try{await call('/api/admin/media/'+g.dataset.id,'DELETE');await load();toast('Đã xóa ảnh khỏi thư viện!')}catch(x){toast(x.message,'err')}
       }
     };
   };
@@ -609,8 +694,8 @@ async ban(editId){
     <label>Tiêu đề<input name="title" value="${esc(cur.title)}" required></label>
     <label>Mô tả ngắn<input name="subtitle" value="${esc(cur.subtitle)}"></label>
     <label>Ảnh banner (URL https hoặc /assets/)<input name="image" id="ban-im" value="${esc(cur.image)}"></label>
-    <label>Hoặc tải ảnh banner từ thiết bị<input type="file" id="ban-fi" accept="image/jpeg,image/png,image/webp"></label>
-    <div class="ban-prev-box"><img id="ban-prev" src="${esc(cur.image||'')}" alt="" style="${cur.image?'':'display:none'}"><small id="ban-note">${cur.image?'Ảnh banner xem trước':'Chưa chọn ảnh banner (hỗ trợ nhập URL hoặc tải từ thiết bị)'}</small></div>
+    <label>Hoặc tải ảnh banner từ thiết bị (khuyên dùng 2056 × 765 px, giữ nguyên tỷ lệ)<input type="file" id="ban-fi" accept="image/jpeg,image/png,image/webp"></label>
+    <div class="ban-prev-box"><img id="ban-prev" src="${esc(cur.image||'')}" alt="" style="${cur.image?'':'display:none'}"><small id="ban-note">${cur.image?'Ảnh banner xem trước (tỷ lệ chuẩn 2056 × 765)':'Chưa chọn ảnh banner (hỗ trợ nhập URL hoặc tải từ thiết bị)'}</small></div>
     <label>Liên kết (vd /san-pham)<input name="link" value="${esc(cur.link)}"></label>
     <label>Chữ trên nút<input name="btn" value="${esc(cur.btn)}"></label>
     <label>Thứ tự<input name="sort" type="number" value="${cur.sort||0}"></label>
@@ -622,16 +707,16 @@ async ban(editId){
     $('#ban-back').onclick=()=>V.ban();
   }else{
     $('#v').innerHTML=`${pageHd('Banner trang chủ','Quản lý ảnh bìa, tiêu đề và nút kêu gọi hành động trên trang chủ.')}${frm}
-    <div class="tw"><table><thead><tr><th>Ảnh</th><th>Tiêu đề</th><th>Liên kết</th><th>Thứ tự</th><th>Trạng thái</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr data-id="${r.id}"><td>${r.image?`<img src="${esc(r.image)}" alt="" style="width:108px;height:52px;object-fit:cover;border-radius:6px;background:var(--stone)">`:'—'}</td><td><b>${esc(r.title)}</b>${r.subtitle?`<br><small>${esc(r.subtitle)}</small>`:''}</td><td>${esc(r.link||'—')}</td><td>${r.sort}</td><td>${r.active?'<span class="bd">Đang bật</span>':'<span class="bd mut">Đang ẩn</span>'}</td><td>${canW?'<div class="row"><button class="g" data-a="e">Sửa</button><button class="g" data-a="d">Xóa</button></div>':''}</td></tr>`).join('')||'<tr><td colspan="6">Chưa có banner nào.</td></tr>'}</tbody></table></div>`;
+    <div class="tw"><table><thead><tr><th>Ảnh</th><th>Tiêu đề</th><th>Liên kết</th><th>Thứ tự</th><th>Trạng thái</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr data-id="${r.id}"><td>${r.image?`<img src="${esc(r.image)}" alt="" style="width:134px;aspect-ratio:2056/765;height:auto;object-fit:cover;border-radius:6px;background:var(--stone)">`:'—'}</td><td><b>${esc(r.title)}</b>${r.subtitle?`<br><small>${esc(r.subtitle)}</small>`:''}</td><td>${esc(r.link||'—')}</td><td>${r.sort}</td><td>${r.active?'<span class="bd">Đang bật</span>':'<span class="bd mut">Đang ẩn</span>'}</td><td>${canW?'<div class="row"><button class="g" data-a="e">Sửa</button><button class="g" data-a="d">Xóa</button></div>':''}</td></tr>`).join('')||'<tr><td colspan="6">Chưa có banner nào.</td></tr>'}</tbody></table></div>`;
   }
   if(canW){
-    const syncBan=()=>{const pv=$('#ban-prev'),nt=$('#ban-note'),val=normImgClient($('#ban-im').value);if(!pv)return;if(val){pv.src=val;pv.style.display='block';if(nt)nt.textContent='Ảnh banner đã sẵn sàng hiển thị'}else{pv.style.display='none';if(nt)nt.textContent='Chưa chọn ảnh banner'}};
+    const syncBan=()=>{const pv=$('#ban-prev'),nt=$('#ban-note'),val=normImgClient($('#ban-im').value,true);if(!pv)return;if(val){pv.src=val;pv.style.display='block';if(nt)nt.textContent='Ảnh banner đã sẵn sàng hiển thị (giữ nguyên tỷ lệ gốc)'}else{pv.style.display='none';if(nt)nt.textContent='Chưa chọn ảnh banner'}};
     $('#ban-im').oninput=syncBan;
-    $('#ban-fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#bo2').textContent='Đang xử lý & tải ảnh banner...';try{const url=await ikUpload(f,{keepRatio:true,maxW:1440,quality:0.85,alt:cur.title||'Banner T Flora'});$('#ban-im').value=url;syncBan();$('#bo2').innerHTML='<span class="ok">Đã tải ảnh banner từ thiết bị</span>'}catch(x){$('#bo2').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
-    $('#bf2').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);o.image=normImgClient(o.image);o.active=fd.has('active');try{await call('/api/admin/x/banners'+(isEdit?'/'+b.id:''),isEdit?'PUT':'POST',o);V.ban()}catch(x){$('#bo2').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
+    $('#ban-fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#bo2').textContent='Đang xử lý & tải ảnh banner...';try{const url=await ikUpload(f,{keepRatio:true,maxW:2056,quality:0.88,alt:cur.title||'Banner T Flora'});$('#ban-im').value=url;syncBan();$('#bo2').textContent='';toast('Đã tải ảnh banner từ thiết bị!')}catch(x){$('#bo2').textContent='';toast(x.message,'err')}};
+    $('#bf2').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);o.image=normImgClient(o.image,true);o.active=fd.has('active');try{await call('/api/admin/x/banners'+(isEdit?'/'+b.id:''),isEdit?'PUT':'POST',o);await V.ban();toast(isEdit?'Đã cập nhật banner thành công!':'Đã thêm banner mới thành công!')}catch(x){toast(x.message,'err')}};
   }
   if(!isEdit&&canW){
-    $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k)return;const tr=e.target.closest('tr');if(!tr)return;if(k==='e')return V.ban(tr.dataset.id);if(k==='d'&&confirm('Xóa banner này?')){try{await call('/api/admin/x/banners/'+tr.dataset.id,'DELETE');V.ban()}catch(x){alert(x.message)}}};
+    $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k)return;const tr=e.target.closest('tr');if(!tr)return;if(k==='e')return V.ban(tr.dataset.id);if(k==='d'&&confirm('Xóa banner này?')){try{await call('/api/admin/x/banners/'+tr.dataset.id,'DELETE');await V.ban();toast('Đã xóa banner thành công!')}catch(x){toast(x.message,'err')}}};
   }
 },
 par:crud('partners','Đơn vị đối tác','Quản lý logo các đơn vị đồng hành hiển thị trên trang chủ.',[['name','Tên đơn vị'],['logo','Logo (https hoặc /assets/)'],['link','Liên kết'],['sort','Thứ tự','number'],['active','Hiển thị','check']],'partners.write'),
@@ -694,12 +779,12 @@ async post(id){
   if($('.tbar'))$('.tbar').onclick=e=>{if(e.target.dataset.t)tbi($('#qc'),e.target.dataset.t)};
   if($('#q-back'))$('#q-back').onclick=()=>V.post();
   if($('#q-cancel'))$('#q-cancel').onclick=()=>V.post();
-  if($('#qu'))$('#qu').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$('#qi').value=await ikUpload(f,{alt:p.title||'Bài viết T Flora'});$('#qo').innerHTML='<span class="ok">Đã tải ảnh lên</span>'}catch(x){$('#qo').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
+  if($('#qu'))$('#qu').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$('#qi').value=await ikUpload(f,{alt:p.title||'Bài viết T Flora'});toast('Đã tải ảnh bài viết lên!')}catch(x){toast(x.message,'err')}};
   if($('#qf'))$('#qf').onsubmit=async e=>{
     e.preventDefault();
     const payload=Object.fromEntries(new FormData(e.target));
     if(!canPub&&p.status!=='published')payload.status='draft';
-    try{await call('/api/admin/posts'+(isEdit?'/'+id:''),isEdit?'PUT':'POST',payload);V.post()}catch(x){$('#qo').innerHTML=`<span class="e">${esc(x.message)}</span>`}
+    try{await call('/api/admin/posts'+(isEdit?'/'+id:''),isEdit?'PUT':'POST',payload);await V.post();toast(isEdit?'Đã cập nhật bài viết!':'Đã tạo bài viết mới!')}catch(x){toast(x.message,'err')}
   };
   if(!isEdit){
     const applyPF=()=>{postFilter={q:$('#pq-q').value.trim(),status:$('#pq-st').value,deleted:$('#pq-del').checked?'1':''};V.post()};
@@ -711,12 +796,12 @@ async post(id){
       try{
         if(k==='e')V.post(i);
         else if(k==='pv'){previewPath='/bai-viet/'+tr.dataset.slug;goTab('prev')}
-        else if(k==='pb'){await call('/api/admin/posts/'+i+'/publish','POST');V.post()}
-        else if(k==='upb'){await call('/api/admin/posts/'+i+'/unpublish','POST');V.post()}
-        else if(k==='rs'){await call('/api/admin/posts/'+i+'/restore','POST');V.post()}
-        else if(k==='hd'){if(confirm('Xóa vĩnh viễn bài viết này? Không thể hoàn tác!')){await call('/api/admin/posts/'+i+'?hard=1','DELETE');V.post()}}
-        else if(k==='d'){if(confirm('Chuyển bài viết vào thùng rác (xóa mềm)?')){await call('/api/admin/posts/'+i,'DELETE');V.post()}}
-      }catch(x){alert(x.message)}
+        else if(k==='pb'){await call('/api/admin/posts/'+i+'/publish','POST');await V.post();toast('Đã xuất bản bài viết!')}
+        else if(k==='upb'){await call('/api/admin/posts/'+i+'/unpublish','POST');await V.post();toast('Đã gỡ bài viết về nháp!')}
+        else if(k==='rs'){await call('/api/admin/posts/'+i+'/restore','POST');await V.post();toast('Đã khôi phục bài viết!')}
+        else if(k==='hd'){if(confirm('Xóa vĩnh viễn bài viết này? Không thể hoàn tác!')){await call('/api/admin/posts/'+i+'?hard=1','DELETE');await V.post();toast('Đã xóa vĩnh viễn bài viết!')}}
+        else if(k==='d'){if(confirm('Chuyển bài viết vào thùng rác (xóa mềm)?')){await call('/api/admin/posts/'+i,'DELETE');await V.post();toast('Đã chuyển bài viết vào thùng rác!')}}
+      }catch(x){toast(x.message,'err')}
     };
   }
 },
@@ -728,11 +813,11 @@ async img(id){
   ${p.image?`<div class="f" style="grid-template-columns:96px 1fr;align-items:center"><img src="${esc(p.image)}" alt="" style="width:96px;height:96px;object-fit:cover;border-radius:10px"><div><b>Ảnh đại diện hiện tại</b><br><small>${esc(p.image.startsWith('data:')?'Ảnh tải lên từ thiết bị':p.image)}</small></div></div>`:''}
   ${canUp?`<div class="f"><label>Thêm ảnh bằng URL (https hoặc /assets/)<input id="iu" placeholder="/assets/images/... hoặc https://..."></label><label>Hoặc tải ảnh từ thiết bị<input type="file" id="if" accept="image/jpeg,image/png,image/webp"></label><label>Alt ảnh<input id="ia-alt" placeholder="${esc(p.name)}"></label><div class="f-act"><button id="ia">Thêm ảnh vào thư viện</button><span id="io"></span></div></div>`:''}
   <div class="gal">${ims.map((m,i)=>`<div class="gi" data-id="${m.id}"><img src="${esc(m.url)}" alt="${esc(m.alt||p.name)}"><small>${esc(m.alt||'Chưa có Alt')}</small>${canEd?`<div class="row"><button class="g" data-a="up" ${i?'':'disabled'}>↑</button><button class="g" data-a="down" ${i<ims.length-1?'':'disabled'}>↓</button><button class="g" data-a="cover">${m.url===p.image?'Ảnh đại diện ✓':'Đặt làm đại diện'}</button></div>`:''}${canDel?'<div class="row"><button class="g" data-a="del">Xóa</button></div>':''}</div>`).join('')||'<p>Chưa có ảnh trong bộ sưu tập.</p>'}</div>`;
-  const add=async u=>{try{await call('/api/admin/products/'+id+'/images','POST',{url:u,alt:$('#ia-alt')?.value?.trim()||p.name});V.img(id)}catch(x){$('#io').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
+  const add=async u=>{try{await call('/api/admin/products/'+id+'/images','POST',{url:u,alt:$('#ia-alt')?.value?.trim()||p.name});await V.img(id);toast('Đã thêm ảnh vào thư viện!')}catch(x){toast(x.message,'err')}};
   $('#bk').onclick=()=>V.prod();$('#pvp').onclick=()=>{previewPath='/p/'+p.slug;goTab('prev')};
   if($('#ia'))$('#ia').onclick=()=>add($('#iu').value.trim());
-  if($('#if'))$('#if').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#io').textContent='Đang tải ảnh lên...';try{const u=await ikUpload(f,{product_id:id,alt:$('#ia-alt')?.value?.trim()||p.name});V.img(id)}catch(x){$('#io').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
-  $('#v').onclick=async e=>{const k=e.target.dataset.a,g=e.target.closest('.gi');if(!k||!g)return;try{if(k==='del'){if(!confirm('Xóa ảnh này?'))return;await call('/api/admin/images/'+g.dataset.id,'DELETE')}else await call('/api/admin/images/'+g.dataset.id,'PUT',{action:k});V.img(id)}catch(x){alert(x.message)}};
+  if($('#if'))$('#if').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#io').textContent='Đang tải ảnh lên...';try{await ikUpload(f,{product_id:id,alt:$('#ia-alt')?.value?.trim()||p.name});await V.img(id);toast('Đã tải ảnh sản phẩm lên!')}catch(x){$('#io').textContent='';toast(x.message,'err')}};
+  $('#v').onclick=async e=>{const k=e.target.dataset.a,g=e.target.closest('.gi');if(!k||!g)return;try{if(k==='del'){if(!confirm('Xóa ảnh này?'))return;await call('/api/admin/images/'+g.dataset.id,'DELETE');await V.img(id);toast('Đã xóa ảnh!')}else{await call('/api/admin/images/'+g.dataset.id,'PUT',{action:k});await V.img(id);toast('Đã cập nhật ảnh!')}}catch(x){toast(x.message,'err')}};
 },
 
 async promo(){
@@ -742,56 +827,58 @@ async promo(){
   $('#v').innerHTML=`${pageHd('Chương trình khuyến mãi','Thiết lập mức giảm giá theo danh mục và thời gian áp dụng.')}
   ${canW?`<form class="f" id="pf2"><label>Tên chương trình<input name="name" required></label><label>Giảm (%)<input name="percent" type="number" min="1" max="90" required></label><label>Áp dụng cho<select name="category_id"><option value="">Tất cả sản phẩm giá cụ thể</option>${cs.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label><label>Từ ngày<input name="starts" type="date"></label><label>Đến ngày<input name="ends" type="date"></label><div class="f-act"><button>Tạo chương trình</button><span id="po" class="e"></span></div></form>`:''}
   <div class="tw"><table><thead><tr><th>Chương trình</th><th>Giảm</th><th>Áp dụng</th><th>Thời gian</th><th>Trạng thái</th><th></th></tr></thead><tbody>${ps.map(x=>`<tr data-id="${x.id}"><td>${esc(x.name)}</td><td>${x.percent}%</td><td>${cn(x.category_id)}</td><td>${esc(x.starts||'—')} → ${esc(x.ends||'—')}</td><td>${x.active?'<span class="bd">Đang bật</span>':'<span class="bd mut">Đã tắt</span>'}</td><td>${canW?`<div class="row"><button class="g" data-a="t" data-v="${x.active?0:1}">${x.active?'Tắt':'Bật'}</button><button class="g" data-a="d">Xóa</button></div>`:''}</td></tr>`).join('')||'<tr><td colspan="6">Chưa có chương trình khuyến mãi.</td></tr>'}</tbody></table></div><p><small>Giá khuyến mãi được tính lại ở máy chủ khi hiển thị và khi đặt hàng. Nếu sản phẩm đã có giá khuyến mãi riêng, hệ thống lấy mức thấp hơn.</small></p>`;
-  if($('#pf2'))$('#pf2').onsubmit=async e=>{e.preventDefault();try{await call('/api/admin/promotions','POST',Object.fromEntries(new FormData(e.target)));V.promo()}catch(x){$('#po').textContent=x.message}};
-  if(canW)$('#v').onclick=async e=>{const a=e.target.dataset.a;if(!a)return;const id=e.target.closest('tr').dataset.id;try{if(a==='d'){if(!confirm('Xóa chương trình này?'))return;await call('/api/admin/promotions/'+id,'DELETE')}else await call('/api/admin/promotions/'+id,'PUT',{active:+e.target.dataset.v});V.promo()}catch(x){alert(x.message)}};
+  if($('#pf2'))$('#pf2').onsubmit=async e=>{e.preventDefault();try{await call('/api/admin/promotions','POST',Object.fromEntries(new FormData(e.target)));await V.promo();toast('Đã tạo chương trình khuyến mãi!')}catch(x){toast(x.message,'err')}};
+  if(canW)$('#v').onclick=async e=>{const a=e.target.dataset.a;if(!a)return;const id=e.target.closest('tr').dataset.id;try{if(a==='d'){if(!confirm('Xóa chương trình này?'))return;await call('/api/admin/promotions/'+id,'DELETE');await V.promo();toast('Đã xóa chương trình khuyến mãi!')}else{await call('/api/admin/promotions/'+id,'PUT',{active:+e.target.dataset.v});await V.promo();toast('Đã cập nhật trạng thái khuyến mãi!')}}catch(x){toast(x.message,'err')}};
 },
 
 async usr(editId){
   const [us,meta]=await Promise.all([call('/api/admin/users'),call('/api/admin/roles')]);
   const roles=meta.roles||{},perms=meta.permissions||{},defs=meta.defaults||{};
-  const assignable=Object.entries(roles).filter(([k])=>k!=='super_admin');
-  const permEntries=Object.entries(perms).filter(([,v])=>!v.superOnly);
+  const levels=meta.role_levels||{super_admin:100,sub_admin:80,admin:60,content_manager:40,product_manager:40,editor:20,orders:20,content:20};
+  const isSuper=me.role==='super_admin',myLvl=levels[me.role]||0;
+  const assignable=Object.entries(roles).filter(([k])=>k!=='super_admin'&&(isSuper||(levels[k]||0)<myLvl));
+  const permEntries=Object.entries(perms).filter(([,pv])=>!pv.superOnly||(isSuper&&pv.subAdminOk));
+  const canManageUser=u=>u.role!=='super_admin'&&(isSuper||(levels[u.role]||0)<myLvl);
   const target=editId?us.find(x=>x.id==editId):null;
   if(editId&&!target)return V.usr();
 
   if(target){
+    const editable=canManageUser(target);
     const curPerms=Array.isArray(target.effective_permissions)?target.effective_permissions:(defs[target.role]||[]);
     const hasCustom=!!(target.permissions&&String(target.permissions).startsWith('['));
     $('#v').innerHTML=`${pageHd('Chỉnh sửa tài khoản & phân quyền',esc(target.email),'<button type="button" class="g" id="u-back">← Quay lại danh sách</button>')}
     <form class="f" id="uef">
       <label>Email<input value="${esc(target.email)}" disabled></label>
-      <label>Họ tên<input name="name" value="${esc(target.name||'')}"></label>
-      <label>Vai trò<select name="role" id="u-role" ${target.role==='super_admin'?'disabled':''}>${target.role==='super_admin'?'<option value="super_admin">Super Admin</option>':assignable.map(([k,v])=>`<option value="${k}" ${target.role===k?'selected':''}>${esc(v.label)}</option>`).join('')}</select></label>
-      ${target.role==='super_admin'?'<div class="notice" style="grid-column:1/-1">Tài khoản Super Admin luôn có toàn bộ quyền hệ thống.</div>':`
+      <label>Họ tên<input name="name" value="${esc(target.name||'')}" ${editable?'':'disabled'}></label>
+      <label>Vai trò<select name="role" id="u-role" ${editable?'':'disabled'}>${!editable?`<option value="${esc(target.role)}">${esc(RL[target.role]||target.role)}</option>`:assignable.map(([k,v])=>`<option value="${k}" ${target.role===k?'selected':''}>${esc(v.label)}</option>`).join('')}</select></label>
+      ${!editable?'<div class="notice" style="grid-column:1/-1">Bạn không có quyền chỉnh sửa tài khoản Super Admin hoặc tài khoản ngang cấp.</div>':`
       <div class="perm-box">
         <div class="row" style="justify-content:space-between"><b>Quyền chi tiết (${hasCustom?'Đang tùy chỉnh':'Theo mặc định của vai trò'})</b><button type="button" class="g" id="u-reset-def">Áp dụng quyền mặc định của vai trò</button></div>
         <div class="perm-grid">${permEntries.map(([pk,pv])=>`<label class="perm-item"><input type="checkbox" name="perm" value="${pk}" ${curPerms.includes(pk)?'checked':''}><span><b>${esc(pv.group)}:</b> ${esc(pv.label)}</span></label>`).join('')}</div>
-      </div>`}
-      <div class="f-act"><button>Lưu phân quyền</button><span id="ueo"></span></div>
+      </div>
+      <div class="f-act"><button>Lưu phân quyền</button><span id="ueo"></span></div>`}
     </form>`;
     $('#u-back').onclick=()=>V.usr();
-    if($('#u-role'))$('#u-role').onchange=()=>{
-      const def=defs[$('#u-role').value]||[];
-      document.querySelectorAll('#uef input[name=perm]').forEach(cb=>{cb.checked=def.includes(cb.value)});
-    };
-    if($('#u-reset-def'))$('#u-reset-def').onclick=()=>{
-      const def=defs[$('#u-role').value]||[];
-      document.querySelectorAll('#uef input[name=perm]').forEach(cb=>{cb.checked=def.includes(cb.value)});
-    };
-    $('#uef').onsubmit=async e=>{
-      e.preventDefault();
-      const payload={name:e.target.name.value};
-      if(target.role!=='super_admin'){
-        payload.role=$('#u-role').value;
-        const checked=[...document.querySelectorAll('#uef input[name=perm]:checked')].map(c=>c.value);
-        payload.permissions=checked;
-      }
-      try{await call('/api/admin/users/'+target.id,'PUT',payload);V.usr()}catch(x){$('#ueo').innerHTML=`<span class="e">${esc(x.message)}</span>`}
-    };
+    if(editable){
+      if($('#u-role'))$('#u-role').onchange=()=>{
+        const def=defs[$('#u-role').value]||[];
+        document.querySelectorAll('#uef input[name=perm]').forEach(cb=>{cb.checked=def.includes(cb.value)});
+      };
+      if($('#u-reset-def'))$('#u-reset-def').onclick=()=>{
+        const def=defs[$('#u-role').value]||[];
+        document.querySelectorAll('#uef input[name=perm]').forEach(cb=>{cb.checked=def.includes(cb.value)});
+      };
+      $('#uef').onsubmit=async e=>{
+        e.preventDefault();
+        const payload={name:e.target.name.value,role:$('#u-role').value,permissions:[...document.querySelectorAll('#uef input[name=perm]:checked')].map(c=>c.value)};
+        try{await call('/api/admin/users/'+target.id,'PUT',payload);await V.usr();toast('Đã lưu phân quyền cho '+target.email)}catch(x){toast(x.message,'err')}
+      };
+    }
     return;
   }
 
-  $('#v').innerHTML=`${pageHd('Tài khoản & Phân quyền (RBAC)','Quản lý vai trò Super Admin, Quản lý, Quản lý nội dung, Quản lý sản phẩm, Biên tập viên và tùy chỉnh quyền.')}
+  const scopeNote=!isSuper?'<div class="notice">Phạm vi Phó quản trị: bạn có thể tạo và phân quyền cho các tài khoản cấp dưới, không có quyền tạo hoặc chỉnh sửa tài khoản toàn quyền (Super Admin), Phó quản trị, AI Token hay Sao lưu.</div>':'';
+  $('#v').innerHTML=`${pageHd('Tài khoản & Phân quyền (RBAC)','Quản lý vai trò Super Admin, Phó quản trị, Quản lý, Quản lý nội dung, Quản lý sản phẩm, Biên tập viên và tùy chỉnh quyền.')}${scopeNote}
   <form class="f" id="uf">
     <div class="f-3col">
       <label>Email đăng nhập<input name="email" type="email" required placeholder="nhanvien@tflora.vn"></label>
@@ -814,10 +901,10 @@ async usr(editId){
     <td>${u.locked?'<span class="bd dg">Đã khóa</span>':'<span class="bd">Hoạt động</span>'}</td>
     <td><small>${u.active_sessions||0} phiên đang mở<br>${u.last_login_at?'Đăng nhập: '+esc(u.last_login_at):'Chưa đăng nhập'}</small></td>
     <td><div class="row">
-      ${u.role!=='super_admin'?'<button class="g" data-a="ed">Phân quyền</button>':''}
-      ${u.role!=='super_admin'&&u.email!==me.email?(u.locked?'<button class="g" data-a="ul">Mở khóa</button>':'<button class="g" data-a="lk">Khóa</button>'):''}
-      ${u.email!==me.email?'<button class="g" data-a="rv">Thu hồi phiên</button>':''}
-      ${u.role==='super_admin'||u.email===me.email?'':'<button class="g" data-a="dl">Xóa</button>'}
+      ${canManageUser(u)?'<button class="g" data-a="ed">Phân quyền</button>':''}
+      ${canManageUser(u)&&u.email!==me.email?(u.locked?'<button class="g" data-a="ul">Mở khóa</button>':'<button class="g" data-a="lk">Khóa</button>'):''}
+      ${canManageUser(u)&&u.email!==me.email?'<button class="g" data-a="rv">Thu hồi phiên</button>':''}
+      ${canManageUser(u)&&u.email!==me.email?'<button class="g" data-a="dl">Xóa</button>':''}
     </div></td>
   </tr>`).join('')}</tbody></table></div>`;
   pwBind($('#uf'));
@@ -825,22 +912,21 @@ async usr(editId){
   $('#new-role').onchange=syncNewPerms;syncNewPerms();
   $('#uf').onsubmit=async e=>{
     e.preventDefault();
-    const m=pwErr(e.target);if(m)return $('#uo').innerHTML=`<span class="e">${m}</span>`;
+    const m=pwErr(e.target);if(m)return toast(m,'err');
     const payload=Object.fromEntries(new FormData(e.target));
     payload.permissions=[...document.querySelectorAll('#uf input[name=perm]:checked')].map(c=>c.value);
-    try{await call('/api/admin/users','POST',payload);V.usr()}catch(x){$('#uo').innerHTML=`<span class="e">${esc(x.message)}</span>`}
+    try{await call('/api/admin/users','POST',payload);await V.usr();toast('Đã tạo tài khoản '+payload.email)}catch(x){toast(x.message,'err')}
   };
   $('#v').onclick=async e=>{
     const a=e.target.dataset.a;if(!a)return;
     const id=e.target.closest('tr').dataset.id;
     try{
       if(a==='ed')return V.usr(id);
-      if(a==='lk'){if(!confirm('Khóa tài khoản này và đăng xuất mọi phiên hiện tại?'))return;await call('/api/admin/users/'+id+'/lock','POST')}
-      else if(a==='ul')await call('/api/admin/users/'+id+'/unlock','POST');
-      else if(a==='rv'){if(!confirm('Đăng xuất mọi phiên đang hoạt động của tài khoản này?'))return;await call('/api/admin/users/'+id+'/revoke-sessions','POST')}
-      else if(a==='dl'){if(!confirm('Xóa tài khoản này?'))return;await call('/api/admin/users/'+id,'DELETE')}
-      V.usr();
-    }catch(x){alert(x.message)}
+      if(a==='lk'){if(!confirm('Khóa tài khoản này và đăng xuất mọi phiên hiện tại?'))return;await call('/api/admin/users/'+id+'/lock','POST');await V.usr();toast('Đã khóa tài khoản')}
+      else if(a==='ul'){await call('/api/admin/users/'+id+'/unlock','POST');await V.usr();toast('Đã mở khóa tài khoản')}
+      else if(a==='rv'){if(!confirm('Đăng xuất mọi phiên đang hoạt động của tài khoản này?'))return;await call('/api/admin/users/'+id+'/revoke-sessions','POST');await V.usr();toast('Đã thu hồi phiên đăng nhập')}
+      else if(a==='dl'){if(!confirm('Xóa tài khoản này?'))return;await call('/api/admin/users/'+id,'DELETE');await V.usr();toast('Đã xóa tài khoản')}
+    }catch(x){toast(x.message,'err')}
   };
 },
 
@@ -888,9 +974,9 @@ async ai(){
     <div class="f-act"><button>Tạo AI Token</button><span id="aio"></span></div>
   </form>
   <div class="tw"><table><thead><tr><th>Tên & Prefix</th><th>Scopes</th><th>Giới hạn / Hạn dùng</th><th>Trạng thái</th><th></th></tr></thead><tbody>${tokens.map(t=>`<tr data-id="${t.id}">
-    <td><b>${esc(t.name)}</b><br><code>${esc(t.prefix)}</code><br><small>Tạo bởi ${esc(t.created_by||'—')}</small></td>
-    <td>${(t.scopes||[]).map(s=>`<span class="bd mut" style="margin:2px">${esc(s)}</span>`).join('')}</td>
-    <td><small>${t.rate_limit_per_min||60} req/phút<br>${t.expires_at&&Number(t.expires_at)>0?'Hết hạn: '+new Date(Number(t.expires_at)).toLocaleDateString('vi-VN'):'Không giới hạn'}<br>${t.last_used_at?'Dùng gần nhất: '+esc(t.last_used_at):'Chưa sử dụng'}</small></td>
+    <td style="min-width:170px"><b>${esc(t.name)}</b><br><code>${esc(t.prefix)}</code><br><small style="white-space:nowrap">Tạo bởi ${esc(t.created_by||'—')}</small></td>
+    <td><div class="scope-list">${(t.scopes||[]).map(s=>`<span class="bd mut">${esc(s)}</span>`).join('')}</div></td>
+    <td style="min-width:140px"><small>${t.rate_limit_per_min||60} req/phút<br>${t.expires_at&&Number(t.expires_at)>0?'Hết hạn: '+new Date(Number(t.expires_at)).toLocaleDateString('vi-VN'):'Không giới hạn'}<br>${t.last_used_at?'Dùng gần nhất: '+esc(t.last_used_at):'Chưa sử dụng'}</small></td>
     <td>${t.active?'<span class="bd">Đang bật</span>':'<span class="bd dg">Đã thu hồi</span>'}</td>
     <td><div class="row">
       ${t.active?'<button class="g" data-a="rv">Thu hồi</button>':'<button class="g" data-a="on">Kích hoạt lại</button>'}
@@ -898,9 +984,9 @@ async ai(){
     </div></td>
   </tr>`).join('')||'<tr><td colspan="5">Chưa tạo AI Token nào.</td></tr>'}</tbody></table></div>`;
 
-  if($('#ai-copy-raw'))$('#ai-copy-raw').onclick=async()=>{try{await navigator.clipboard.writeText(lastAiRaw);$('#ai-copy-raw').textContent='Đã sao chép ✓'}catch{prompt('Sao chép Token:',lastAiRaw)}};
+  if($('#ai-copy-raw'))$('#ai-copy-raw').onclick=async()=>{try{await navigator.clipboard.writeText(lastAiRaw);toast('Đã sao chép AI Token!')}catch{prompt('Sao chép Token:',lastAiRaw)}};
   if($('#ai-hide-raw'))$('#ai-hide-raw').onclick=()=>{lastAiRaw='';V.ai()};
-  $('#copy-spec').onclick=async()=>{try{await navigator.clipboard.writeText(specUrl);$('#copy-spec').textContent='Đã sao chép ✓'}catch{prompt('OpenAPI URL:',specUrl)}};
+  $('#copy-spec').onclick=async()=>{try{await navigator.clipboard.writeText(specUrl);toast('Đã sao chép URL OpenAPI!')}catch{prompt('OpenAPI URL:',specUrl)}};
   $('#aif').querySelectorAll('[data-pr]').forEach(btn=>btn.onclick=()=>{
     const list=presets[btn.dataset.pr]||[];
     document.querySelectorAll('#aif input[name=scope]').forEach(cb=>{cb.checked=list.includes(cb.value)});
@@ -908,19 +994,18 @@ async ai(){
   $('#aif').onsubmit=async e=>{
     e.preventDefault();
     const scopes=[...document.querySelectorAll('#aif input[name=scope]:checked')].map(c=>c.value);
-    if(!scopes.length)return $('#aio').innerHTML='<span class="e">Vui lòng chọn ít nhất 1 scope</span>';
+    if(!scopes.length)return toast('Vui lòng chọn ít nhất 1 scope','err');
     const payload={name:e.target.name.value,expires_days:Number(e.target.expires_days.value||0),rate_limit_per_min:Number(e.target.rate_limit_per_min.value||60),scopes};
-    try{const res=await call('/api/admin/ai-tokens','POST',payload);lastAiRaw=res.token||'';V.ai()}catch(x){$('#aio').innerHTML=`<span class="e">${esc(x.message)}</span>`}
+    try{const res=await call('/api/admin/ai-tokens','POST',payload);lastAiRaw=res.token||'';await V.ai();toast('Đã tạo AI Token mới!')}catch(x){toast(x.message,'err')}
   };
   $('#v').onclick=async e=>{
     const a=e.target.dataset.a;if(!a)return;
     const id=e.target.closest('tr').dataset.id;
     try{
-      if(a==='rv'){if(!confirm('Thu hồi ngay token này?'))return;await call('/api/admin/ai-tokens/'+id+'/revoke','POST')}
-      else if(a==='on')await call('/api/admin/ai-tokens/'+id,'PUT',{active:true});
-      else if(a==='dl'){if(!confirm('Xóa vĩnh viễn AI Token này?'))return;await call('/api/admin/ai-tokens/'+id,'DELETE')}
-      V.ai();
-    }catch(x){alert(x.message)}
+      if(a==='rv'){if(!confirm('Thu hồi ngay token này?'))return;await call('/api/admin/ai-tokens/'+id+'/revoke','POST');await V.ai();toast('Đã thu hồi AI Token!')}
+      else if(a==='on'){await call('/api/admin/ai-tokens/'+id,'PUT',{active:true});await V.ai();toast('Đã kích hoạt lại AI Token!')}
+      else if(a==='dl'){if(!confirm('Xóa vĩnh viễn AI Token này?'))return;await call('/api/admin/ai-tokens/'+id,'DELETE');await V.ai();toast('Đã xóa AI Token!')}
+    }catch(x){toast(x.message,'err')}
   };
 },
 
@@ -956,8 +1041,9 @@ async logs(subTab='activity'){
       const url=URL.createObjectURL(blob);
       const a=document.createElement('a');a.href=url;a.download=`tflora-backup-${new Date().toISOString().slice(0,10)}.json`;a.click();
       setTimeout(()=>URL.revokeObjectURL(url),1000);
-      $('#bk-o').innerHTML='<span class="ok">Đã tải xuống bản sao lưu</span>';
-    }catch(x){$('#bk-o').innerHTML=`<span class="e">${esc(x.message)}</span>`}
+      $('#bk-o').textContent='';
+      toast('Đã tải xuống bản sao lưu!');
+    }catch(x){$('#bk-o').textContent='';toast(x.message,'err')}
   };
   if($('#rs-f'))$('#rs-f').onsubmit=async e=>{
     e.preventDefault();
@@ -966,8 +1052,8 @@ async logs(subTab='activity'){
     try{
       const parsed=JSON.parse(await f.text());
       const res=await call('/api/admin/restore','POST',parsed);
-      $('#rs-o').innerHTML=`<span class="ok">Đã khôi phục (${res.restored_statements||0} câu lệnh)</span>`;
-    }catch(x){$('#rs-o').innerHTML=`<span class="e">${esc(x.message)}</span>`}
+      toast(`Đã khôi phục (${res.restored_statements||0} câu lệnh)!`);
+    }catch(x){toast(x.message,'err')}
   };
 },
 
@@ -990,8 +1076,8 @@ async acc(){
     </form>
   </div>`;
   pwBind($('#wf'));
-  $('#af').onsubmit=async e=>{e.preventDefault();const n=e.target.name.value;try{await call('/api/admin/profile','PUT',{name:n});me.name=n;if($('#ac-name'))$('#ac-name').textContent=n||me.email;if($('#am-name'))$('#am-name').textContent=n||me.email;$('#ao').innerHTML='<span class="ok">Đã lưu thay đổi</span>'}catch(x){$('#ao').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
-  $('#wf').onsubmit=async e=>{e.preventDefault();const m=pwErr(e.target);if(m)return $('#wo').innerHTML=`<span class="e">${m}</span>`;try{await call('/api/admin/password','POST',Object.fromEntries(new FormData(e.target)));e.target.reset();pwBind(e.target);$('#wo').innerHTML='<span class="ok">Đã đổi mật khẩu</span>'}catch(x){$('#wo').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
+  $('#af').onsubmit=async e=>{e.preventDefault();const n=e.target.name.value;try{await call('/api/admin/profile','PUT',{name:n});me.name=n;if($('#ac-name'))$('#ac-name').textContent=n||me.email;if($('#am-name'))$('#am-name').textContent=n||me.email;toast('Đã lưu thay đổi!')}catch(x){toast(x.message,'err')}};
+  $('#wf').onsubmit=async e=>{e.preventDefault();const m=pwErr(e.target);if(m)return toast(m,'err');try{await call('/api/admin/password','POST',Object.fromEntries(new FormData(e.target)));e.target.reset();pwBind(e.target);toast('Đã đổi mật khẩu thành công!')}catch(x){toast(x.message,'err')}};
 },
 
 async pw(){return V.acc()},
@@ -1100,8 +1186,8 @@ async prod(editId){
   if($('#p-back'))$('#p-back').onclick=()=>V.prod();
   if($('#p-cancel'))$('#p-cancel').onclick=()=>V.prod();
   if($('#p-gal'))$('#p-gal').onclick=()=>V.img(editItem.id);
-  if($('#bf'))$('#bf').onchange=async e=>{const f=e.target.files[0],o=$('#bo');if(!f)return;if(!window.XLSX){o.innerHTML='<span class="e">Không tải được thư viện đọc Excel. Hãy kiểm tra kết nối mạng.</span>';return}o.textContent='Đang đọc file...';try{const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(r=>{const x={};for(const k in r)if(HM[norm(k)])x[HM[norm(k)]]=r[k];if(x.image)x.image=normImgClient(x.image);return x});if(!rows.length)throw new Error('File không có dữ liệu');const d=await call('/api/admin/products/bulk','POST',{rows});o.innerHTML=`<span class="ok">Đã thêm ${d.created}/${rows.length} sản phẩm.</span>${d.errors.length?'<br><span class="e">'+d.errors.map(esc).join('<br>')+'</span>':''}`;if(d.created)setTimeout(()=>V.prod(),2000)}catch(x){o.innerHTML=`<span class="e">${esc(x.message)}</span>`}};
-  if($('#fi'))$('#fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#po').textContent='Đang căn chỉnh & tải ảnh...';try{const url=await ikUpload(f,{alt:editItem?.name||'Sản phẩm T Flora'});$('#im').value=url;syncPrev();$('#po').innerHTML='<span class="ok">Đã tải & căn chỉnh ảnh</span>'}catch(x){$('#po').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
+  if($('#bf'))$('#bf').onchange=async e=>{const f=e.target.files[0],o=$('#bo');if(!f)return;if(!window.XLSX){toast('Không tải được thư viện đọc Excel. Hãy kiểm tra kết nối mạng.','err');return}o.textContent='Đang đọc file...';try{const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(r=>{const x={};for(const k in r)if(HM[norm(k)])x[HM[norm(k)]]=r[k];if(x.image)x.image=normImgClient(x.image);return x});if(!rows.length)throw new Error('File không có dữ liệu');const d=await call('/api/admin/products/bulk','POST',{rows});o.innerHTML=d.errors.length?'<span class="e">'+d.errors.map(esc).join('<br>')+'</span>':'';toast(`Đã thêm ${d.created}/${rows.length} sản phẩm!`,d.errors.length&&!d.created?'err':'ok');if(d.created)setTimeout(()=>V.prod(),1600)}catch(x){o.textContent='';toast(x.message,'err')}};
+  if($('#fi'))$('#fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#po').textContent='Đang căn chỉnh & tải ảnh...';try{const url=await ikUpload(f,{alt:editItem?.name||'Sản phẩm T Flora'});$('#im').value=url;syncPrev();$('#po').textContent='';toast('Đã tải & căn chỉnh ảnh sản phẩm!')}catch(x){$('#po').textContent='';toast(x.message,'err')}};
   if($('#pf'))$('#pf').onsubmit=async e=>{
     e.preventDefault();
     const fd=new FormData(e.target),o=Object.fromEntries(fd);
@@ -1113,7 +1199,7 @@ async prod(editId){
       occasion:o.sp_occasion||'',price_range:o.sp_price_range||'',custom_note:o.sp_custom_note||''
     };
     ['sp_flower_type','sp_color','sp_size','sp_basket_items','sp_fruit_types','sp_occasion','sp_price_range','sp_custom_note'].forEach(k=>delete o[k]);
-    try{await call('/api/admin/products'+(isEdit?'/'+editItem.id:''),isEdit?'PUT':'POST',o);V.prod()}catch(x){$('#po').innerHTML=`<span class="e">${esc(x.message)}</span>`}
+    try{await call('/api/admin/products'+(isEdit?'/'+editItem.id:''),isEdit?'PUT':'POST',o);await V.prod();toast(isEdit?'Đã lưu thay đổi sản phẩm!':'Đã thêm sản phẩm mới!')}catch(x){toast(x.message,'err')}
   };
   if(!isEdit){
     const applyFilter=()=>{prodFilter={q:$('#f-q').value.trim(),cat:$('#f-cat').value,status:$('#f-st').value,deleted:$('#f-del').checked?'1':''};V.prod()};
@@ -1125,10 +1211,10 @@ async prod(editId){
         if(ds.i)return V.img(ds.i);
         if(ds.pv){previewPath='/p/'+ds.pv;return goTab('prev')}
         if(ds.e)return V.prod(ds.e);
-        if(ds.rs){await call('/api/admin/products/'+ds.rs+'/restore','POST');return V.prod()}
-        if(ds.hd&&confirm('Xóa vĩnh viễn sản phẩm này (chỉ áp dụng nếu chưa có đơn hàng)?')){await call('/api/admin/products/'+ds.hd+'?hard=1','DELETE');return V.prod()}
-        if(ds.x&&confirm('Chuyển sản phẩm vào thùng rác (xóa mềm)?')){await call('/api/admin/products/'+ds.x,'DELETE');return V.prod()}
-      }catch(x){alert(x.message)}
+        if(ds.rs){await call('/api/admin/products/'+ds.rs+'/restore','POST');await V.prod();return toast('Đã khôi phục sản phẩm!')}
+        if(ds.hd&&confirm('Xóa vĩnh viễn sản phẩm này (chỉ áp dụng nếu chưa có đơn hàng)?')){await call('/api/admin/products/'+ds.hd+'?hard=1','DELETE');await V.prod();return toast('Đã xóa vĩnh viễn sản phẩm!')}
+        if(ds.x&&confirm('Chuyển sản phẩm vào thùng rác (xóa mềm)?')){await call('/api/admin/products/'+ds.x,'DELETE');await V.prod();return toast('Đã chuyển sản phẩm vào thùng rác!')}
+      }catch(x){toast(x.message,'err')}
     };
   }
 },
@@ -1137,21 +1223,21 @@ async ord(){
   const canW=can('orders.write');
   const os=await call('/api/admin/orders');
   $('#v').innerHTML=`${pageHd('Quản lý đơn hàng','Theo dõi trạng thái xử lý, địa chỉ giao nhận và ghi chú đơn hàng.')}<div class="tw"><table><thead><tr><th>Mã</th><th>Ngày</th><th>Khách</th><th>Sản phẩm</th><th>Tổng</th><th>Thanh toán</th><th>Trạng thái / ghi chú</th></tr></thead><tbody>${os.map(o=>`<tr data-c="${o.code}"><td><b>${o.code}</b></td><td>${esc(o.created_at)}</td><td>${esc(o.buyer_name)}<br>${esc(o.buyer_phone)}<br><small>Nhận: ${esc(o.rcv_name)}, ${esc(o.rcv_address)}<br>${esc(o.deliver_date||'')} ${esc(o.deliver_time||'')}</small></td><td>${esc(o.items)}<br><small>Thiệp: ${esc(o.card_msg)}</small></td><td><b>${(o.total||0).toLocaleString('vi-VN')}đ</b></td><td>${esc(o.payment)}</td><td><div class="row"><select style="min-width:140px;flex:1" ${canW?'':'disabled'}>${opt(ST,o.status)}</select><input style="min-width:140px;flex:1" placeholder="Ghi chú nội bộ" value="${esc(o.admin_note)}" ${canW?'':'disabled'}>${canW?'<button>Lưu</button>':''}</div></td></tr>`).join('')||'<tr><td colspan="7">Chưa có đơn hàng.</td></tr>'}</tbody></table></div>`;
-  if(canW)$('#v').onclick=async e=>{if(e.target.tagName!=='BUTTON')return;const tr=e.target.closest('tr');try{await call('/api/admin/orders/'+tr.dataset.c,'PUT',{status:tr.querySelector('select').value,admin_note:tr.querySelector('input').value});e.target.textContent='Đã lưu ✓'}catch(x){alert(x.message)}};
+  if(canW)$('#v').onclick=async e=>{if(e.target.tagName!=='BUTTON')return;const tr=e.target.closest('tr');try{await call('/api/admin/orders/'+tr.dataset.c,'PUT',{status:tr.querySelector('select').value,admin_note:tr.querySelector('input').value});toast('Đã lưu trạng thái đơn hàng!')}catch(x){toast(x.message,'err')}};
 },
 
 async con(){
   const canW=can('consultations.write');
   const cs=await call('/api/admin/consultations');
   $('#v').innerHTML=`${pageHd('Yêu cầu tư vấn','Quản lý các yêu cầu thiết kế mẫu hoa và giỏ quà theo ngân sách.')}<div class="tw"><table><thead><tr><th>Thời gian</th><th>Khách</th><th>Yêu cầu</th><th>Trạng thái / ghi chú</th></tr></thead><tbody>${cs.map(c=>`<tr data-c="${c.id}"><td>${esc(c.created_at)}</td><td><b>${esc(c.name)}</b><br>${esc(c.phone)}</td><td>${esc(c.product)}<br><small>Ngân sách: ${esc(c.budget)} · Dịp: ${esc(c.occasion)} · Nhận: ${esc(c.deliver_time||'—')} ${esc(c.need_date||'')}</small><br>${esc(c.message)}</td><td><div class="row"><select style="min-width:140px;flex:1" ${canW?'':'disabled'}>${opt(CS,c.status)}</select><input style="min-width:140px;flex:1" placeholder="Ghi chú" value="${esc(c.admin_note)}" ${canW?'':'disabled'}>${canW?'<button>Lưu</button>':''}</div></td></tr>`).join('')||'<tr><td colspan="4">Chưa có yêu cầu.</td></tr>'}</tbody></table></div>`;
-  if(canW)$('#v').onclick=async e=>{if(e.target.tagName!=='BUTTON')return;const tr=e.target.closest('tr');try{await call('/api/admin/consultations/'+tr.dataset.c,'PUT',{status:tr.querySelector('select').value,admin_note:tr.querySelector('input').value});e.target.textContent='Đã lưu ✓'}catch(x){alert(x.message)}};
+  if(canW)$('#v').onclick=async e=>{if(e.target.tagName!=='BUTTON')return;const tr=e.target.closest('tr');try{await call('/api/admin/consultations/'+tr.dataset.c,'PUT',{status:tr.querySelector('select').value,admin_note:tr.querySelector('input').value});toast('Đã lưu yêu cầu tư vấn!')}catch(x){toast(x.message,'err')}};
 },
 
 async cus(){
   const canW=can('customers.write');
   const cs=await call('/api/admin/customers');
   $('#v').innerHTML=`${pageHd('Khách hàng','Danh sách khách hàng đã đặt đơn và lịch sử chi tiêu.')}<div class="tw"><table><thead><tr><th>Khách</th><th>Liên hệ</th><th>Số đơn</th><th>Đã chi (đơn hoàn thành)</th><th>Ghi chú chăm sóc</th></tr></thead><tbody>${cs.map(c=>`<tr data-c="${c.id}"><td><b>${esc(c.name)}</b></td><td>${esc(c.phone)}<br>${esc(c.email)}<br><small>${esc(c.address)}</small></td><td>${c.orders}</td><td>${(c.spent||0).toLocaleString('vi-VN')}đ</td><td><div class="row"><input style="min-width:160px;flex:1" value="${esc(c.note)}" ${canW?'':'disabled'}>${canW?'<button>Lưu</button>':''}</div></td></tr>`).join('')||'<tr><td colspan="5">Chưa có khách hàng.</td></tr>'}</tbody></table></div>`;
-  if(canW)$('#v').onclick=async e=>{if(e.target.tagName!=='BUTTON')return;const tr=e.target.closest('tr');try{await call('/api/admin/customers/'+tr.dataset.c,'PUT',{note:tr.querySelector('input').value});e.target.textContent='Đã lưu ✓'}catch(x){alert(x.message)}};
+  if(canW)$('#v').onclick=async e=>{if(e.target.tagName!=='BUTTON')return;const tr=e.target.closest('tr');try{await call('/api/admin/customers/'+tr.dataset.c,'PUT',{note:tr.querySelector('input').value});toast('Đã lưu ghi chú khách hàng!')}catch(x){toast(x.message,'err')}};
 },
 
 async cat(editId){
@@ -1183,9 +1269,9 @@ async cat(editId){
       <div class="f-act"><button>Cập nhật sản phẩm thuộc danh mục</button><span id="co-asg"></span></div>
     </form>`;
     $('#cat-back').onclick=()=>V.cat();
-    if($('#cat-fi'))$('#cat-fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$('#cat-im').value=await ikUpload(f,{alt:cObj.name});$('#co-ed').innerHTML='<span class="ok">Đã tải ảnh</span>'}catch(x){$('#co-ed').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
-    $('#cf-ed').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);o.visible=fd.has('visible');try{await call('/api/admin/categories/'+cObj.id,'PUT',o);V.cat()}catch(x){$('#co-ed').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
-    $('#cf-asg').onsubmit=async e=>{e.preventDefault();const ids=[...document.querySelectorAll('#cf-asg input[name=pid]:checked')].map(x=>+x.value);if(!ids.length)return $('#co-asg').innerHTML='<span class="e">Chọn ít nhất 1 sản phẩm</span>';try{const r=await call('/api/admin/categories/'+cObj.id+'/assign-products','POST',{product_ids:ids});$('#co-asg').innerHTML=`<span class="ok">Đã chuyển ${r.assigned} sản phẩm</span>`}catch(x){$('#co-asg').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
+    if($('#cat-fi'))$('#cat-fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#co-ed').textContent='Đang tải ảnh...';try{$('#cat-im').value=await ikUpload(f,{alt:cObj.name});$('#co-ed').textContent='';toast('Đã tải ảnh danh mục!')}catch(x){$('#co-ed').textContent='';toast(x.message,'err')}};
+    $('#cf-ed').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);o.visible=fd.has('visible');try{await call('/api/admin/categories/'+cObj.id,'PUT',o);await V.cat();toast('Đã lưu thay đổi danh mục!')}catch(x){toast(x.message,'err')}};
+    $('#cf-asg').onsubmit=async e=>{e.preventDefault();const ids=[...document.querySelectorAll('#cf-asg input[name=pid]:checked')].map(x=>+x.value);if(!ids.length)return toast('Chọn ít nhất 1 sản phẩm','err');try{const r=await call('/api/admin/categories/'+cObj.id+'/assign-products','POST',{product_ids:ids});toast(`Đã chuyển ${r.assigned} sản phẩm vào danh mục!`)}catch(x){toast(x.message,'err')}};
     return;
   }
 
@@ -1201,22 +1287,41 @@ async cat(editId){
     <div class="f-act"><button>Thêm danh mục</button><span id="co" class="e"></span></div>
   </form>`:''}
   <div class="tw"><table><thead><tr><th>Tên & Mô tả</th><th>Slug</th><th>Cha</th><th>Số SP</th><th>Thứ tự</th><th>Hiển thị</th><th></th></tr></thead><tbody>${cs.map(c=>`<tr data-c="${c.id}"><td><b>${esc(c.name)}</b>${c.description?`<br><small>${esc(c.description)}</small>`:''}</td><td>${esc(c.slug)}</td><td>${esc(nameById(c.parent_id)||'—')}</td><td>${c.product_count??0}</td><td>${c.sort}</td><td>${c.visible?'<span class="bd">Hiển thị</span>':'<span class="bd mut">Đang ẩn</span>'}</td><td><div class="row">${canW?'<button class="g" data-a="e">Sửa / SEO</button>':''}${canDel?'<button class="g" data-a="d">Xóa</button>':''}</div></td></tr>`).join('')}</tbody></table></div>`;
-  if($('#cf'))$('#cf').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);o.visible=fd.has('visible');try{await call('/api/admin/categories','POST',o);V.cat()}catch(x){$('#co').textContent=x.message}};
+  if($('#cf'))$('#cf').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);o.visible=fd.has('visible');try{await call('/api/admin/categories','POST',o);await V.cat();toast('Đã thêm danh mục mới!')}catch(x){toast(x.message,'err')}};
   $('#v').onclick=async e=>{
     const a=e.target.dataset.a;if(!a)return;
     const id=e.target.closest('tr').dataset.c;
     try{
       if(a==='e')return V.cat(id);
-      if(a==='d'){if(!confirm('Xóa danh mục này?'))return;await call('/api/admin/categories/'+id,'DELETE');V.cat()}
-    }catch(x){alert(x.message)}
+      if(a==='d'){if(!confirm('Xóa danh mục này?'))return;await call('/api/admin/categories/'+id,'DELETE');await V.cat();toast('Đã xóa danh mục!')}
+    }catch(x){toast(x.message,'err')}
   };
 },
 
 async set(){
   const canW=can('settings.write');
-  const s=await (await fetch('/api/settings')).json(),L={brand:'Tên thương hiệu',tagline:'Khẩu hiệu',phone:'Hotline',zalo:'Số Zalo',facebook:'Link Fanpage (Facebook)',tiktok:'Link TikTok',email:'Email',address:'Địa chỉ',hours:'Giờ hoạt động',bank:'Thông tin chuyển khoản',ship_fee:'Phí giao hàng (đ)',perks:'Thông tin nổi bật trên trang chủ (cách nhau bằng dấu |)',payments:'Phương thức thanh toán (cod, bank — cách nhau bằng dấu phẩy)',policy_shipping:'Chính sách giao hàng',policy_return:'Chính sách đổi trả và khiếu nại',policy_privacy:'Chính sách bảo mật',policy_terms:'Điều khoản sử dụng'};
-  $('#v').innerHTML=`${pageHd('Cấu hình cửa hàng','Cập nhật thông tin liên hệ, mạng xã hội, thanh toán, phí giao hàng và các chính sách.')}<form class="f" id="sf">${Object.entries(L).map(([k,t])=>`<label ${k.startsWith('policy_')?'style="grid-column:1/-1"':''}>${t}${k.startsWith('policy_')?`<textarea name="${k}" rows="4" ${canW?'':'disabled'}>${esc(s[k])}</textarea>`:`<input name="${k}" value="${esc(s[k])}" ${canW?'':'disabled'}>`}</label>`).join('')}${canW?'<div class="f-act"><button>Lưu cấu hình</button><span id="so"></span></div>':''}</form>`;
-  if(canW)$('#sf').onsubmit=async e=>{e.preventDefault();try{await call('/api/admin/settings','PUT',Object.fromEntries(new FormData(e.target)));$('#so').innerHTML='<span class="ok">Đã lưu cấu hình</span>'}catch(x){$('#so').innerHTML=`<span class="e">${esc(x.message)}</span>`}};
+  const s=await (await fetch('/api/settings')).json();
+  const fields=[
+    ['brand','Tên thương hiệu','set-c2'],
+    ['tagline','Khẩu hiệu','set-c4'],
+    ['phone','Hotline','set-c2'],
+    ['zalo','Số Zalo','set-c2'],
+    ['email','Email','set-c2'],
+    ['facebook','Link Fanpage (Facebook)','set-c3'],
+    ['tiktok','Link TikTok','set-c3'],
+    ['address','Địa chỉ','set-c4'],
+    ['hours','Giờ hoạt động','set-c2'],
+    ['bank','Thông tin chuyển khoản','set-c3'],
+    ['ship_fee','Phí giao hàng (đ)','set-c2'],
+    ['perks','Thông tin nổi bật trên trang chủ (cách nhau bằng dấu |)','set-c5'],
+    ['payments','Phương thức thanh toán (cod, bank — cách nhau bằng dấu phẩy)','set-c2'],
+    ['policy_shipping','Chính sách giao hàng','set-full'],
+    ['policy_return','Chính sách đổi trả và khiếu nại','set-full'],
+    ['policy_privacy','Chính sách bảo mật','set-full'],
+    ['policy_terms','Điều khoản sử dụng','set-full']
+  ];
+  $('#v').innerHTML=`${pageHd('Cấu hình cửa hàng','Cập nhật thông tin liên hệ, mạng xã hội, thanh toán, phí giao hàng và các chính sách.')}<form class="f f-set" id="sf">${fields.map(([k,t,cls])=>`<label class="${cls}">${t}${k.startsWith('policy_')?`<textarea name="${k}" rows="4" ${canW?'':'disabled'}>${esc(s[k])}</textarea>`:`<input name="${k}" value="${esc(s[k])}" ${canW?'':'disabled'}>`}</label>`).join('')}${canW?'<div class="f-act"><button>Lưu cấu hình</button></div>':''}</form>`;
+  if(canW)$('#sf').onsubmit=async e=>{e.preventDefault();const payload=Object.fromEntries(new FormData(e.target));try{await call('/api/admin/settings','PUT',payload);siteCfg={...siteCfg,...payload};renderAdminFooter(siteCfg);toast('Đã lưu cấu hình')}catch(x){toast(x.message,'err')}};
 }
 };
 

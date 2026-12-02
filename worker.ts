@@ -3,10 +3,12 @@ import {
   AI_SCOPES,
   ALL_PERMS,
   hasPerm,
+  isPermAllowedForRole,
   normalizeRole,
   PERM_CATALOG,
   resolveUserPerms,
   ROLE_DEFAULTS,
+  ROLE_LEVEL,
   ROLE_META,
   SUPER_ONLY_PERMS,
 } from './src/rbac';
@@ -193,7 +195,7 @@ const CR: Record<string, { t: string; f: string[]; permR: string; permW: string 
 const isImgUrl = (v: string) =>
   !v || /^(\/assets\/|https:\/\/|data:image\/(?:jpeg|png|webp|svg\+xml);(?:base64,[A-Za-z0-9+/=]+|utf8,.+))/.test(v);
 
-const normImg = (raw: any) => {
+const normImg = (raw: any, keepRatio = false) => {
   let v = s(raw, 400000);
   if (!v) return '';
   if (v.startsWith('data:image/')) return v;
@@ -202,7 +204,7 @@ const normImg = (raw: any) => {
     /^https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/.exec(v) ||
     /^https:\/\/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/.exec(v);
   if (gd) v = `https://drive.google.com/uc?export=view&id=${gd[1]}`;
-  if (/^https:\/\/ik\.imagekit\.io\//.test(v) && !/[?&]tr=/.test(v) && !/\/tr:/.test(v)) {
+  if (!keepRatio && /^https:\/\/ik\.imagekit\.io\//.test(v) && !/[?&]tr=/.test(v) && !/\/tr:/.test(v)) {
     v += (v.includes('?') ? '&' : '?') + 'tr=w-900,h-720,fo-auto,q-85';
   }
   return v;
@@ -1429,13 +1431,14 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
 
   // --- Banners, Partners, Post Categories ---
   if ((mm = /^\/api\/admin\/x\/([a-z-]+)(?:\/(\d+))?$/.exec(p)) && CR[mm[1]]) {
-    const c = CR[mm[1]];
+    const crKind = mm[1];
+    const c = CR[crKind];
     const id = mm[2] ? +mm[2] : 0;
     const us = await auth(req, env, m === 'GET' ? c.permR : c.permW);
     if (m === 'GET' && !id) return J((await db.prepare(`SELECT * FROM ${c.t} ORDER BY sort,id`).all()).results);
     if (m === 'DELETE' && id) {
       await db.prepare(`DELETE FROM ${c.t} WHERE id=?`).bind(id).run();
-      await log(env, us, mm[1] + '.delete', String(id));
+      await log(env, us, crKind + '.delete', String(id));
       return J({ ok: true });
     }
     const b = await body(req);
@@ -1445,7 +1448,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       if (k === 'sort') return n(b.sort);
       if (k === 'slug') return slugify(s(b.slug) || s(b.name));
       if (k === 'image' || k === 'logo') {
-        const iv = normImg(b[k]);
+        const iv = normImg(b[k], crKind === 'banners' || crKind === 'partners');
         if (!isImgUrl(iv)) throw bad('Ảnh phải là đường dẫn https, /assets/ hoặc tải từ thiết bị');
         return iv;
       }
@@ -1462,13 +1465,16 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     return J({ ok: true });
   }
 
-  // --- Users & RBAC Management (SUPER_ADMIN exclusive) ---
+  // --- Users & RBAC Management ---
   if (p === '/api/admin/roles' && m === 'GET') {
     await auth(req, env, 'users.manage');
-    return J({ roles: ROLE_META, defaults: ROLE_DEFAULTS, permissions: PERM_CATALOG, ai_scopes: AI_SCOPES });
+    return J({ roles: ROLE_META, defaults: ROLE_DEFAULTS, permissions: PERM_CATALOG, role_levels: ROLE_LEVEL, ai_scopes: AI_SCOPES });
   }
   if (p === '/api/admin/users') {
     const us = await auth(req, env, 'users.manage');
+    const actorRole = normalizeRole(us.role) || 'orders';
+    const actorLevel = ROLE_LEVEL[actorRole] || 0;
+    const isSuper = actorRole === 'super_admin';
     if (m === 'GET') {
       const rows = (
         await db
@@ -1484,11 +1490,16 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       const pw = s(b.password, 200);
       const role = normalizeRole(b.role);
       if (!/^\S+@\S+$/.test(em)) return bad('Email không hợp lệ');
-      if (!role || role === 'super_admin') return bad('Vai trò không hợp lệ (không thể tạo thêm Super Admin qua API này)');
+      if (!role || role === 'super_admin') return bad('Không có quyền tạo tài khoản toàn quyền (Super Admin)', 403);
+      if (!isSuper && (ROLE_LEVEL[role] || 0) >= actorLevel) {
+        return bad('Bạn chỉ có quyền tạo tài khoản ở vai trò thấp hơn vai trò hiện tại', 403);
+      }
       if (!strongPw(pw)) return bad('Mật khẩu chưa đạt yêu cầu');
       let customPerms = '';
       if (Array.isArray(b.permissions)) {
-        const cleanP = b.permissions.filter((x) => typeof x === 'string' && x in PERM_CATALOG && !SUPER_ONLY_PERMS.has(x));
+        const cleanP = b.permissions.filter(
+          (x) => typeof x === 'string' && isPermAllowedForRole(x, role) && (isSuper || x !== 'users.manage')
+        );
         if (cleanP.length) customPerms = JSON.stringify(Array.from(new Set(cleanP)));
       }
       const salt = rnd(16);
@@ -1506,18 +1517,29 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
   }
   if ((mm = /^\/api\/admin\/users\/(\d+)$/.exec(p))) {
     const us = await auth(req, env, 'users.manage');
+    const actorRole = normalizeRole(us.role) || 'orders';
+    const actorLevel = ROLE_LEVEL[actorRole] || 0;
+    const isSuper = actorRole === 'super_admin';
     const targetId = +mm[1];
     const target = await db.prepare('SELECT id,email,role,locked,permissions,name FROM users WHERE id=?').bind(targetId).first<Row>();
     if (!target) return bad('Không tìm thấy tài khoản', 404);
+    const targetRole = normalizeRole(target.role) || 'orders';
+    const targetLevel = ROLE_LEVEL[targetRole] || 0;
+    if (!isSuper && targetLevel >= actorLevel) {
+      return bad('Bạn không có quyền thao tác với tài khoản ngang cấp hoặc cao hơn', 403);
+    }
     if (m === 'PUT') {
       const b = await body(req);
-      let nextRole = target.role;
+      let nextRole = targetRole;
       if (b.role !== undefined) {
         const rk = normalizeRole(b.role);
         if (!rk) return bad('Vai trò không hợp lệ');
         if (targetId === us.id && rk !== 'super_admin') return bad('Không thể tự hạ cấp tài khoản đang đăng nhập');
         if (target.role === 'super_admin' && rk !== 'super_admin') return bad('Không thể hạ cấp tài khoản Super Admin');
-        if (target.role !== 'super_admin' && rk === 'super_admin') return bad('Không thể nâng cấp tài khoản lên Super Admin');
+        if (target.role !== 'super_admin' && rk === 'super_admin') return bad('Không thể nâng cấp tài khoản lên Super Admin', 403);
+        if (!isSuper && (ROLE_LEVEL[rk] || 0) >= actorLevel) {
+          return bad('Bạn không có quyền gán vai trò ngang cấp hoặc cao hơn', 403);
+        }
         nextRole = rk;
       }
       const nextLocked = b.locked !== undefined ? (b.locked ? 1 : 0) : target.locked ? 1 : 0;
@@ -1527,7 +1549,9 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       let customPerms = target.permissions || '';
       if (b.permissions !== undefined) {
         if (Array.isArray(b.permissions) && b.permissions.length) {
-          const cleanP = b.permissions.filter((x) => typeof x === 'string' && x in PERM_CATALOG && !SUPER_ONLY_PERMS.has(x));
+          const cleanP = b.permissions.filter(
+            (x) => typeof x === 'string' && isPermAllowedForRole(x, nextRole) && (isSuper || x !== 'users.manage')
+          );
           customPerms = cleanP.length ? JSON.stringify(Array.from(new Set(cleanP))) : '';
         } else {
           customPerms = '';
@@ -1549,10 +1573,18 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
   }
   if ((mm = /^\/api\/admin\/users\/(\d+)\/(lock|unlock|revoke-sessions)$/.exec(p)) && m === 'POST') {
     const us = await auth(req, env, 'users.manage');
+    const actorRole = normalizeRole(us.role) || 'orders';
+    const actorLevel = ROLE_LEVEL[actorRole] || 0;
+    const isSuper = actorRole === 'super_admin';
     const targetId = +mm[1];
     const act = mm[2];
     const target = await db.prepare('SELECT id,email,role FROM users WHERE id=?').bind(targetId).first<Row>();
     if (!target) return bad('Không tìm thấy tài khoản', 404);
+    const targetRole = normalizeRole(target.role) || 'orders';
+    const targetLevel = ROLE_LEVEL[targetRole] || 0;
+    if (!isSuper && targetLevel >= actorLevel) {
+      return bad('Bạn không có quyền thao tác với tài khoản ngang cấp hoặc cao hơn', 403);
+    }
     if (act === 'lock') {
       if (targetId === us.id || target.role === 'super_admin') return bad('Không thể khóa tài khoản này');
       await db.batch([db.prepare('UPDATE users SET locked=1 WHERE id=?').bind(targetId), db.prepare('DELETE FROM sessions WHERE user_id=?').bind(targetId)]);
@@ -1561,6 +1593,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       await db.prepare('UPDATE users SET locked=0 WHERE id=?').bind(targetId).run();
       await log(env, us, 'user.unlock', target.email);
     } else {
+      if (target.role === 'super_admin' && !isSuper) return bad('Không thể thu hồi phiên tài khoản Super Admin', 403);
       await db.prepare('DELETE FROM sessions WHERE user_id=?').bind(targetId).run();
       await log(env, us, 'user.revoke_sessions', target.email);
     }
