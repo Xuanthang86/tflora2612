@@ -157,11 +157,11 @@ const ASSETS: Fetcher = {
 
     if (pathname === '/' || pathname === '/index.html') {
       const html = fs.readFileSync(path.join(ROOT, 'index.html'));
-      return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
     }
     if (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin.html') {
       const html = fs.readFileSync(path.join(ROOT, 'admin.html'));
-      return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
     }
 
     const safeRel = path.normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, '').replace(/^\/+/, '');
@@ -176,13 +176,16 @@ const ASSETS: Fetcher = {
       ) {
         return new Response(fs.readFileSync(candidate), {
           status: 200,
-          headers: { 'content-type': MIME[ext] },
+          headers: {
+            'content-type': MIME[ext],
+            'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=86400',
+          },
         });
       }
     }
 
     const fallback = fs.readFileSync(path.join(ROOT, 'index.html'));
-    return new Response(fallback, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    return new Response(fallback, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
   },
 };
 

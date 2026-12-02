@@ -13,6 +13,7 @@ import {
   cleanProduct,
   eff,
   enc,
+  getHomePayload,
   hex,
   IDLE_MS,
   isAdminPreview,
@@ -63,6 +64,11 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
 
   if (m === 'GET' && p === '/api/categories') {
     return J((await db.prepare('SELECT id,name,slug,parent_id,description,image FROM categories WHERE visible=1 ORDER BY sort,id').all()).results);
+  }
+
+  if (m === 'GET' && p === '/api/home') {
+    const pv = await isAdminPreview(req, env, u);
+    return J(await getHomePayload(db, pv));
   }
 
   if (m === 'GET' && p === '/api/products') {
@@ -378,18 +384,30 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
 
   if (p === '/api/admin/stats' && m === 'GET') {
     const u2 = await auth(req, env);
-    const q = async (sql: string) => (await db.prepare(sql).first<{ c: number }>())?.c || 0;
+    const [prodStats, ordStats, consultRow] = await Promise.all([
+      db
+        .prepare(
+          "SELECT COUNT(*) products, COALESCE(SUM(CASE WHEN visible=1 THEN 1 ELSE 0 END),0) visible, COALESCE(SUM(CASE WHEN price_mode='contact' THEN 1 ELSE 0 END),0) contact, COALESCE(SUM(CASE WHEN price_mode='fixed' THEN 1 ELSE 0 END),0) fixed FROM products WHERE COALESCE(deleted_at,'')=''"
+        )
+        .first<Row>(),
+      db
+        .prepare(
+          "SELECT COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) orders_new, COALESCE(SUM(CASE WHEN status IN('confirmed','preparing','shipping') THEN 1 ELSE 0 END),0) orders_processing, COALESCE(SUM(CASE WHEN status='done' THEN 1 ELSE 0 END),0) orders_done, COALESCE(SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END),0) orders_cancelled, COALESCE(SUM(CASE WHEN status='done' THEN total ELSE 0 END),0) revenue FROM orders"
+        )
+        .first<Row>(),
+      db.prepare("SELECT COUNT(*) c FROM consultations WHERE status='new'").first<{ c: number }>(),
+    ]);
     return J({
-      products: await q("SELECT COUNT(*) c FROM products WHERE COALESCE(deleted_at,'')=''"),
-      visible: await q("SELECT COUNT(*) c FROM products WHERE visible=1 AND COALESCE(deleted_at,'')=''"),
-      contact: await q("SELECT COUNT(*) c FROM products WHERE price_mode='contact' AND COALESCE(deleted_at,'')=''"),
-      fixed: await q("SELECT COUNT(*) c FROM products WHERE price_mode='fixed' AND COALESCE(deleted_at,'')=''"),
-      orders_new: await q("SELECT COUNT(*) c FROM orders WHERE status='pending'"),
-      orders_processing: await q("SELECT COUNT(*) c FROM orders WHERE status IN('confirmed','preparing','shipping')"),
-      orders_done: await q("SELECT COUNT(*) c FROM orders WHERE status='done'"),
-      orders_cancelled: await q("SELECT COUNT(*) c FROM orders WHERE status='cancelled'"),
-      consult_new: await q("SELECT COUNT(*) c FROM consultations WHERE status='new'"),
-      revenue: await q("SELECT COALESCE(SUM(total),0) c FROM orders WHERE status='done'"),
+      products: Number(prodStats?.products || 0),
+      visible: Number(prodStats?.visible || 0),
+      contact: Number(prodStats?.contact || 0),
+      fixed: Number(prodStats?.fixed || 0),
+      orders_new: Number(ordStats?.orders_new || 0),
+      orders_processing: Number(ordStats?.orders_processing || 0),
+      orders_done: Number(ordStats?.orders_done || 0),
+      orders_cancelled: Number(ordStats?.orders_cancelled || 0),
+      consult_new: Number(consultRow?.c || 0),
+      revenue: Number(ordStats?.revenue || 0),
       role: u2.role,
     });
   }
@@ -511,13 +529,17 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     if (m === 'GET') return J((await db.prepare('SELECT * FROM promotions ORDER BY id DESC').all()).results);
     if (m === 'POST') {
       const b = await body(req);
-      const pc = n(b.percent);
       const nm = s(b.name, 100);
-      if (!nm || pc < 1 || pc > 90) return bad('Cần nhập tên và mức giảm từ 1 đến 90%');
+      const dtype = b.discount_type === 'amount' || (!b.percent && n(b.discount_amount) > 0) ? 'amount' : 'percent';
+      const pc = dtype === 'percent' ? n(b.percent) : 0;
+      const amt = dtype === 'amount' ? n(b.discount_amount) : 0;
+      if (!nm) return bad('Cần nhập tên chương trình khuyến mãi');
+      if (dtype === 'percent' && (pc < 1 || pc > 90)) return bad('Cần nhập mức giảm từ 1 đến 90%');
+      if (dtype === 'amount' && amt < 1000) return bad('Cần nhập số tiền giảm từ 1.000đ trở lên');
       if (b.starts && b.ends && b.ends < b.starts) return bad('Ngày kết thúc phải sau ngày bắt đầu');
       await db
-        .prepare('INSERT INTO promotions(name,percent,category_id,starts,ends) VALUES(?,?,?,?,?)')
-        .bind(nm, pc, n(b.category_id) || null, s(b.starts, 10), s(b.ends, 10))
+        .prepare('INSERT INTO promotions(name,discount_type,percent,discount_amount,category_id,starts,ends) VALUES(?,?,?,?,?,?,?)')
+        .bind(nm, dtype, pc, amt, n(b.category_id) || null, s(b.starts, 10), s(b.ends, 10))
         .run();
       await log(env, us, 'promo.create', nm);
       return J({ ok: true }, 201);

@@ -149,7 +149,7 @@ export async function auth(req: Request, env: Env, perm?: string): Promise<Row> 
   const th = await sha(tok);
   const now = Date.now();
   const u = await env.DB.prepare(
-    'SELECT u.id,u.email,u.name,u.role,u.locked,u.permissions,u.last_login_at FROM sessions x JOIN users u ON u.id=x.user_id WHERE x.token_hash=? AND x.expires>?'
+    'SELECT u.id,u.email,u.name,u.role,u.locked,u.permissions,u.last_login_at,x.expires FROM sessions x JOIN users u ON u.id=x.user_id WHERE x.token_hash=? AND x.expires>?'
   )
     .bind(th, now)
     .first<Row>();
@@ -162,8 +162,12 @@ export async function auth(req: Request, env: Env, perm?: string): Promise<Row> 
   if (perm && !hasPerm(perms, perm)) {
     throw bad('Bạn không có quyền thực hiện thao tác này', 403);
   }
-  await env.DB.prepare('UPDATE sessions SET expires=? WHERE token_hash=?').bind(now + IDLE_MS, th).run();
-  return { ...u, permissions: perms };
+  const nextExp = now + IDLE_MS;
+  if (nextExp - Number(u.expires || 0) > 60_000) {
+    await env.DB.prepare('UPDATE sessions SET expires=? WHERE token_hash=?').bind(nextExp, th).run();
+  }
+  const { expires: _expires, ...safeUser } = u;
+  return { ...safeUser, permissions: perms };
 }
 
 export async function authAi(
@@ -218,7 +222,7 @@ export async function isAdminPreview(req: Request, env: Env, u: URL) {
 }
 
 export async function promos(db: D1Database) {
-  const t = new Date().toISOString().slice(0, 10);
+  const t = vnParts().date;
   return (
     await db
       .prepare(`SELECT * FROM promotions WHERE active=1 AND (starts='' OR starts<=?) AND (ends='' OR ends>=?)`)
@@ -232,8 +236,14 @@ export function applyPromo(p: Row, ps: Row[]) {
   let best = p.sale_price > 0 && p.sale_price < p.price ? p.sale_price : p.price;
   for (const x of ps) {
     if (!x.category_id || x.category_id === p.category_id) {
-      const v = Math.round((p.price * (100 - x.percent)) / 100000) * 1000;
-      if (v > 0) best = Math.min(best, v);
+      const dtype = String(x.discount_type || 'percent');
+      let v = p.price;
+      if (dtype === 'amount' && Number(x.discount_amount || 0) > 0) {
+        v = Math.max(0, p.price - Number(x.discount_amount));
+      } else if (Number(x.percent || 0) > 0) {
+        v = Math.round((p.price * (100 - Number(x.percent))) / 100000) * 1000;
+      }
+      if (v > 0 && v < p.price) best = Math.min(best, v);
     }
   }
   p.sale_price = best < p.price ? best : 0;
@@ -255,8 +265,9 @@ export const normImg = (raw: any, keepRatio = false) => {
   if (/^https:\/\/ik\.imagekit\.io\//.test(v)) {
     if (keepRatio) {
       v = v
-        .replace(/\?tr=w-900,h-720,fo-auto,q-85(&|$)/, (_, tail) => (tail ? '?' : ''))
-        .replace(/&tr=w-900,h-720,fo-auto,q-85/g, '');
+        .replace(/\/tr:[^/]+(?=\/)/g, '')
+        .replace(/\?tr=[^&]*(&|$)/, (_, tail) => (tail ? '?' : ''))
+        .replace(/&tr=[^&]*/g, '');
     } else if (!/[?&]tr=/.test(v) && !/\/tr:/.test(v)) {
       v += (v.includes('?') ? '&' : '?') + 'tr=w-900,h-720,fo-auto,q-85';
     }
@@ -702,3 +713,64 @@ export const extSocialUrl = (raw: any, kind: 'fb' | 'tiktok') => {
   if (h.includes('facebook.com') || h.includes('fb.com')) return 'https://' + h.replace(/^\/+/, '');
   return 'https://facebook.com/' + h.replace(/^\/+/, '');
 };
+
+export async function getHomePayload(db: D1Database, pv = false) {
+  const now = nowVN();
+  const prodCond = pv ? "COALESCE(deleted_at,'')=''" : "visible=1 AND COALESCE(deleted_at,'')=''";
+  const postCond = pv
+    ? "COALESCE(p.deleted_at,'')=''"
+    : "COALESCE(p.deleted_at,'')='' AND p.status='published' AND (COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)";
+  const postArgs = pv ? [] : [now];
+
+  const [stRes, catsRes, banRes, parRes, ps, bestRes, catProdRes, postsRes, guideRes, hintsRes] = await Promise.all([
+    db.prepare('SELECT k,v FROM settings').all<Row>(),
+    db.prepare('SELECT id,name,slug,parent_id,description,image FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
+    db.prepare('SELECT * FROM banners WHERE active=1 ORDER BY sort,id').all<Row>(),
+    db.prepare('SELECT * FROM partners WHERE active=1 ORDER BY sort,id').all<Row>(),
+    promos(db),
+    db
+      .prepare(
+        `SELECT * FROM products WHERE ${prodCond} ORDER BY (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,featured DESC,id DESC LIMIT 6`
+      )
+      .all<Row>(),
+    db
+      .prepare(
+        `SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY id DESC) rn FROM products WHERE category_id IS NOT NULL AND ${prodCond}) WHERE rn<=6 ORDER BY category_id, id DESC`
+      )
+      .all<Row>(),
+    db
+      .prepare(
+        `SELECT p.id,p.title,p.slug,p.excerpt,p.image,p.tags,COALESCE(NULLIF(p.published_at,''),p.created_at) published_at,p.created_at,c.name category,c.slug category_slug FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE ${postCond} ORDER BY COALESCE(NULLIF(p.published_at,''),p.created_at) DESC,p.id DESC LIMIT 3`
+      )
+      .bind(...postArgs)
+      .all<Row>(),
+    db
+      .prepare(
+        `SELECT p.id,p.title,p.slug,p.excerpt,p.image,p.tags,COALESCE(NULLIF(p.published_at,''),p.created_at) published_at,p.created_at,c.name category,c.slug category_slug FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE ${postCond} AND c.slug='cach-chon-hoa' ORDER BY COALESCE(NULLIF(p.published_at,''),p.created_at) DESC,p.id DESC LIMIT 3`
+      )
+      .bind(...postArgs)
+      .all<Row>(),
+    db.prepare(`SELECT name,slug FROM products WHERE ${prodCond} ORDER BY id DESC LIMIT 12`).all<Row>(),
+  ]);
+
+  const byCat: Record<string, Row[]> = {};
+  for (const row of catProdRes.results) {
+    const { rn: _rn, ...item } = row;
+    const key = String(item.category_id);
+    if (!byCat[key]) byCat[key] = [];
+    byCat[key].push(applyPromo(item, ps));
+  }
+
+  return {
+    settings: Object.fromEntries(stRes.results.map((x) => [x.k, x.v])),
+    categories: catsRes.results,
+    banners: banRes.results,
+    partners: parRes.results,
+    best: bestRes.results.map((x) => applyPromo(x, ps)),
+    posts: postsRes.results,
+    guide: guideRes.results,
+    by_cat: byCat,
+    prod_hints: hintsRes.results.map((x) => x.name).filter(Boolean),
+    prod_links: hintsRes.results,
+  };
+}

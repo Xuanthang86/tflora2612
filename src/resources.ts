@@ -103,51 +103,51 @@ async function listPostsQuery(db: D1Database, q: URLSearchParams) {
 }
 
 async function getOrdersSummary(db: D1Database) {
-  const q = async (sql: string) => (await db.prepare(sql).first<{ c: number }>())?.c || 0;
-  const top = (
-    await db
+  const [ordAgg, consultRow, topRes, byDayRes] = await Promise.all([
+    db
+      .prepare(
+        "SELECT COUNT(*) total_orders, COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) pending, COALESCE(SUM(CASE WHEN status='confirmed' THEN 1 ELSE 0 END),0) confirmed, COALESCE(SUM(CASE WHEN status='preparing' THEN 1 ELSE 0 END),0) preparing, COALESCE(SUM(CASE WHEN status='shipping' THEN 1 ELSE 0 END),0) shipping, COALESCE(SUM(CASE WHEN status='done' THEN 1 ELSE 0 END),0) done, COALESCE(SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END),0) cancelled, COALESCE(SUM(CASE WHEN status='done' THEN total ELSE 0 END),0) revenue_done FROM orders"
+      )
+      .first<Row>(),
+    db.prepare("SELECT COUNT(*) c FROM consultations WHERE status='new'").first<{ c: number }>(),
+    db
       .prepare(
         "SELECT oi.product_id, oi.name, SUM(oi.qty) qty, SUM(oi.unit_price*oi.qty) revenue FROM order_items oi JOIN orders o ON o.code=oi.order_code WHERE o.status!='cancelled' GROUP BY oi.product_id, oi.name ORDER BY qty DESC LIMIT 10"
       )
-      .all<Row>()
-  ).results;
-  const byDay = (
-    await db
+      .all<Row>(),
+    db
       .prepare(
         "SELECT substr(created_at,1,10) day, COUNT(*) orders, COALESCE(SUM(CASE WHEN status='done' THEN total ELSE 0 END),0) revenue FROM orders GROUP BY substr(created_at,1,10) ORDER BY day DESC LIMIT 14"
       )
-      .all<Row>()
-  ).results;
+      .all<Row>(),
+  ]);
   return {
-    total_orders: await q('SELECT COUNT(*) c FROM orders'),
-    pending: await q("SELECT COUNT(*) c FROM orders WHERE status='pending'"),
-    confirmed: await q("SELECT COUNT(*) c FROM orders WHERE status='confirmed'"),
-    preparing: await q("SELECT COUNT(*) c FROM orders WHERE status='preparing'"),
-    shipping: await q("SELECT COUNT(*) c FROM orders WHERE status='shipping'"),
-    done: await q("SELECT COUNT(*) c FROM orders WHERE status='done'"),
-    cancelled: await q("SELECT COUNT(*) c FROM orders WHERE status='cancelled'"),
-    revenue_done: await q("SELECT COALESCE(SUM(total),0) c FROM orders WHERE status='done'"),
-    consultations_new: await q("SELECT COUNT(*) c FROM consultations WHERE status='new'"),
-    top_products: top,
-    daily_trend: byDay,
+    total_orders: Number(ordAgg?.total_orders || 0),
+    pending: Number(ordAgg?.pending || 0),
+    confirmed: Number(ordAgg?.confirmed || 0),
+    preparing: Number(ordAgg?.preparing || 0),
+    shipping: Number(ordAgg?.shipping || 0),
+    done: Number(ordAgg?.done || 0),
+    cancelled: Number(ordAgg?.cancelled || 0),
+    revenue_done: Number(ordAgg?.revenue_done || 0),
+    consultations_new: Number(consultRow?.c || 0),
+    top_products: topRes.results,
+    daily_trend: byDayRes.results,
   };
 }
 
 async function findMediaUsages(db: D1Database, url: string): Promise<string[]> {
   const base = url.split('?')[0];
   const like = `%${base}%`;
-  const usedIn: string[] = [];
-  const check = async (label: string, sql: string, ...args: unknown[]) => {
-    const r = await db.prepare(sql).bind(...args).first<{ c: number }>();
-    if ((r?.c || 0) > 0) usedIn.push(label);
-  };
-  await check('sản phẩm', "SELECT COUNT(*) c FROM products WHERE image=? OR image LIKE ?", url, like);
-  await check('gallery sản phẩm', "SELECT COUNT(*) c FROM product_images WHERE url=? OR url LIKE ?", url, like);
-  await check('bài viết', "SELECT COUNT(*) c FROM posts WHERE image=? OR image LIKE ? OR images LIKE ?", url, like, like);
-  await check('danh mục sản phẩm', "SELECT COUNT(*) c FROM categories WHERE image=? OR image LIKE ?", url, like);
-  await check('banner', "SELECT COUNT(*) c FROM banners WHERE image=? OR image LIKE ?", url, like);
-  await check('đối tác', "SELECT COUNT(*) c FROM partners WHERE logo=? OR logo LIKE ?", url, like);
-  return usedIn;
+  const checks = await Promise.all([
+    db.prepare('SELECT COUNT(*) c FROM products WHERE image=? OR image LIKE ?').bind(url, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'sản phẩm' : '')),
+    db.prepare('SELECT COUNT(*) c FROM product_images WHERE url=? OR url LIKE ?').bind(url, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'gallery sản phẩm' : '')),
+    db.prepare('SELECT COUNT(*) c FROM posts WHERE image=? OR image LIKE ? OR images LIKE ?').bind(url, like, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'bài viết' : '')),
+    db.prepare('SELECT COUNT(*) c FROM categories WHERE image=? OR image LIKE ?').bind(url, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'danh mục sản phẩm' : '')),
+    db.prepare('SELECT COUNT(*) c FROM banners WHERE image=? OR image LIKE ?').bind(url, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'banner' : '')),
+    db.prepare('SELECT COUNT(*) c FROM partners WHERE logo=? OR logo LIKE ?').bind(url, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'đối tác' : '')),
+  ]);
+  return checks.filter(Boolean);
 }
 
 export async function handleResourceRoutes(
@@ -1072,18 +1072,26 @@ export async function handleResourceRoutes(
     if (m === 'POST') {
       await requirePerm('promotions.write', 'promotions:write');
       const b = await body(req);
-      const pc = n(b.percent);
       const nm = s(b.name, 100);
-      if (!nm || pc < 1 || pc > 90) return bad('Cần nhập tên và mức giảm từ 1 đến 90%');
-      if (b.starts && b.ends && b.ends < b.starts) return bad('Ngày kết thúc phải sau ngày bắt đầu');
+      const dtype = b.discount_type === 'amount' || (!b.percent && n(b.discount_amount) > 0) ? 'amount' : 'percent';
+      const pc = dtype === 'percent' ? n(b.percent) : 0;
+      const amt = dtype === 'amount' ? n(b.discount_amount) : 0;
+      if (!nm) return bad('Cần nhập tên chương trình khuyến mãi');
+      if (dtype === 'percent' && (pc < 1 || pc > 90)) return bad('Cần nhập mức giảm từ 1 đến 90%');
+      if (dtype === 'amount' && amt < 1000) return bad('Cần nhập số tiền giảm từ 1.000đ trở lên');
+      const starts = s(b.starts, 10);
+      const ends = s(b.ends, 10);
+      if (starts && !/^\d{4}-\d{2}-\d{2}$/.test(starts)) return bad('Ngày bắt đầu không hợp lệ');
+      if (ends && !/^\d{4}-\d{2}-\d{2}$/.test(ends)) return bad('Ngày kết thúc không hợp lệ');
+      if (starts && ends && ends < starts) return bad('Ngày kết thúc phải sau ngày bắt đầu');
       const cid = n(b.category_id) || null;
       if (cid) {
         const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(cid).first();
         if (!cat) return bad('Danh mục áp dụng khuyến mãi không tồn tại', 400);
       }
       const res = await db
-        .prepare('INSERT INTO promotions(name,percent,category_id,starts,ends,active) VALUES(?,?,?,?,?,?)')
-        .bind(nm, pc, cid, s(b.starts, 10), s(b.ends, 10), b.active === undefined || b.active ? 1 : 0)
+        .prepare('INSERT INTO promotions(name,discount_type,percent,discount_amount,category_id,starts,ends,active) VALUES(?,?,?,?,?,?,?,?)')
+        .bind(nm, dtype, pc, amt, cid, starts, ends, b.active === undefined || b.active ? 1 : 0)
         .run();
       const newId = Number(res.meta?.last_row_id || 0);
       await record('promo.create', nm);
@@ -1105,16 +1113,33 @@ export async function handleResourceRoutes(
       if (!cur) return bad('Không tìm thấy khuyến mãi', 404);
       const b = await body(req);
       const nm = b.name !== undefined ? s(b.name, 100) : String(cur.name);
-      const pc = b.percent !== undefined ? n(b.percent) : Number(cur.percent);
-      if (!nm || pc < 1 || pc > 90) return bad('Cần nhập tên và mức giảm từ 1 đến 90%');
+      const dtype =
+        b.discount_type !== undefined
+          ? b.discount_type === 'amount'
+            ? 'amount'
+            : 'percent'
+          : String(cur.discount_type || 'percent') === 'amount'
+            ? 'amount'
+            : 'percent';
+      const pc = dtype === 'percent' ? (b.percent !== undefined ? n(b.percent) : Number(cur.percent || 0)) : 0;
+      const amt = dtype === 'amount' ? (b.discount_amount !== undefined ? n(b.discount_amount) : Number(cur.discount_amount || 0)) : 0;
+      if (!nm) return bad('Cần nhập tên chương trình khuyến mãi');
+      if (dtype === 'percent' && (pc < 1 || pc > 90)) return bad('Cần nhập mức giảm từ 1 đến 90%');
+      if (dtype === 'amount' && amt < 1000) return bad('Cần nhập số tiền giảm từ 1.000đ trở lên');
       const starts = b.starts !== undefined ? s(b.starts, 10) : String(cur.starts || '');
       const ends = b.ends !== undefined ? s(b.ends, 10) : String(cur.ends || '');
+      if (starts && !/^\d{4}-\d{2}-\d{2}$/.test(starts)) return bad('Ngày bắt đầu không hợp lệ');
+      if (ends && !/^\d{4}-\d{2}-\d{2}$/.test(ends)) return bad('Ngày kết thúc không hợp lệ');
       if (starts && ends && ends < starts) return bad('Ngày kết thúc phải sau ngày bắt đầu');
       const cid = b.category_id !== undefined ? n(b.category_id) || null : cur.category_id;
+      if (cid) {
+        const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(cid).first();
+        if (!cat) return bad('Danh mục áp dụng khuyến mãi không tồn tại', 400);
+      }
       const active = b.active !== undefined ? (b.active ? 1 : 0) : cur.active;
       await db
-        .prepare('UPDATE promotions SET name=?,percent=?,category_id=?,starts=?,ends=?,active=? WHERE id=?')
-        .bind(nm, pc, cid, starts, ends, active, id)
+        .prepare('UPDATE promotions SET name=?,discount_type=?,percent=?,discount_amount=?,category_id=?,starts=?,ends=?,active=? WHERE id=?')
+        .bind(nm, dtype, pc, amt, cid, starts, ends, active, id)
         .run();
       await record('promo.update', String(id));
       const updated = await db.prepare('SELECT * FROM promotions WHERE id=?').bind(id).first<Row>();

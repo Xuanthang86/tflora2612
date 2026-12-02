@@ -1,5 +1,5 @@
 import type { Env, Row } from './types';
-import { applyPromo, extSocialUrl, isAdminPreview, nowVN, promos } from './utils';
+import { applyPromo, extSocialUrl, getHomePayload, isAdminPreview, nowVN, promos } from './utils';
 
 const E = (t: unknown) =>
   String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -33,9 +33,76 @@ export async function seoData(req: Request, env: Env, u: URL) {
   const P = u.pathname.split('/').filter(Boolean);
   const pv = await isAdminPreview(req, env, u);
   const now = nowVN();
-  const st = Object.fromEntries((await db.prepare('SELECT k,v FROM settings').all<Row>()).results.map((x) => [x.k, x.v]));
-  const brand = st.brand || 'T Flora';
   const defaultImg = o + '/assets/aistudio/image_1ca35161.png';
+
+  if (!P.length && !pv) {
+    const home = await getHomePayload(db, false);
+    const st = home.settings;
+    const brand = st.brand || 'T Flora';
+    const desc = st.tagline || 'Hoa tươi, giỏ quà trái cây và quà tặng thiết kế theo yêu cầu.';
+    const sameAs = [extSocialUrl(st.facebook, 'fb'), extSocialUrl(st.tiktok, 'tiktok')].filter(Boolean);
+    const ps = (home.prod_links || []) as Row[];
+    const po = (home.posts || []) as Row[];
+    return {
+      brand,
+      title: `${brand} – hoa tươi và giỏ quà trái cây`,
+      desc,
+      canonical: o + u.pathname,
+      type: 'website',
+      image: defaultImg,
+      ld: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'Florist',
+          name: brand,
+          url: o,
+          logo: defaultImg,
+          image: o + '/assets/images/banner_fresh_flowers_1796178283083.jpg',
+          telephone: st.phone || undefined,
+          email: st.email || undefined,
+          address: st.address ? { '@type': 'PostalAddress', streetAddress: st.address, addressCountry: 'VN' } : undefined,
+          openingHours: st.hours || undefined,
+          ...(sameAs.length ? { sameAs } : {}),
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: brand,
+          url: o,
+          potentialAction: {
+            '@type': 'SearchAction',
+            target: `${o}/san-pham?q={search_term_string}`,
+            'query-input': 'required name=search_term_string',
+          },
+        },
+      ] as unknown[],
+      body: `<h1>${E(brand)} – hoa tươi và giỏ quà trái cây</h1><ul>${ps
+        .map((x) => `<li><a href="/p/${E(x.slug)}">${E(x.name)}</a></li>`)
+        .join('')}</ul><ul>${po
+        .map((x) => `<li><a href="/bai-viet/${E(x.slug)}">${E(x.title)}</a></li>`)
+        .join('')}</ul>`,
+      status: 200,
+      noindex: false,
+      boot: {
+        settings: home.settings,
+        categories: home.categories,
+        prod_hints: home.prod_hints,
+        home,
+      },
+    } as Row;
+  }
+
+  const [stRes, catsRes, hintsRes] = await Promise.all([
+    db.prepare('SELECT k,v FROM settings').all<Row>(),
+    pv
+      ? Promise.resolve({ results: [] as Row[] })
+      : db.prepare('SELECT id,name,slug,parent_id,description,image FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
+    pv
+      ? Promise.resolve({ results: [] as Row[] })
+      : db.prepare("SELECT name FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 12").all<Row>(),
+  ]);
+  const st = Object.fromEntries(stRes.results.map((x) => [x.k, x.v]));
+  const brand = st.brand || 'T Flora';
 
   const d: Row = {
     brand,
@@ -48,6 +115,13 @@ export async function seoData(req: Request, env: Env, u: URL) {
     body: '',
     status: 200,
     noindex: u.searchParams.get('preview') === '1',
+    boot: pv
+      ? null
+      : {
+          settings: st,
+          categories: catsRes.results,
+          prod_hints: hintsRes.results.map((x) => x.name).filter(Boolean),
+        },
   };
 
   if (P[0] === 'p' && P[1]) {
@@ -375,7 +449,13 @@ export async function page(req: Request, env: Env, u: URL) {
     html = html.replace(/<\/head>/i, () => `<meta name="description" content="${E(d.desc)}"></head>`);
   }
   html = html.replace(/<\/head>/i, () => `${head}</head>`);
-  html = html.replace(/(<main\b[^>]*\bid=["']app["'][^>]*>)/i, (_, m2) => `${m2}${d.body}`);
+  if (d.body) {
+    html = html.replace(/(<main\b[^>]*\bid=["']app["'][^>]*>)/i, (_, m2) => `${m2}<div class="seo-ssr">${d.body}</div>`);
+  }
+  if (d.boot && d.status === 200) {
+    const bootTag = `<script id="tf-boot" type="application/json">${JSON.stringify(d.boot).replace(/</g, '\\u003c')}</script>`;
+    html = html.replace(/<\/body>/i, () => `${bootTag}</body>`);
+  }
   const h = new Headers(r.headers);
   h.delete('content-length');
   return new Response(html, { status: d.status, headers: h });

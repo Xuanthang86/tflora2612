@@ -260,10 +260,12 @@ export function buildOpenApiSpec(origin: string) {
         },
         PromotionInput: {
           type: 'object',
-          required: ['name', 'percent'],
+          required: ['name'],
           properties: {
             name: { type: 'string', example: 'Ưu đãi tháng 12' },
-            percent: { type: 'integer', minimum: 1, maximum: 90, example: 15 },
+            discount_type: { type: 'string', enum: ['percent', 'amount'], default: 'percent' },
+            percent: { type: 'integer', minimum: 0, maximum: 90, example: 15 },
+            discount_amount: { type: 'integer', minimum: 0, example: 50000, description: 'Số tiền giảm cố định (VNĐ) khi discount_type=amount' },
             category_id: { type: 'integer', nullable: true },
             starts: { type: 'string', example: '2026-12-01' },
             ends: { type: 'string', example: '2026-12-31' },
