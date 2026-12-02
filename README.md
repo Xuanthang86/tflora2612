@@ -1,44 +1,138 @@
 # T Flora – Hoa tươi & Giỏ quà trái cây
 
-Website bán hàng chuẩn SEO, hệ thống Admin Management API phân quyền RBAC và API tích hợp AI cho thương hiệu T Flora.
+Website bán hàng chuẩn SEO, hệ thống Admin RBAC phân cấp vai trò và hệ thống REST API tích hợp AI (OpenAPI 3.1) cho thương hiệu **T Flora** (`https://tflora.xuanthang.io.vn/`), chạy trên **Cloudflare Workers + D1 + ImageKit** và **Node.js (dev/local)**.
 
-## Chạy local (Node.js)
-1. Cài dependencies: `npm install`
-2. Tạo file `.env` từ `.env.example` (tự đặt `SETUP_TOKEN` bí mật để khởi tạo tài khoản Super Admin).
-3. Chạy `npm run dev` và mở `http://localhost:3000`.
-4. Vào `/admin` → mở mục **Khởi tạo tài khoản Super Admin** để tạo tài khoản đầu tiên.
+---
 
-## Hệ thống Phân quyền RBAC & API Quản trị
-- **Vai trò hỗ trợ**:
-  - `super_admin` (**Super Admin**): Toàn quyền hệ thống, quản lý tài khoản/phân quyền, tạo & thu hồi AI API Token, sao lưu/khôi phục JSON.
-  - `admin` (**Quản lý**): Quản trị vận hành website theo phạm vi quyền được cấp (không quản lý tài khoản Super Admin/AI Token/Backup).
-  - `product_manager` (**Quản lý sản phẩm**): Sản phẩm, danh mục, giá, tồn kho, SEO, khuyến mãi, thư viện ảnh.
-  - `content_manager` (**Quản lý nội dung**): Bài viết, xuất bản/gỡ bài, thư viện ảnh, banner, đối tác.
-  - `editor` (**Biên tập viên**): Soạn thảo & chỉnh sửa sản phẩm/bài viết nháp (không tự xuất bản hay xóa).
-  - `orders`, `content`: Các vai trò vận hành chuyên biệt tương thích ngược.
-- **Upload ảnh bảo mật phía Server (`POST /api/admin/media/upload`)**:
-  - Kiểm tra magic bytes thực tế (chỉ chấp nhận JPG/JPEG/PNG/WebP, tối đa 5MB).
-  - Khóa `IMAGEKIT_PRIVATE_KEY` chỉ sử dụng ở server/Worker, không bao giờ gửi xuống trình duyệt.
+## 1. Cấu trúc mã nguồn
 
-## API Tích hợp AI (`/api/ai/v1/*`) & ChatGPT Actions
-- **OpenAPI 3.1 Spec**: `GET /api/ai/openapi.json`
-- **Xác thực tách biệt**: Chỉ chấp nhận AI Token dạng `tf_ai_<random>` (`Authorization: Bearer ...` hoặc `X-API-Key`). Token AI bị từ chối ở `/api/admin/*` và phiên trình duyệt bị từ chối ở `/api/ai/v1/*`.
-- **Phạm vi quyền (Scopes)**: `products:read/write/delete`, `categories:read/write/delete`, `media:read/write/delete`, `posts:read/write/publish/delete`, `orders:stats` (chỉ đọc thống kê tổng hợp, không lộ dữ liệu cá nhân khách hàng).
-- **Kết nối ChatGPT Custom GPT Actions**:
-  1. Đăng nhập **Super Admin** tại `/admin` → mở **API Token AI** → tạo token mới và chọn các Scope cho phép → sao chép token ngay lập tức.
-  2. Vào ChatGPT → **Explore GPTs** → **Create** → **Configure** → **Actions** → **Create new action** → **Import from URL**: dán `https://<ten-mien>/api/ai/openapi.json`.
-  3. Chọn **Authentication**: **API Key** → **Auth Type: Bearer** → dán token `tf_ai_...` → **Save**.
+```text
+├── server.ts                  # Express + SQLite D1 adapter phục vụ dev/local (port 3000)
+├── worker.ts                  # Entrypoint Cloudflare Worker (router Public, AI v1, Admin, SSR/SEO)
+├── src/
+│   ├── types.ts               # Định nghĩa kiểu dữ liệu D1, Env, AuthCtx
+│   ├── rbac.ts                # Khai báo Roles, Permissions & 14 AI Token Scopes
+│   ├── utils.ts               # Helpers bảo mật (PBKDF2, SHA-256, rate limit), validate, upload ImageKit
+│   ├── resources.ts           # Router dùng chung cho Admin & AI v1 (Sản phẩm, Ảnh, Media, Danh mục, Chuyên mục bài viết, Bài viết, Thống kê)
+│   ├── seo.ts                 # SSR HTML meta, canonical, OpenGraph, Twitter Card, JSON-LD, sitemap.xml, robots.txt
+│   └── openapi.ts             # Sinh OpenAPI 3.1.0 Spec động tại GET /api/ai/openapi.json
+├── index.html                 # Giao diện khách hàng (SPA + hydration trên SSR)
+├── admin.html                 # Trang quản trị & quản lý AI Token
+├── 0001_init.sql → 0013_*.sql # Các migration SQL tuần tự cho Cloudflare D1
+├── prepare-cf.mjs             # Script đồng bộ public/ và migrations/ khi build
+└── wrangler.jsonc             # Cấu hình Cloudflare Workers & D1
+```
 
-## Đưa lên Internet từ GitHub qua Cloudflare Workers + D1
-1. Tạo D1 database: `npx wrangler d1 create t-flora-db`
-   - Sao chép `database_id` trả về và điền vào `wrangler.jsonc`.
-2. Chuẩn bị tài nguyên tĩnh & migrations cho Cloudflare:
-   - Chạy `npm run build` (hệ thống tự động đồng bộ `index.html`, `admin.html` vào `public/` và các file `0001_...` → `0010_...` vào `migrations/`).
-   - Chạy migration lên D1 production: `npx wrangler d1 migrations apply t-flora-db --remote`.
-3. Thiết lập biến bảo mật trên Cloudflare (KHÔNG lưu vào GitHub):
-   - Đặt mã khởi tạo tài khoản Admin: `npx wrangler secret put SETUP_TOKEN`
-   - Đặt khóa ImageKit (nếu dùng lưu trữ ảnh ImageKit): `npx wrangler secret put IMAGEKIT_PRIVATE_KEY`
-   - (Tùy chọn) Thêm biến `IMAGEKIT_PUBLIC_KEY` và `IMAGEKIT_URL_ENDPOINT` trong Cloudflare Dashboard → Workers & Pages → Settings → Variables.
-4. Kết nối GitHub với Cloudflare Workers:
-   - Push code sạch lên GitHub (`.gitignore` đã loại trừ `.env`, `.dev.vars`, `*.db`).
-   - Cấu hình **Build command**: `npm run build`, **Deploy command**: `npx wrangler d1 migrations apply t-flora-db --remote && npx wrangler deploy`.
+---
+
+## 2. Chạy local (Node.js)
+
+1. Cài dependencies:
+   ```bash
+   npm install
+   ```
+2. Tạo file `.env` từ `.env.example`:
+   - `SETUP_TOKEN`: Mã bảo mật khởi tạo tài khoản Super Admin đầu tiên.
+   - `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_URL_ENDPOINT`: Cấu hình ImageKit (tùy chọn; nếu chưa cấu hình, upload server tự fallback sang inline dưới 270KB).
+3. Kiểm tra TypeScript & build:
+   ```bash
+   npm run check
+   npm run build
+   ```
+4. Chạy dev server (cổng `3000`):
+   ```bash
+   npm run dev
+   ```
+5. Truy cập `http://localhost:3000/admin` → mở mục **Khởi tạo tài khoản Super Admin** để tạo tài khoản đầu tiên.
+
+---
+
+## 3. Hệ thống Phân quyền RBAC & Upload bảo mật
+
+- **Vai trò hỗ trợ (`src/rbac.ts`)**:
+  - `super_admin` (**Super Admin**, cấp 100): Toàn quyền hệ thống, quản lý tất cả vai trò, tạo/thu hồi **AI API Token**, sao lưu & khôi phục dữ liệu JSON.
+  - `sub_admin` (**Phó quản trị**, cấp 80): Quản trị vận hành và quản lý tài khoản cấp thấp hơn; **không thể** tạo/sửa/xóa `super_admin`, không được cấp quyền `users.manage`, `ai_tokens.manage`, `backup.manage`.
+  - `admin` (**Quản lý**, cấp 60): Quản trị vận hành website theo phạm vi quyền được cấp.
+  - `content_manager`, `product_manager` (cấp 40): Quản lý chuyên sâu nội dung hoặc danh mục/sản phẩm.
+  - `editor`, `orders`, `content` (cấp 20): Soạn thảo hoặc xử lý đơn hàng.
+- **Upload ảnh phía server (`POST /api/admin/media/upload` & `POST /api/ai/v1/media/upload`)**:
+  - Kiểm tra **magic bytes** thực tế (JPG/JPEG/PNG/WebP), giới hạn tối đa `5MB`.
+  - Hỗ trợ cả `multipart/form-data` (field `file`) lẫn JSON (`data_url` hoặc `data_base64`).
+  - `IMAGEKIT_PRIVATE_KEY` chỉ xử lý ở server/Worker, tuyệt đối không trả xuống trình duyệt.
+  - Tự động bảo vệ (`409 Conflict`) không cho xóa ảnh trong Media Library nếu ảnh đang được gắn ở sản phẩm, gallery, bài viết, danh mục, banner hoặc đối tác.
+
+---
+
+## 4. API Tích hợp AI (`/api/ai/v1/*`) & OpenAPI 3.1
+
+- **OpenAPI 3.1.0 Spec**: `GET /api/ai/openapi.json`
+- **Xác thực**: Header `Authorization: Bearer tf_ai_...` hoặc `X-API-Key: tf_ai_...`.
+  - AI Token bị chặn hoàn toàn khi gọi `/api/admin/*` (`403`).
+  - Session cookie quản trị bị từ chối khi gọi `/api/ai/v1/*` (`401`).
+  - Kiểm tra **rate limit** theo cấu hình từng token (`429`), kiểm tra `active` & `expires_at` (`403`), và lưu vết toàn bộ vào bảng `api_logs`.
+- **14 Scopes chi tiết**:
+  - `products:read`, `products:write`, `products:delete`
+  - `categories:read`, `categories:write`, `categories:delete`
+  - `media:read`, `media:write`, `media:delete`
+  - `posts:read`, `posts:write`, `posts:publish`, `posts:delete`
+  - `orders:stats` *(chỉ đọc số liệu tổng hợp, không chứa họ tên/SĐT/địa chỉ khách hàng)*
+
+### Các nhóm Endpoint AI (`/api/ai/v1`)
+- **Kiểm tra Token**: `GET /me`
+- **Sản phẩm**:
+  - `GET /products` *(lọc `q`, `category_id`, `status`, `price_mode`, `deleted`, `page`, `limit`)*
+  - `POST /products`
+  - `GET / PUT / PATCH / DELETE /products/{id}` *(mặc định xóa mềm; `?hard=1` xóa cứng nếu chưa có đơn hàng)*
+  - `POST /products/{id}/restore`
+- **Gallery ảnh sản phẩm**:
+  - `GET / POST / PUT /products/{id}/images` *(`PUT` hỗ trợ `image_ids` sắp xếp lại hoặc `images` thay thế bộ ảnh)*
+  - `GET / PUT / PATCH / DELETE /products/{id}/images/{imgId}`
+- **Thư viện hình ảnh (Media)**:
+  - `GET /media`
+  - `POST /media/upload`
+  - `GET / PUT / PATCH / DELETE /media/{id}`
+- **Danh mục sản phẩm**:
+  - `GET / POST /categories`
+  - `GET / PUT / PATCH / DELETE /categories/{id}`
+  - `POST /categories/{id}/assign-products`
+- **Chuyên mục bài viết**:
+  - `GET / POST /post-categories`
+  - `GET / PUT / PATCH / DELETE /post-categories/{id}` *(chặn xóa `409` nếu còn bài viết)*
+  - `POST /post-categories/{id}/assign-posts`
+- **Bài viết**:
+  - `GET / POST /posts` *(lọc `q`, `status`, `category_id`, `tag`, `deleted`, `page`, `limit`)*
+  - `GET / PUT / PATCH / DELETE /posts/{id}`
+  - `POST /posts/{id}/publish`, `POST /posts/{id}/unpublish`, `POST /posts/{id}/restore`
+- **Thống kê đơn hàng (không PII)**: `GET /orders/summary`
+
+---
+
+## 5. Hướng dẫn kết nối ChatGPT Custom GPT Actions
+
+1. Đăng nhập **Super Admin** tại `/admin` → mở tab **API Token AI**.
+2. Nhấn **Tạo token AI mới**, đặt tên (ví dụ `ChatGPT Assistant`), chọn các **Scopes** cần thiết, giới hạn tốc độ & thời hạn → sao chép chuỗi token `tf_ai_...` *(chỉ hiển thị 1 lần)*.
+3. Mở **ChatGPT** → **Explore GPTs** → **Create** → chuyển sang tab **Configure** → **Actions** → **Create new action**.
+4. Nhấn **Import from URL**, nhập: `https://tflora.xuanthang.io.vn/api/ai/openapi.json` → **Import**.
+5. Tại mục **Authentication**: chọn **API Key** → **Auth Type: Bearer** → dán token `tf_ai_...` → **Save**.
+6. Bật thử nghiệm bằng prompt: *"Hãy kiểm tra quyền token hiện tại qua endpoint getTokenInfo và liệt kê 5 sản phẩm mới nhất."*
+
+---
+
+## 6. Triển khai lên Cloudflare Workers + D1
+
+1. Cấu hình `database_id` trong `wrangler.jsonc`.
+2. Đồng bộ assets & migrations: `npm run build` *(tạo `public/` và `migrations/0001_...` → `0013_...`)*.
+3. Áp dụng migration lên D1 remote:
+   ```bash
+   npx wrangler d1 migrations apply t-flora-db --remote
+   ```
+4. Cấu hình biến môi trường / secrets bảo mật trên Cloudflare (KHÔNG commit lên GitHub):
+   ```bash
+   npx wrangler secret put SETUP_TOKEN
+   npx wrangler secret put IMAGEKIT_PRIVATE_KEY
+   ```
+   *(Tùy chọn thêm `IMAGEKIT_PUBLIC_KEY` và `IMAGEKIT_URL_ENDPOINT` trong Variables của Worker).*
+5. Deploy Worker:
+   ```bash
+   npx wrangler deploy
+   ```
