@@ -422,7 +422,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const vnd=n=>new Intl.NumberFormat('vi-VN').format(n)+'đ';
 const isPv=()=>new URLSearchParams(location.search).get('preview')==='1';
 const pvQ=(sep='?')=>isPv()?sep+'preview=1':'';
-const api=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Có lỗi xảy ra, vui lòng thử lại');return d};
+const api=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Có lỗi xảy ra, vui lòng thử lại');return d};
 const eff=p=>p.sale_price>0&&p.sale_price<p.price?p.sale_price:p.price;
 const MAX_CART_ITEMS=25,MAX_CART_QTY=99,CART_TTL_MS=7*24*3600000;
 const showToast=msg=>{let t=$('#tf-toast');if(!t){t=document.createElement('div');t.id='tf-toast';t.className='tf-toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=msg;t.classList.add('on');clearTimeout(showToast.tm);showToast.tm=setTimeout(()=>t.classList.remove('on'),2600)};
@@ -738,7 +738,7 @@ async home(tok){
   const byCat=(h&&h.by_cat)||{};
   const bnEl=$('#bn');if(!bnEl)return;
   if(bn.length){
-    bnEl.innerHTML=bn.map((b,i)=>{const H=i===0?'h1':'h2';const u=banImgUrl(b.image);return`<a class="slide ${i?'':'on'}${u?'':' noimg'}" href="${esc(b.link||'/san-pham')}">${u?`<img referrerpolicy="no-referrer" src="${esc(u)}" alt="${esc(b.title)}" onload="fitBanner(this)">`:''}<div class="cap"><${H}>${esc(b.title)}</${H}><p>${esc(b.subtitle)}</p><span class="btn">${esc(b.btn||'Xem sản phẩm')}</span></div></a>`}).join('')
+    bnEl.innerHTML=bn.map((b,i)=>{const H=i===0?'h1':'h2';const u=banImgUrl(b.image);return`<a class="slide ${i?'':'on'}${u?'':' noimg'}" href="${esc(b.link||'/san-pham')}">${u?`<img referrerpolicy="no-referrer" src="${esc(u)}" alt="${esc(b.title)}" onload="fitBanner(this)" onerror="this.style.display='none';this.closest('.slide')?.classList.add('noimg')">`:''}<div class="cap"><${H}>${esc(b.title)}</${H}><p>${esc(b.subtitle)}</p><span class="btn">${esc(b.btn||'Xem sản phẩm')}</span></div></a>`}).join('')
       +(bn.length>1?`<div class="sl-nav"><button type="button" class="sl-arr" id="slp" aria-label="Banner trước">‹</button><div class="sl-dots">${bn.map((_,i)=>`<button type="button" class="sl-dot ${i?'':'on'}" data-si="${i}" aria-label="Banner ${i+1}"></button>`).join('')}</div><button type="button" class="sl-arr" id="sln" aria-label="Banner sau">›</button></div>`:'');
     const sl=[...bnEl.querySelectorAll('.slide')],dots=[...bnEl.querySelectorAll('.sl-dot')];
     sl.forEach(s=>{const im=s.querySelector('img');if(im&&im.complete&&im.naturalWidth)fitBanner(im)});
@@ -1311,6 +1311,7 @@ async function router(){
   addEventListener('resize',syncQuickPos,{passive:true});
   syncQuickPos();
   addEventListener(window.PREVIEW?'hashchange':'popstate',router);
+  addEventListener('pageshow',e=>{if(e.persisted){if(window.__TF_BOOT)window.__TF_BOOT.home=null;router()}});
   await router();
   syncQuickPos();
 })();

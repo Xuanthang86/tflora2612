@@ -354,7 +354,7 @@ const call=async(u,m='GET',b)=>{
   const headers={'content-type':'application/json'};
   const tok=getTok();
   if(tok)headers['authorization']='Bearer '+tok;
-  const r=await fetch(u,{method:m,credentials:'same-origin',headers,body:b!==undefined?JSON.stringify(b):undefined});
+  const r=await fetch(u,{method:m,cache:'no-store',credentials:'same-origin',headers,body:b!==undefined?JSON.stringify(b):undefined});
   const d=await r.json().catch(()=>({}));
   if(!r.ok){if(r.status===401)setTok('');const e=new Error(d.error||'Lỗi');e.status=r.status;throw e}
   if(tok)setLast();
@@ -377,7 +377,7 @@ const PST={selling:'Đang bán',hidden:'Đang ẩn',out_of_stock:'Hết hàng'};
 const opt=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}" ${k==v?'selected':''}>${t}</option>`).join('');
 
 let me,cats=[],previewPath='/',prodFilter={q:'',cat:'',status:'',deleted:''},postFilter={q:'',status:'',deleted:''},lastAiRaw='';
-const CUS=window.CUSTOMER_URL||'/',norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').toLowerCase().trim();
+const CUS=window.CUSTOMER_URL||'/',norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();
 const acctInitial=u=>{const t=String(u?.name||u?.email||'A').trim();return(Array.from(t)[0]||'A').toLocaleUpperCase('vi-VN')};
 const RULES=[['Ít nhất 10 ký tự',p=>p.length>=10],['Có chữ in hoa',p=>/[A-Z]/.test(p)],['Có chữ in thường',p=>/[a-z]/.test(p)],['Có chữ số',p=>/\d/.test(p)],['Có ký tự đặc biệt',p=>/[^A-Za-z0-9]/.test(p)]];
 const RL={
@@ -729,7 +729,15 @@ const ikUpload=async(rawFile,opts={})=>{
   }catch(err){
     if(err&&err.status===400&&/ImageKit|270KB/i.test(err.message)){
       const smaller=await prepImageFile(rawFile,{...opts,maxW:opts.keepRatio?960:760,quality:0.7});
-      return await tryUp(smaller);
+      try{
+        return await tryUp(smaller);
+      }catch(err2){
+        if(err2&&err2.status===400&&/ImageKit|270KB/i.test(err2.message)){
+          const tiny=await prepImageFile(rawFile,{...opts,maxW:opts.keepRatio?720:560,quality:0.56});
+          return await tryUp(tiny);
+        }
+        throw err2;
+      }
     }
     throw err;
   }
@@ -1228,7 +1236,7 @@ async ban(editId){
     if($('#ban-prev')){$('#ban-prev').onload=onBanPrevLoad;if($('#ban-prev').complete)$('#ban-prev').src&&onBanPrevLoad()}
     $('#ban-im').oninput=syncBan;
     if($('#ban-pick'))$('#ban-pick').onclick=()=>openMediaPicker({usage:'banner',onSelect:url=>{$('#ban-im').value=normImgClient(url,true);syncBan();formDirty=true;toast('Đã chọn ảnh banner từ thư viện!')}});
-    $('#ban-fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#bo2').textContent='Đang xử lý & tải ảnh banner...';try{const url=await ikUpload(f,{keepRatio:true,maxW:2056,quality:0.88,usage_type:'banner',alt:cur.title||'Banner T Flora'});$('#ban-im').value=url;syncBan();formDirty=true;$('#bo2').textContent='';toast('Đã tải ảnh banner từ thiết bị!')}catch(x){$('#bo2').textContent='';toast(x.message,'err')}};
+    $('#ban-fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#bo2').textContent='Đang xử lý & tải ảnh banner...';try{const url=await ikUpload(f,{keepRatio:true,maxW:2056,quality:0.88,usage_type:'banner',alt:$('#bf2 [name=title]')?.value?.trim()||cur.title||'Banner T Flora',reuseOnDuplicate:true});$('#ban-im').value=url;syncBan();formDirty=true;$('#bo2').textContent='';toast('Đã tải ảnh banner từ thiết bị!')}catch(x){$('#bo2').textContent='';toast(x.message,'err')}};
     $('#bf2').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);o.image=normImgClient(o.image,true);o.active=fd.has('active');try{await call('/api/admin/x/banners'+(isEdit?'/'+b.id:''),isEdit?'PUT':'POST',o);resetDirty();await V.ban();toast(isEdit?'Đã cập nhật banner thành công!':'Đã thêm banner mới thành công!')}catch(x){toast(x.message,'err')}};
   }
   if(!isEdit&&canW){
@@ -1278,7 +1286,7 @@ async par(editId){
     const syncPar=()=>{const pv=$('#par-prev'),nt=$('#par-note'),val=normImgClient($('#par-im').value,true);if(!pv)return;if(val){pv.src=val;pv.style.display='block';if(nt)nt.textContent='Logo sẵn sàng hiển thị'}else{pv.style.display='none';if(nt)nt.textContent='Chưa chọn ảnh logo'}};
     $('#par-im').oninput=syncPar;
     $('#par-pick').onclick=()=>openMediaPicker({onSelect:url=>{$('#par-im').value=normImgClient(url,true);syncPar();formDirty=true;toast('Đã chọn logo từ thư viện!')}});
-    if($('#par-fi'))$('#par-fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#par-o').textContent='Đang tải logo...';try{const url=await ikUpload(f,{keepRatio:true,maxW:800,alt:cur.name||'Logo đối tác T Flora'});$('#par-im').value=url;syncPar();formDirty=true;$('#par-o').textContent='';toast('Đã tải logo lên!')}catch(x){$('#par-o').textContent='';toast(x.message,'err')}};
+    if($('#par-fi'))$('#par-fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#par-o').textContent='Đang tải logo...';try{const url=await ikUpload(f,{keepRatio:true,maxW:800,alt:$('#par-f [name=name]')?.value?.trim()||cur.name||'Logo đối tác T Flora',reuseOnDuplicate:true});$('#par-im').value=url;syncPar();formDirty=true;$('#par-o').textContent='';toast('Đã tải logo lên!')}catch(x){$('#par-o').textContent='';toast(x.message,'err')}};
     $('#par-f').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);o.active=fd.has('active');try{await call('/api/admin/x/partners'+(isEdit?'/'+cur.id:''),isEdit?'PUT':'POST',o);resetDirty();await V.par();toast(isEdit?'Đã cập nhật đối tác!':'Đã thêm đối tác mới!')}catch(x){toast(x.message,'err')}};
   }
   if(!isEdit&&canW){
@@ -1825,7 +1833,7 @@ async prod(editId){
   if(prodFilter.status)qp.set('status',prodFilter.status);
   if(prodFilter.deleted)qp.set('deleted','1');
   const [cList,resList,editItem]=await Promise.all([
-    refCatPub(),
+    refCatAdm().catch(()=>refCatPub()),
     editId?Promise.resolve({items:[]}):call('/api/admin/products?'+qp.toString()),
     editId?call('/api/admin/products/'+editId):Promise.resolve(null)
   ]);
@@ -1922,7 +1930,13 @@ async prod(editId){
   if($('#p-cancel'))$('#p-cancel').onclick=async()=>{if(await confirmDiscard())V.prod()};
   if($('#p-gal'))$('#p-gal').onclick=async()=>{if(await confirmDiscard())V.img(editItem.id)};
   if($('#bf'))$('#bf').onchange=async e=>{const f=e.target.files[0],o=$('#bo');if(!f)return;o.textContent='Đang đọc file...';if(!window.XLSX)await loadXlsx().catch(()=>null);if(!window.XLSX){o.textContent='';toast('Không tải được thư viện đọc Excel. Hãy kiểm tra kết nối mạng.','err');return}try{const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(r=>{const x={};for(const k in r)if(HM[norm(k)])x[HM[norm(k)]]=r[k];if(x.image)x.image=normImgClient(x.image);return x});if(!rows.length)throw new Error('File không có dữ liệu');const d=await call('/api/admin/products/bulk','POST',{rows});o.innerHTML=d.errors.length?'<span class="e">'+d.errors.map(esc).join('<br>')+'</span>':'';toast(`Đã thêm ${d.created}/${rows.length} sản phẩm!`,d.errors.length&&!d.created?'err':'ok');if(d.created)setTimeout(()=>V.prod(),1600)}catch(x){o.textContent='';toast(x.message,'err')}};
-  if($('#fi'))$('#fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#po').textContent='Đang căn chỉnh & tải ảnh...';try{const url=await ikUpload(f,{alt:editItem?.name||'Sản phẩm T Flora',usage_type:'product',reuseOnDuplicate:true});$('#im').value=url;syncPrev();formDirty=true;$('#po').textContent='';toast('Đã gắn ảnh sản phẩm!')}catch(x){$('#po').textContent='';toast(x.message,'err')}};
+  if($('#pf')){
+    const nameIn=$('#pf [name=name]'),slugIn=$('#pf [name=slug]');
+    let slugEdited=isEdit||!!(slugIn&&slugIn.value.trim());
+    if(slugIn)slugIn.addEventListener('input',()=>{slugEdited=!!slugIn.value.trim()});
+    if(nameIn&&slugIn)nameIn.addEventListener('input',()=>{if(!slugEdited)slugIn.value=norm(nameIn.value).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')});
+  }
+  if($('#fi'))$('#fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#po').textContent='Đang căn chỉnh & tải ảnh...';try{const url=await ikUpload(f,{alt:$('#pf [name=name]')?.value?.trim()||editItem?.name||'Sản phẩm T Flora',usage_type:'product',reuseOnDuplicate:true});$('#im').value=url;syncPrev();formDirty=true;$('#po').textContent='';toast('Đã gắn ảnh sản phẩm!')}catch(x){$('#po').textContent='';toast(x.message,'err')}};
   if($('#pf'))$('#pf').onsubmit=async e=>{
     e.preventDefault();
     const fd=new FormData(e.target),o=Object.fromEntries(fd);
@@ -2016,7 +2030,7 @@ async cat(editId){
       <div class="f-act"><button>Cập nhật sản phẩm thuộc danh mục</button><span id="co-asg"></span></div>
     </form>`;
     $('#cat-back').onclick=async()=>{if(await confirmDiscard())V.cat()};
-    if($('#cat-fi'))$('#cat-fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#co-ed').textContent='Đang tải ảnh...';try{$('#cat-im').value=await ikUpload(f,{alt:cObj.name});formDirty=true;$('#co-ed').textContent='';toast('Đã tải ảnh danh mục!')}catch(x){$('#co-ed').textContent='';toast(x.message,'err')}};
+    if($('#cat-fi'))$('#cat-fi').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#co-ed').textContent='Đang tải ảnh...';try{$('#cat-im').value=await ikUpload(f,{alt:cObj.name,reuseOnDuplicate:true});formDirty=true;$('#co-ed').textContent='';toast('Đã tải ảnh danh mục!')}catch(x){$('#co-ed').textContent='';toast(x.message,'err')}};
     $('#cf-ed').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target),o=Object.fromEntries(fd);o.visible=fd.has('visible');try{await call('/api/admin/categories/'+cObj.id,'PUT',o);invRef('cat_pub','cat_adm');resetDirty();await V.cat();toast('Đã lưu thay đổi danh mục!')}catch(x){toast(x.message,'err')}};
     $('#cf-asg').onsubmit=async e=>{e.preventDefault();const ids=[...document.querySelectorAll('#cf-asg input[name=pid]:checked')].map(x=>+x.value);if(!ids.length)return toast('Chọn ít nhất 1 sản phẩm','err');try{const r=await call('/api/admin/categories/'+cObj.id+'/assign-products','POST',{product_ids:ids});invRef('cat_pub','cat_adm');resetDirty();toast(`Đã chuyển ${r.assigned} sản phẩm vào danh mục!`)}catch(x){toast(x.message,'err')}};
     return;

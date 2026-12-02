@@ -419,7 +419,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
 export async function page(req: Request, env: Env, u: URL) {
   const [d, r] = await Promise.all([
     seoData(req, env, u),
-    env.ASSETS.fetch(new Request(new URL('/', u).toString(), { headers: req.headers })),
+    env.ASSETS.fetch(new Request(new URL('/', u).toString())),
   ]);
   const ld = d.ld.map((x: unknown) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`).join('');
   const safeImg = d.image && !String(d.image).startsWith('data:') ? String(d.image) : `${u.origin}/assets/aistudio/image_1ca35161.png`;
@@ -458,6 +458,15 @@ export async function page(req: Request, env: Env, u: URL) {
   }
   const h = new Headers(r.headers);
   h.delete('content-length');
+  h.delete('etag');
+  h.delete('last-modified');
+  h.delete('expires');
+  h.delete('age');
+  h.delete('cf-cache-status');
+  h.set('content-type', 'text/html; charset=utf-8');
+  h.set('cache-control', 'no-store, no-cache, must-revalidate, max-age=0');
+  h.set('pragma', 'no-cache');
+  h.set('cdn-cache-control', 'no-store');
   return new Response(html, { status: d.status, headers: h });
 }
 
@@ -499,7 +508,10 @@ export async function sitemap(env: Env, u: URL) {
   ];
 
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items.join('')}</urlset>`, {
-    headers: { 'content-type': 'application/xml; charset=utf-8' },
+    headers: {
+      'content-type': 'application/xml; charset=utf-8',
+      'cache-control': 'no-cache, must-revalidate',
+    },
   });
 }
 

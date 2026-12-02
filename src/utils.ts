@@ -6,7 +6,12 @@ export const IDLE_MS = 40 * 60 * 1000;
 export const J = (d: unknown, s = 200, h: Record<string, string> = {}) =>
   new Response(JSON.stringify(d), {
     status: s,
-    headers: { 'content-type': 'application/json; charset=utf-8', ...h },
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store, no-cache, must-revalidate, max-age=0',
+      pragma: 'no-cache',
+      ...h,
+    },
   });
 
 export const bad = (m: string, s = 400) => J({ error: m }, s);
@@ -51,7 +56,7 @@ export const strongPw = (p: string) =>
   p.length >= 10 && /[A-Z]/.test(p) && /[a-z]/.test(p) && /\d/.test(p) && /[^A-Za-z0-9]/.test(p);
 
 export const norm = (t: string) =>
-  t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase().trim();
+  t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().trim();
 
 export const slugify = (t: string) => norm(t).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -423,10 +428,11 @@ export function cleanProduct(b: Row) {
   if (!status) status = visible ? 'selling' : 'hidden';
   if (status === 'hidden') visible = 0;
 
-  const slugSrc = s(b.slug, 120) || slugify(s(b.name, 200));
+  const slugRaw = s(b.slug, 120);
+  const slugVal = slugRaw ? (/^[a-z0-9-]+$/.test(slugRaw) ? slugRaw : slugify(slugRaw)) : slugify(s(b.name, 200));
   const o: Row = {
     code: s(b.code, 40),
-    slug: slugSrc.toLowerCase().replace(/[^a-z0-9-]/g, ''),
+    slug: slugVal,
     name: s(b.name, 200),
     category_id: n(b.category_id) || null,
     image: normImg(b.image),
