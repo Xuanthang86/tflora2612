@@ -891,10 +891,42 @@ async function router(){
   $('#qk-close')&&($('#qk-close').onclick=()=>{$('#quick').classList.add('collapsed');syncQuickPos()});
   $('#qk-open')&&($('#qk-open').onclick=()=>{$('#quick').classList.remove('collapsed');syncQuickPos()});
   ['qk-ph','qk-zl','qk-fb'].forEach(id=>{const el=document.getElementById(id);if(el)el.onclick=()=>openContactModal()});
-  const getAdmTok=()=>{try{return sessionStorage.getItem('tf_adm_tok')||localStorage.getItem('tf_adm_tok')||''}catch{return''}};
-  const clrAdmTok=()=>{try{sessionStorage.removeItem('tf_adm_tok');localStorage.removeItem('tf_adm_tok')}catch{}};
-  const RL_MAP={super_admin:'Super Admin',admin:'Quản lý',orders:'Nhân viên đơn hàng',content:'Nhân viên nội dung'};
-  let admMe=null;
+  const IDLE_MS=40*60*1000;
+  try{localStorage.removeItem('tf_adm_tok')}catch{}
+  const getAdmTok=()=>{try{return sessionStorage.getItem('tf_adm_tok')||''}catch{return''}};
+  const clrAdmTok=()=>{try{sessionStorage.removeItem('tf_adm_tok');sessionStorage.removeItem('tf_adm_last');localStorage.removeItem('tf_adm_tok')}catch{}};
+  const getAdmLast=()=>{try{return Number(sessionStorage.getItem('tf_adm_last')||0)}catch{return 0}};
+  const setAdmLast=(ts=Date.now())=>{try{sessionStorage.setItem('tf_adm_last',String(ts))}catch{}};
+  const RL_MAP={super_admin:'Super Admin',admin:'Quản lý',content_manager:'Quản lý nội dung',product_manager:'Quản lý sản phẩm',editor:'Biên tập viên',orders:'Nhân viên đơn hàng',content:'Nhân viên nội dung'};
+  let admMe=null,admOutBusy=false;
+  const doAdmLogout=async()=>{
+    if(admOutBusy)return;
+    admOutBusy=true;
+    const t=getAdmTok(),h=t?{authorization:'Bearer '+t}:{};
+    await fetch('/api/admin/logout',{method:'POST',credentials:'same-origin',headers:h}).catch(()=>{});
+    clrAdmTok();
+    admMe=null;
+    renderAcctMenu();
+    admOutBusy=false;
+  };
+  const checkAdmIdle=()=>{
+    if(!admMe)return false;
+    const last=getAdmLast();
+    if(last&&Date.now()-last>=IDLE_MS){doAdmLogout();return true}
+    return false;
+  };
+  let lastTouch=0;
+  const onAdmAct=()=>{
+    if(!admMe)return;
+    const now=Date.now();
+    if(now-lastTouch<5000)return;
+    if(checkAdmIdle())return;
+    lastTouch=now;
+    setAdmLast(now);
+  };
+  ['pointerdown','keydown','scroll','touchstart','mousemove'].forEach(ev=>document.addEventListener(ev,onAdmAct,{passive:true}));
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkAdmIdle()});
+  setInterval(checkAdmIdle,15000);
   const renderAcctMenu=()=>{
     const btn=$('#acct'),menu=$('#acct-menu');
     if(!btn||!menu)return;
@@ -913,7 +945,6 @@ async function router(){
     btn.setAttribute('aria-expanded',String(!menu.hidden));
     const icGrid='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>';
     const icUser='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
-    const icKey='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>';
     const icOut='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
     menu.innerHTML=`<div class="acct-head">
         <img src="/assets/aistudio/image_1ca35161.png" alt="Logo ${esc(S.brand||'T Flora')}">
@@ -925,15 +956,8 @@ async function router(){
       </div>
       <a class="acct-item primary" href="/admin">${icGrid}<span>Quản trị</span></a>
       <a class="acct-item" href="/admin?tab=acc">${icUser}<span>Thông tin tài khoản</span></a>
-      <a class="acct-item" href="/admin?tab=pw">${icKey}<span>Đổi mật khẩu</span></a>
       <button type="button" class="acct-item danger" id="cus-logout">${icOut}<span>Đăng xuất</span></button>`;
-    $('#cus-logout')?.addEventListener('click',async()=>{
-      const t=getAdmTok(),h=t?{authorization:'Bearer '+t}:{};
-      await fetch('/api/admin/logout',{method:'POST',credentials:'same-origin',headers:h}).catch(()=>{});
-      clrAdmTok();
-      admMe=null;
-      renderAcctMenu();
-    });
+    $('#cus-logout')?.addEventListener('click',doAdmLogout);
   };
   $('#acct')?.addEventListener('click',e=>{
     if(!admMe)return;
@@ -952,9 +976,13 @@ async function router(){
   });
   (async()=>{
     try{
-      const t=getAdmTok(),h=t?{authorization:'Bearer '+t}:{};
-      const r=await fetch('/api/admin/me',{credentials:'same-origin',headers:h});
-      if(r.ok){admMe=await r.json();renderAcctMenu()}
+      const t=getAdmTok();
+      if(!t)return;
+      const last=getAdmLast();
+      if(last&&Date.now()-last>=IDLE_MS){await doAdmLogout();return}
+      const r=await fetch('/api/admin/me',{credentials:'same-origin',headers:{authorization:'Bearer '+t}});
+      if(r.ok){admMe=await r.json();setAdmLast();renderAcctMenu()}
+      else{clrAdmTok()}
     }catch{}
   })();
   save();

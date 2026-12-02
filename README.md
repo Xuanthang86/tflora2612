@@ -1,6 +1,6 @@
 # T Flora – Hoa tươi & Giỏ quà trái cây
 
-Website bán hàng chuẩn SEO, quản trị nội dung và đơn hàng cho T Flora.
+Website bán hàng chuẩn SEO, hệ thống Admin Management API phân quyền RBAC và API tích hợp AI cho thương hiệu T Flora.
 
 ## Chạy local (Node.js)
 1. Cài dependencies: `npm install`
@@ -8,32 +8,37 @@ Website bán hàng chuẩn SEO, quản trị nội dung và đơn hàng cho T Fl
 3. Chạy `npm run dev` và mở `http://localhost:3000`.
 4. Vào `/admin` → mở mục **Khởi tạo tài khoản Super Admin** để tạo tài khoản đầu tiên.
 
+## Hệ thống Phân quyền RBAC & API Quản trị
+- **Vai trò hỗ trợ**:
+  - `super_admin` (**Super Admin**): Toàn quyền hệ thống, quản lý tài khoản/phân quyền, tạo & thu hồi AI API Token, sao lưu/khôi phục JSON.
+  - `admin` (**Quản lý**): Quản trị vận hành website theo phạm vi quyền được cấp (không quản lý tài khoản Super Admin/AI Token/Backup).
+  - `product_manager` (**Quản lý sản phẩm**): Sản phẩm, danh mục, giá, tồn kho, SEO, khuyến mãi, thư viện ảnh.
+  - `content_manager` (**Quản lý nội dung**): Bài viết, xuất bản/gỡ bài, thư viện ảnh, banner, đối tác.
+  - `editor` (**Biên tập viên**): Soạn thảo & chỉnh sửa sản phẩm/bài viết nháp (không tự xuất bản hay xóa).
+  - `orders`, `content`: Các vai trò vận hành chuyên biệt tương thích ngược.
+- **Upload ảnh bảo mật phía Server (`POST /api/admin/media/upload`)**:
+  - Kiểm tra magic bytes thực tế (chỉ chấp nhận JPG/JPEG/PNG/WebP, tối đa 5MB).
+  - Khóa `IMAGEKIT_PRIVATE_KEY` chỉ sử dụng ở server/Worker, không bao giờ gửi xuống trình duyệt.
+
+## API Tích hợp AI (`/api/ai/v1/*`) & ChatGPT Actions
+- **OpenAPI 3.1 Spec**: `GET /api/ai/openapi.json`
+- **Xác thực tách biệt**: Chỉ chấp nhận AI Token dạng `tf_ai_<random>` (`Authorization: Bearer ...` hoặc `X-API-Key`). Token AI bị từ chối ở `/api/admin/*` và phiên trình duyệt bị từ chối ở `/api/ai/v1/*`.
+- **Phạm vi quyền (Scopes)**: `products:read/write/delete`, `categories:read/write/delete`, `media:read/write/delete`, `posts:read/write/publish/delete`, `orders:stats` (chỉ đọc thống kê tổng hợp, không lộ dữ liệu cá nhân khách hàng).
+- **Kết nối ChatGPT Custom GPT Actions**:
+  1. Đăng nhập **Super Admin** tại `/admin` → mở **API Token AI** → tạo token mới và chọn các Scope cho phép → sao chép token ngay lập tức.
+  2. Vào ChatGPT → **Explore GPTs** → **Create** → **Configure** → **Actions** → **Create new action** → **Import from URL**: dán `https://<ten-mien>/api/ai/openapi.json`.
+  3. Chọn **Authentication**: **API Key** → **Auth Type: Bearer** → dán token `tf_ai_...` → **Save**.
+
 ## Đưa lên Internet từ GitHub qua Cloudflare Workers + D1
 1. Tạo D1 database: `npx wrangler d1 create t-flora-db`
    - Sao chép `database_id` trả về và điền vào `wrangler.jsonc`.
 2. Chuẩn bị tài nguyên tĩnh & migrations cho Cloudflare:
-   - Chạy `npm run build` (hệ thống tự động đồng bộ `index.html`, `admin.html` vào `public/` và các file `0001_...` → `0009_...` vào `migrations/`).
+   - Chạy `npm run build` (hệ thống tự động đồng bộ `index.html`, `admin.html` vào `public/` và các file `0001_...` → `0010_...` vào `migrations/`).
    - Chạy migration lên D1 production: `npx wrangler d1 migrations apply t-flora-db --remote`.
 3. Thiết lập biến bảo mật trên Cloudflare (KHÔNG lưu vào GitHub):
-   - Đặt mã khởi tạo tài khoản Admin: `npx wrangler secret put SETUP_TOKEN` (nhập một chuỗi bí mật dài, ví dụ 32 ký tự ngẫu nhiên).
-   - Đặt khóa ImageKit (nếu dùng tải ảnh lên ImageKit): `npx wrangler secret put IMAGEKIT_PRIVATE_KEY`.
-   - Thêm biến công khai `IMAGEKIT_PUBLIC_KEY` và `IMAGEKIT_URL_ENDPOINT` trong Cloudflare Dashboard → Workers & Pages → Settings → Variables.
-4. Kết nối GitHub với Cloudflare Workers (hoặc deploy trực tiếp):
-   - Push code sạch lên GitHub (file `.gitignore` đã loại trừ `.env`, `.dev.vars`, `*.db`).
-   - Trong Cloudflare Dashboard → **Workers & Pages** → **Create** → **Import a repository** → chọn repo GitHub.
+   - Đặt mã khởi tạo tài khoản Admin: `npx wrangler secret put SETUP_TOKEN`
+   - Đặt khóa ImageKit (nếu dùng lưu trữ ảnh ImageKit): `npx wrangler secret put IMAGEKIT_PRIVATE_KEY`
+   - (Tùy chọn) Thêm biến `IMAGEKIT_PUBLIC_KEY` và `IMAGEKIT_URL_ENDPOINT` trong Cloudflare Dashboard → Workers & Pages → Settings → Variables.
+4. Kết nối GitHub với Cloudflare Workers:
+   - Push code sạch lên GitHub (`.gitignore` đã loại trừ `.env`, `.dev.vars`, `*.db`).
    - Cấu hình **Build command**: `npm run build`, **Deploy command**: `npx wrangler d1 migrations apply t-flora-db --remote && npx wrangler deploy`.
-
-## Hướng dẫn tạo tài khoản Admin sau khi đưa lên Cloudflare
-1. Mở trang quản trị tại `https://<ten-mien-cua-ban>/admin`.
-2. Ở lần truy cập đầu tiên (khi chưa có tài khoản nào trong D1):
-   - Mở mục **Khởi tạo tài khoản Super Admin (chỉ lần đầu)**.
-   - Nhập đúng chuỗi `SETUP_TOKEN` bạn đã cài bằng lệnh `npx wrangler secret put SETUP_TOKEN`.
-   - Nhập Họ tên, Email và Mật khẩu (tối thiểu 10 ký tự gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt).
-   - Nhấn **Tạo tài khoản Super Admin** (chức năng khởi tạo sẽ tự động khóa vĩnh viễn sau khi tạo xong tài khoản đầu tiên).
-3. Để tạo thêm tài khoản nhân viên (`Quản lý`, `Nhân viên đơn hàng`, `Nhân viên nội dung`):
-   - Đăng nhập bằng tài khoản **Super Admin** tại `/admin`.
-   - Chọn mục **Tài khoản** ở menu bên trái → điền Email, Họ tên, Vai trò, Mật khẩu → nhấn **Tạo tài khoản**.
-
-## Lưu ý bảo mật GitHub
-- File `.gitignore` đã loại trừ `.env`, `.env.*`, `.dev.vars`, `.wrangler/`, `*.db`, `node_modules/`.
-- Không đưa `SETUP_TOKEN`, `IMAGEKIT_PRIVATE_KEY` hoặc file `.dev.vars` lên GitHub.
