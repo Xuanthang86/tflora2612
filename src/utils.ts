@@ -792,3 +792,140 @@ export async function getHomePayload(db: D1Database, pv = false) {
     prod_links: hintsRes.results,
   };
 }
+
+const BIN_TO_BANK: Record<string, string> = {
+  '970436': 'VCB',
+  '970422': 'MB',
+  '970407': 'TCB',
+  '970415': 'ICB',
+  '970418': 'BIDV',
+  '970416': 'ACB',
+  '970405': 'VBA',
+  '970403': 'STB',
+  '970423': 'TPB',
+  '970432': 'VPB',
+  '970441': 'VIB',
+  '970437': 'HDB',
+  '970443': 'SHB',
+  '970426': 'MSB',
+  '970448': 'OCB',
+  '970431': 'EIB',
+  '970428': 'NAB',
+  '970449': 'LPB',
+  '970429': 'SCB',
+  '970414': 'OJB',
+  '970427': 'VAB',
+  '970433': 'VIETBANK',
+  '970454': 'BVB',
+};
+
+function parseEmvTlv(raw: string): { id: string; val: string }[] | null {
+  const out: { id: string; val: string }[] = [];
+  let i = 0;
+  while (i + 4 <= raw.length) {
+    const id = raw.slice(i, i + 2);
+    const lenStr = raw.slice(i + 2, i + 4);
+    if (!/^\d{2}$/.test(lenStr)) return null;
+    const len = Number(lenStr);
+    const start = i + 4;
+    if (start + len > raw.length) return null;
+    out.push({ id, val: raw.slice(start, start + len) });
+    i = start + len;
+  }
+  return i === raw.length && out.length > 0 ? out : null;
+}
+
+function encodeEmvTlv(items: { id: string; val: string }[]): string {
+  return items
+    .map((item) => {
+      const len = String(item.val.length).padStart(2, '0');
+      return `${item.id}${len}${item.val}`;
+    })
+    .join('');
+}
+
+export function crc16Ccitt(str: string): string {
+  const bytes = enc.encode(str);
+  let crc = 0xffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc ^= bytes[i] << 8;
+    for (let j = 0; j < 8; j++) {
+      crc = (crc & 0x8000) !== 0 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+
+export function parseEmvBankInfo(rawPayload: string): { bin: string; bank_code: string; bank_account: string; bank_owner: string } {
+  const raw = String(rawPayload || '').trim();
+  const empty = { bin: '', bank_code: '', bank_account: '', bank_owner: '' };
+  if (!raw.startsWith('000201')) return empty;
+  const top = parseEmvTlv(raw);
+  if (!top) return empty;
+  let bin = '';
+  let bankAccount = '';
+  const tag38 = top.find((x) => x.id === '38' || x.id === '39');
+  if (tag38) {
+    const sub = parseEmvTlv(tag38.val);
+    const t01 = sub?.find((x) => x.id === '01');
+    if (t01) {
+      const deep = parseEmvTlv(t01.val);
+      if (deep) {
+        bin = deep.find((x) => x.id === '00')?.val || '';
+        bankAccount = deep.find((x) => x.id === '01')?.val || '';
+      } else {
+        bankAccount = t01.val;
+      }
+    }
+  }
+  const owner = top.find((x) => x.id === '59')?.val || '';
+  return {
+    bin,
+    bank_code: BIN_TO_BANK[bin] || '',
+    bank_account: bankAccount,
+    bank_owner: owner,
+  };
+}
+
+export function buildDynamicEmvQr(rawPayload: string, amount: number, addInfo = ''): string {
+  const raw = String(rawPayload || '').trim();
+  if (!raw || !raw.startsWith('000201')) return '';
+  const parsed = parseEmvTlv(raw);
+  if (!parsed) return '';
+
+  const tags = parsed.filter((x) => x.id !== '63');
+  const setTag = (id: string, val: string) => {
+    const idx = tags.findIndex((x) => x.id === id);
+    if (idx >= 0) tags[idx] = { id, val };
+    else tags.push({ id, val });
+  };
+
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  if (amt > 0) {
+    setTag('01', '12');
+    if (!tags.some((x) => x.id === '53')) setTag('53', '704');
+    if (!tags.some((x) => x.id === '58')) setTag('58', 'VN');
+    setTag('54', String(amt));
+  }
+
+  const cleanInfo = norm(String(addInfo || ''))
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase()
+    .slice(0, 25);
+
+  if (cleanInfo) {
+    const existing62 = tags.find((x) => x.id === '62');
+    const sub62 = existing62 ? parseEmvTlv(existing62.val) || [] : [];
+    const filtered = sub62.filter((x) => x.id !== '08');
+    filtered.push({ id: '08', val: cleanInfo });
+    filtered.sort((a, b) => a.id.localeCompare(b.id));
+    setTag('62', encodeEmvTlv(filtered));
+  }
+
+  tags.sort((a, b) => a.id.localeCompare(b.id));
+  const bodyStr = encodeEmvTlv(tags) + '6304';
+  return bodyStr + crc16Ccitt(bodyStr);
+}
+

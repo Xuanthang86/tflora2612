@@ -1178,6 +1178,8 @@ export async function handleResourceRoutes(
       'bank_code',
       'bank_account',
       'bank_owner',
+      'bank_qr',
+      'bank_qr_payload',
       'ship_fee',
       'payments',
       'perks',
@@ -1196,8 +1198,15 @@ export async function handleResourceRoutes(
       const b = await body(req);
       const updates = ALLOWED_KEYS.filter((k) => k in b);
       if (!updates.length) return bad('Không có trường cấu hình hợp lệ để cập nhật');
+      if ('bank_qr' in b) {
+        const qrVal = normImg(b.bank_qr, true);
+        if (!isImgUrl(qrVal)) return bad('Ảnh mã QR thanh toán không hợp lệ');
+      }
       await db.batch(
-        updates.map((k) => db.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, s(b[k], 1000)))
+        updates.map((k) => {
+          const val = k === 'bank_qr' ? normImg(b[k], true) : s(b[k], 1000);
+          return db.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, val);
+        })
       );
       await record('settings.update', updates.join(','));
       const r = await db.prepare('SELECT k,v FROM settings').all<Row>();

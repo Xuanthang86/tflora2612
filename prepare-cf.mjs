@@ -19,4 +19,17 @@ for (const file of fs.readdirSync(root).filter((f) => /^[0-9]{4}_.*\.sql$/.test(
   fs.copyFileSync(path.join(root, file), path.join(migrationsDir, file));
 }
 
+const vendorDir = path.join(publicDir, 'assets', 'vendor');
+fs.mkdirSync(vendorDir, { recursive: true });
+const vendorFiles = [
+  ['node_modules/jsqr/dist/jsQR.js', 'jsqr.js'],
+  ['node_modules/qrcode-generator/dist/qrcode.js', 'qrcode.js'],
+];
+for (const [srcRel, destName] of vendorFiles) {
+  const srcPath = path.join(root, srcRel);
+  if (fs.existsSync(srcPath)) {
+    fs.copyFileSync(srcPath, path.join(vendorDir, destName));
+  }
+}
+
 console.log('Prepared Cloudflare assets (public/) and verified migrations/ directory.');

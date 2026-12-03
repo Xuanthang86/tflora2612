@@ -10,6 +10,7 @@ import {
   authAi,
   bad,
   body,
+  buildDynamicEmvQr,
   cleanProduct,
   eff,
   enc,
@@ -27,6 +28,7 @@ import {
   norm,
   normImg,
   nowVN,
+  parseEmvBankInfo,
   pbkdf2,
   PF,
   promos,
@@ -212,11 +214,14 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const st = Object.fromEntries((await db.prepare('SELECT k,v FROM settings').all<Row>()).results.map((x) => [x.k, x.v]));
     const pay = s(b.payment, 10);
     if (!String(st.payments || '').split(',').map((x: string) => x.trim()).includes(pay)) return bad('Phương thức thanh toán chưa được hỗ trợ');
-    const bankCode = s(st.bank_code, 30);
-    const bankAccount = s(st.bank_account, 50);
-    const bankOwner = s(st.bank_owner, 120);
+    const bankQr = normImg(st.bank_qr, true);
+    const bankQrPayload = s(st.bank_qr_payload, 1000);
+    const emvInfo = bankQrPayload ? parseEmvBankInfo(bankQrPayload) : { bin: '', bank_code: '', bank_account: '', bank_owner: '' };
+    const bankCode = s(st.bank_code, 30) || emvInfo.bank_code;
+    const bankAccount = s(st.bank_account, 50) || emvInfo.bank_account;
+    const bankOwner = s(st.bank_owner, 120) || emvInfo.bank_owner;
     const bankText = s(st.bank, 500);
-    const bankReady = Boolean((bankCode && bankAccount) || bankText);
+    const bankReady = Boolean((bankCode && bankAccount) || bankQr || bankQrPayload || bankText);
     if (pay === 'bank' && !bankReady) return bad('Phương thức thanh toán chưa được hỗ trợ', 400);
     let sub = 0;
     const lines: Row[] = [];
@@ -234,6 +239,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const total = sub + ship;
     const payStatus = pay === 'bank' ? 'pending' : 'unpaid';
     const code = 'TF' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + rnd(3).toUpperCase();
+    const qrEmv = pay === 'bank' && bankQrPayload ? buildDynamicEmvQr(bankQrPayload, total, code) : '';
     const qrUrl =
       pay === 'bank' && bankCode && bankAccount
         ? `https://img.vietqr.io/image/${encodeURIComponent(bankCode)}-${encodeURIComponent(bankAccount)}-compact2.jpg?amount=${total}&addInfo=${encodeURIComponent(code)}${bankOwner ? '&accountName=' + encodeURIComponent(bankOwner) : ''}`
@@ -274,7 +280,9 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         total,
         payment: pay,
         payment_status: payStatus,
+        qr_emv: qrEmv,
         qr_url: qrUrl,
+        bank_qr: pay === 'bank' ? bankQr : '',
         bank_code: bankCode,
         bank_account: bankAccount,
         bank_owner: bankOwner,
@@ -1136,6 +1144,8 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       'bank_code',
       'bank_account',
       'bank_owner',
+      'bank_qr',
+      'bank_qr_payload',
       'ship_fee',
       'payments',
       'perks',
@@ -1144,7 +1154,18 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       'policy_privacy',
       'policy_terms',
     ];
-    await db.batch(ks.filter((k) => k in b).map((k) => db.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, s(b[k], 1000))));
+    if ('bank_qr' in b) {
+      const qrVal = normImg(b.bank_qr, true);
+      if (!isImgUrl(qrVal)) return bad('Ảnh mã QR thanh toán không hợp lệ');
+    }
+    await db.batch(
+      ks
+        .filter((k) => k in b)
+        .map((k) => {
+          const val = k === 'bank_qr' ? normImg(b[k], true) : s(b[k], 1000);
+          return db.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, val);
+        })
+    );
     await log(env, us, 'settings.update', '');
     return J({ ok: true });
   }

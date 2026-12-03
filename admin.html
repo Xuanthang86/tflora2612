@@ -66,30 +66,51 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 }
 #a #sd-backdrop{display:none;position:fixed;inset:var(--tb-h,60px) 0 0 0;z-index:50;background:rgba(18,26,21,.44);backdrop-filter:blur(2px)}
 #a #sd-backdrop.open{display:block}
-#a .ft{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);padding:16px clamp(14px,2.5vw,28px) 12px;font-size:13px;line-height:1.45;color:var(--ink)}
+#a .ft{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);padding:18px clamp(14px,2.5vw,28px) 12px;font-size:13px;line-height:1.45;color:var(--ink)}
 #a .foot-wrap{max-width:1320px;margin:0 auto;width:100%}
-#a .foot-grid{display:grid;grid-template-columns:1fr 1fr 1.45fr;gap:12px 22px;align-items:center}
-#a .foot-brand{display:flex;align-items:center;gap:10px}
-#a .foot-brand img{width:34px;height:34px;border-radius:50%;object-fit:cover;border:1px solid var(--line);flex-shrink:0}
-#a .foot-brand b{color:var(--leaf-d);font-family:'Playfair Display',serif;font-size:16px}
-#a .foot-grid p{margin:2px 0 0;color:var(--mut)}
-#a .foot-right{display:flex;flex-direction:column;align-items:flex-end;gap:7px}
-#a .foot-social{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center}
+#a .foot-grid{display:grid;grid-template-columns:minmax(260px,1.15fr) minmax(0,1.55fr);gap:12px 24px;align-items:center}
+#a .foot-brand-col{display:flex;flex-direction:column;gap:6px;min-width:0}
+#a .foot-brand{display:flex;align-items:center;gap:12px;min-width:0}
+#a .foot-brand img{width:42px;height:42px;border-radius:50%;object-fit:cover;border:1px solid var(--line);flex-shrink:0}
+#a .foot-brand>div{min-width:0}
+#a .foot-brand b{display:block;color:var(--leaf-d);font-family:'Playfair Display',serif;font-size:20px;line-height:1.2}
+#a .foot-brand p{margin:2px 0 0;color:var(--mut);font-size:13.5px;line-height:1.4}
+#a .foot-info{color:var(--ink);font-size:13px;line-height:1.55;padding-left:54px}
+#a .foot-right{display:flex;flex-direction:column;align-items:flex-end;gap:7px;min-width:0}
+#a .foot-social{display:flex;flex-wrap:nowrap;gap:6px;justify-content:flex-end;align-items:center}
 #a .foot-links{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
-#a .foot-link-row{display:flex;flex-wrap:nowrap;gap:6px;justify-content:flex-end;align-items:center}
+#a .foot-link-row{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center}
 #a .foot-social a,#a .foot-links a{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:7px;background:#fff;border:1px solid var(--line);color:var(--leaf-d);font-weight:600;font-size:12.5px;white-space:nowrap;text-decoration:none;transition:background .15s,border-color .15s,color .15s}
 #a .foot-social a:hover,#a .foot-links a:hover{background:var(--leaf);border-color:var(--leaf);color:#fff}
 #a .foot-copy{grid-column:1/-1;text-align:center;font-weight:700;color:var(--leaf-d);font-size:12.5px;padding-top:10px;border-top:1px solid var(--line)}
 @media(max-width:1023px){
-  #a .foot-grid{grid-template-columns:1fr;text-align:center;justify-items:center}
-  #a .foot-brand,#a .foot-info{justify-content:center;text-align:center}
-  #a .foot-right{align-items:center;width:100%}
-  #a .foot-social,#a .foot-links{justify-content:center;align-items:center;width:100%}
-  #a .foot-link-row{justify-content:center;flex-wrap:nowrap}
+  #a .foot-grid{grid-template-columns:minmax(210px,1fr) minmax(0,1.35fr);gap:10px 16px;align-items:center;text-align:left;justify-items:stretch}
+  #a .foot-brand{justify-content:flex-start;text-align:left}
+  #a .foot-brand img{width:36px;height:36px}
+  #a .foot-brand b{font-size:16.5px}
+  #a .foot-brand p{font-size:12px}
+  #a .foot-info{font-size:12px;text-align:left;padding-left:48px}
+  #a .foot-right{align-items:flex-end;width:100%}
+  #a .foot-social{justify-content:flex-end}
+  #a .foot-links{align-items:flex-end;width:100%}
+  #a .foot-link-row{justify-content:flex-end;flex-wrap:wrap;gap:5px}
+  #a .foot-social a,#a .foot-links a{padding:4px 8px;font-size:11.5px}
 }
-@media(max-width:600px){
-  #a .foot-link-row{flex-wrap:wrap;max-width:100%}
-  #a .foot-links a{font-size:clamp(11px,3vw,12px);padding:4px 8px}
+@media(max-width:760px){
+  #a .ft{padding:14px 14px 12px}
+  #a .foot-grid{grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);gap:8px 10px;align-items:start;text-align:left;justify-items:stretch}
+  #a .foot-brand-col{gap:4px}
+  #a .foot-brand{gap:7px;max-width:165px;align-items:flex-start}
+  #a .foot-brand img{width:28px;height:28px;margin-top:2px}
+  #a .foot-brand b{font-size:14px}
+  #a .foot-brand p{font-size:11px;line-height:1.35}
+  #a .foot-right{grid-column:2;grid-row:1;align-items:flex-end;gap:5px;width:100%}
+  #a .foot-social{flex-wrap:nowrap;gap:4px;justify-content:flex-end}
+  #a .foot-social a{padding:4px 7px;font-size:11px;gap:3px}
+  #a .foot-links{align-items:flex-end;gap:4px;width:100%}
+  #a .foot-link-row{flex-wrap:wrap;justify-content:flex-end;gap:4px;max-width:100%}
+  #a .foot-links a{font-size:10.5px;padding:3px 7px}
+  #a .foot-info{padding-left:0;font-size:11.5px;text-align:left;padding-top:2px}
 }
 
 /* Page Header inside main */
@@ -204,7 +225,20 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a table{display:table;width:100%;min-width:640px;border-collapse:collapse}
 #a th{background:var(--stone);color:var(--leaf-d);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 #a td{padding:11px 12px;border-bottom:1px solid #f0ebe3;text-align:left;vertical-align:middle;font-variant-numeric:tabular-nums;font-size:13.5px}
-#a th.col-act,#a td.col-act{width:1%;white-space:nowrap;text-align:left}
+#a th:first-child,#a td:first-child{padding-left:16px}
+#a th:last-child,#a td:last-child{padding-right:24px}
+#a th.col-act,#a td.col-act{width:1%;white-space:nowrap;text-align:left;padding-right:24px}
+#a .perks-box{display:flex;flex-direction:column;gap:8px;align-self:stretch}
+#a .perks-rows{display:grid;gap:8px}
+#a .perk-row{display:flex;align-items:center;gap:8px}
+#a .perk-row input{flex:1}
+#a .perk-rm{width:38px;min-width:38px;padding:7px 0;font-size:17px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+#a .ai-tbl td{font-size:14.5px;line-height:1.5}
+#a .ai-tok-name{font-size:15px}
+#a .ai-tok-pref{font-size:13.5px}
+#a .ai-tok-by,#a .ai-meta{font-size:14px;line-height:1.55;color:var(--ink)}
+#a .ai-tbl .scope-list .bd{font-size:13px;padding:4px 9px}
+#a .usr-sess{font-size:14.5px;line-height:1.55;color:var(--ink)}
 #a th.col-title-wide,#a td.col-title-wide{min-width:220px}
 #a .nowrap-ts{width:1%;white-space:nowrap}
 #a .nowrap-col{width:1%;white-space:nowrap}
@@ -415,19 +449,25 @@ const extUrl=(raw,kind)=>{
   return'https://'+v;
 };
 let siteCfg={};
-const IC_FB='<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 22v-8h2.7l.4-3h-3.1V9.1c0-.9.3-1.5 1.6-1.5h1.6V4.9c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1V11H7.7v3h2.6v8h3.2z"/></svg>';
-const IC_TT='<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.6 6.7a4.9 4.9 0 0 1-3.1-2.8V3h-3.2v12.2a2.9 2.9 0 1 1-2-2.7V9.2a6.1 6.1 0 1 0 5.2 6V9a8 8 0 0 0 4.6 1.5V7.3c-.5 0-1-.2-1.5-.6z"/></svg>';
+const IC_ZALO_MONO='<svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 6C13.5 6 5 13.4 5 22.6c0 4.8 2.3 9.1 6.1 12.1-.3 2.3-1.1 4.4-2.3 5.8-.3.4 0 .9.5.8 2.9-.4 5.9-1.6 7.9-2.8 2.1.6 4.4.9 6.8.9 10.5 0 19-7.4 19-16.8S34.5 6 24 6z" fill="#0068ff"/><text x="24" y="28" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-weight="800" font-size="13.5" letter-spacing="-0.4" fill="#fff">Zalo</text></svg>';
+const IC_FB='<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>';
+const IC_TT='<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.87a8.28 8.28 0 0 0 4.76 1.5V6.92a4.83 4.83 0 0 1-1-.23z"/></svg>';
+const zaloHref=z=>{const v=String(z||'').trim();if(!v)return'';return /^https?:\/\//i.test(v)?v:'https://zalo.me/'+v.replace(/\s+/g,'')};
 function renderAdminFooter(st=siteCfg){
   const el=$('#adm-foot');if(!el)return;
   const S=st&&typeof st==='object'?st:{};
   const brand=S.brand||'T Flora';
-  const ph=String(S.phone||'').trim();
-  const fbHref=extUrl(S.facebook,'fb'),ttHref=extUrl(S.tiktok,'tiktok');
+  const ph=String(S.phone||'0357377164').trim();
+  const em=String(S.email||'tflora2612@gmail.com').trim();
+  const zlHref=zaloHref(S.zalo),fbHref=extUrl(S.facebook,'fb'),ttHref=extUrl(S.tiktok,'tiktok');
   const yr=(()=>{const y=new Date().getFullYear();return y>2026?'2026-'+y:'2026'})();
-  el.innerHTML=`<div class="foot-brand"><img src="/assets/aistudio/image_1ca35161.png" alt="Logo ${esc(brand)}"><div><b>${esc(brand)}</b><p>${esc(S.tagline||'Hoa tươi và giỏ quà trái cây, chọn kỹ từng sản phẩm')}</p></div></div>
-    <div class="foot-info">${ph?`Hotline: <b>${esc(ph)}</b> · `:''}${S.hours?esc(S.hours):''}${S.email?`<br>Email: <b>${esc(S.email)}</b>`:''}${S.address?` · ${esc(S.address)}`:''}</div>
+  const infoHtml=`${ph?`Hotline: <b>${esc(ph)}</b>${S.hours||S.address?' · ':''}`:''}${S.hours?esc(S.hours):''}${em?`${ph||S.hours?'<br>':''}Email: <b>${esc(em)}</b>`:''}${S.address?` · ${esc(S.address)}`:''}`;
+  el.innerHTML=`<div class="foot-brand-col">
+      <div class="foot-brand"><img src="/assets/aistudio/image_1ca35161.png" alt="Logo ${esc(brand)}"><div><b>${esc(brand)}</b><p>${esc(S.tagline||'Hoa tươi và giỏ quà trái cây, chọn kỹ từng sản phẩm')}</p></div></div>
+      ${infoHtml?`<div class="foot-info">${infoHtml}</div>`:''}
+    </div>
     <div class="foot-right">
-      <div class="foot-social">${fbHref?`<a href="${esc(fbHref)}" target="_blank" rel="noopener noreferrer">${IC_FB}<span>Fanpage</span></a>`:`<a href="#" onclick="goTab('set');return false">${IC_FB}<span>Fanpage</span></a>`}${ttHref?`<a href="${esc(ttHref)}" target="_blank" rel="noopener noreferrer">${IC_TT}<span>TikTok</span></a>`:`<a href="#" onclick="goTab('set');return false">${IC_TT}<span>TikTok</span></a>`}<a href="${esc(cusUrl('/tra-cuu'))}" target="_blank" rel="noopener noreferrer">Tra cứu đơn</a></div>
+      <div class="foot-social">${zlHref?`<a href="${esc(zlHref)}" target="_blank" rel="noopener noreferrer">${IC_ZALO_MONO}<span>Zalo</span></a>`:`<a href="#" onclick="goTab('set');return false">${IC_ZALO_MONO}<span>Zalo</span></a>`}${fbHref?`<a href="${esc(fbHref)}" target="_blank" rel="noopener noreferrer">${IC_FB}<span>Fanpage</span></a>`:`<a href="#" onclick="goTab('set');return false">${IC_FB}<span>Fanpage</span></a>`}${ttHref?`<a href="${esc(ttHref)}" target="_blank" rel="noopener noreferrer">${IC_TT}<span>TikTok</span></a>`:`<a href="#" onclick="goTab('set');return false">${IC_TT}<span>TikTok</span></a>`}</div>
       <div class="foot-links">
         <div class="foot-link-row"><a href="${esc(cusUrl('/chinh-sach/shipping'))}" target="_blank" rel="noopener noreferrer">Chính sách giao hàng</a><a href="${esc(cusUrl('/chinh-sach/return'))}" target="_blank" rel="noopener noreferrer">Chính sách đổi trả và khiếu nại</a></div>
         <div class="foot-link-row"><a href="${esc(cusUrl('/chinh-sach/privacy'))}" target="_blank" rel="noopener noreferrer">Chính sách bảo mật</a><a href="${esc(cusUrl('/chinh-sach/terms'))}" target="_blank" rel="noopener noreferrer">Điều khoản sử dụng</a></div>
@@ -698,7 +738,7 @@ const loadLogoOverlay=()=>{
     const im=new Image();
     im.onload=()=>resolve(im);
     im.onerror=()=>resolve(null);
-    im.src='/assets/images/tflora-logo-nobg.png';
+    im.src='/assets/aistudio/image_1ca35161.png';
   });
   return _tfLogoPromise;
 };
@@ -725,10 +765,14 @@ const prepImageFile=(file,opts={})=>new Promise(resolve=>{
       if(logoImg&&logoImg.naturalWidth){
         const logoSize=Math.max(44,Math.min(180,Math.round(dw*0.2)));
         const pad=Math.max(8,Math.round(dw*0.022));
+        const lx=dw-logoSize-pad,ly=pad;
         ctx.save();
         ctx.shadowColor='rgba(255,255,255,0.85)';
         ctx.shadowBlur=6;
-        ctx.drawImage(logoImg,dw-logoSize-pad,pad,logoSize,logoSize);
+        ctx.beginPath();
+        ctx.arc(lx+logoSize/2,ly+logoSize/2,logoSize/2,0,Math.PI*2);
+        ctx.clip();
+        ctx.drawImage(logoImg,lx,ly,logoSize,logoSize);
         ctx.restore();
       }
     }
@@ -879,12 +923,7 @@ async function openMediaPicker(opts={}){
       const on=selected.has(m.url);
       return`<div class="mp-item ${on?'sel':''}" data-u="${esc(m.url)}" data-alt="${esc(m.alt||m.filename)}">
         <img src="${esc(m.url)}" alt="${esc(m.alt||m.filename)}">
-        <b style="font-size:12px;word-break:break-all;line-height:1.25">${esc(m.filename)}</b>
-        <div class="row" style="gap:4px">
-          ${m.is_owner_photo!==0?'<span class="bd">Ảnh shop</span>':'<span class="bd mut">Ảnh phụ</span>'}
-          <span class="bd mut">${esc(USAGE_LABELS[m.usage_type||'general']||'Chung')}</span>
-        </div>
-        ${m.category_name?`<small>${esc(m.category_name)}</small>`:''}
+        ${m.alt?`<b style="font-size:12px;word-break:break-word;line-height:1.25">${esc(m.alt)}</b>`:''}
       </div>`;
     }).join('')||'<p style="grid-column:1/-1">Không tìm thấy ảnh phù hợp trong thư viện.</p>';
     box.querySelectorAll('.mp-item').forEach(el=>el.onclick=()=>{
@@ -924,7 +963,7 @@ function checkIdle(){
   if(!me||window.PREVIEW)return false;
   const last=getLast();
   if(last&&Date.now()-last>=IDLE_MS){
-    forceLogout('Phiên đăng nhập đã tự động đăng xuất sau 40 phút không thao tác.');
+    forceLogout('');
     return true;
   }
   return false;
@@ -1194,15 +1233,7 @@ async media(editId){
     </div>
     <div class="gal">${(data.items||[]).map(m=>`<div class="gi" data-id="${m.id}">
       <img src="${esc(m.url)}" alt="${esc(m.alt||m.filename)}">
-      <div>
-        <b style="font-size:12.5px;word-break:break-all">${esc(m.alt||m.filename)}</b>
-        <div class="row" style="gap:4px;margin-top:4px">
-          ${m.is_owner_photo!==0?'<span class="bd">Ảnh thật shop</span>':'<span class="bd mut">Ảnh phụ</span>'}
-          <span class="bd mut">${esc(USAGE_LABELS[m.usage_type||'general']||'Chung')}</span>
-          ${m.category_name?`<span class="bd mut">${esc(m.category_name)}</span>`:''}
-        </div>
-        <small>${Math.round((m.size||0)/1024)}KB${m.alt?' · '+esc(m.filename):''}</small>
-      </div>
+      ${m.alt?`<div><b style="font-size:13px;word-break:break-word">${esc(m.alt)}</b></div>`:''}
       <div class="row">
         <button type="button" class="g" data-a="cp" data-u="${esc(m.url)}">Copy URL</button>
         ${canEd?'<button type="button" class="g" data-a="ed">Chỉnh sửa</button>':''}
@@ -1701,7 +1732,7 @@ async usr(editId){
     <td><b>${esc(u.email)}</b><br><small>${esc(u.name||'—')}</small></td>
     <td><span class="bd">${esc(RL[u.role]||u.role)}</span><br><small>${(u.effective_permissions||[]).length} quyền${u.permissions&&u.permissions.startsWith('[')?' (tùy chỉnh)':''}</small></td>
     <td>${u.locked?'<span class="bd dg">Đã khóa</span>':'<span class="bd">Hoạt động</span>'}</td>
-    <td><small>${u.active_sessions||0} phiên đang mở<br>${u.last_login_at?'Đăng nhập: '+esc(fmtDateTimeVN(u.last_login_at)):'Chưa đăng nhập'}</small></td>
+    <td><div class="usr-sess">${u.active_sessions||0} phiên đang mở<br>${u.last_login_at?'Đăng nhập: '+esc(fmtDateTimeVN(u.last_login_at)):'Chưa đăng nhập'}</div></td>
     <td class="col-act"><div class="row">
       ${canManageUser(u)?'<button class="g" data-a="ed">Phân quyền</button>':''}
       ${canManageUser(u)&&u.email!==me.email?(u.locked?'<button class="g" data-a="ul">Mở khóa</button>':'<button class="g" data-a="lk">Khóa</button>'):''}
@@ -1788,12 +1819,12 @@ async ai(){
     </div>
     <div class="f-act"><button>Tạo AI Token</button><span id="aio"></span></div>
   </form>
-  <div class="tw"><table><thead><tr><th>Tên & Prefix</th><th>Scopes</th><th>Giới hạn / Hạn dùng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${tokens.map(t=>`<tr data-id="${t.id}">
-    <td style="min-width:170px"><b>${esc(t.name)}</b><br><code>${esc(t.prefix)}</code><br><small style="white-space:nowrap">Tạo bởi ${esc(t.created_by||'—')}</small></td>
+  <div class="tw"><table class="ai-tbl"><thead><tr><th>Tên & Prefix</th><th>Scopes</th><th>Giới hạn / Hạn dùng</th><th>Trạng thái</th><th class="col-act">Thao tác</th></tr></thead><tbody>${tokens.map(t=>`<tr data-id="${t.id}">
+    <td style="min-width:190px"><b class="ai-tok-name">${esc(t.name)}</b><br><code class="ai-tok-pref">${esc(t.prefix)}</code><div class="ai-tok-by">Tạo bởi ${esc(t.created_by||'—')}</div></td>
     <td><div class="scope-list">${(t.scopes||[]).map(s=>`<span class="bd mut">${esc(s)}</span>`).join('')}</div></td>
-    <td style="min-width:140px"><small>${t.rate_limit_per_min||60} req/phút<br>${t.expires_at&&Number(t.expires_at)>0?'Hết hạn: '+new Date(Number(t.expires_at)).toLocaleDateString('vi-VN'):'Không giới hạn'}<br>${t.last_used_at?'Dùng gần nhất: '+esc(fmtDateTimeVN(t.last_used_at)):'Chưa sử dụng'}</small></td>
+    <td style="min-width:170px"><div class="ai-meta">${t.rate_limit_per_min||60} req/phút<br>${t.expires_at&&Number(t.expires_at)>0?'Hết hạn: '+new Date(Number(t.expires_at)).toLocaleDateString('vi-VN'):'Không giới hạn'}<br>${t.last_used_at?'Dùng gần nhất: '+esc(fmtDateTimeVN(t.last_used_at)):'Chưa sử dụng'}</div></td>
     <td>${t.active?'<span class="bd">Đang bật</span>':'<span class="bd dg">Đã thu hồi</span>'}</td>
-    <td><div class="row">
+    <td class="col-act"><div class="row">
       ${t.active?'<button class="g" data-a="rv">Thu hồi</button>':'<button class="g" data-a="on">Kích hoạt lại</button>'}
       <button class="g" data-a="dl">Xóa</button>
     </div></td>
@@ -2217,30 +2248,202 @@ async set(){
   const canW=can('settings.write');
   const s=await refSettings();
   if(vt!==viewTok)return;
-  const fields=[
-    ['brand','Tên thương hiệu','set-c2'],
-    ['tagline','Khẩu hiệu','set-c4'],
-    ['phone','Hotline','set-c2'],
-    ['zalo','Số Zalo','set-c2'],
-    ['email','Email','set-c2'],
-    ['facebook','Link Fanpage (Facebook)','set-c3'],
-    ['tiktok','Link TikTok','set-c3'],
-    ['address','Địa chỉ','set-c4'],
-    ['hours','Giờ hoạt động','set-c2'],
-    ['bank_code','Mã ngân hàng VietQR (VD: VCB, MB, TCB, ACB, BIDV)','set-c2'],
-    ['bank_account','Số tài khoản nhận tiền','set-c2'],
-    ['bank_owner','Tên chủ tài khoản (không dấu)','set-c2'],
-    ['bank','Thông tin chuyển khoản bổ sung','set-c4'],
-    ['ship_fee','Phí giao hàng (đ)','set-c2'],
-    ['perks','Thông tin nổi bật trên trang chủ (cách nhau bằng dấu |)','set-c8'],
-    ['payments','Phương thức thanh toán (cod, bank — cách nhau bằng dấu phẩy)','set-c4'],
-    ['policy_shipping','Chính sách giao hàng','set-c6'],
-    ['policy_return','Chính sách đổi trả và khiếu nại','set-c6'],
-    ['policy_privacy','Chính sách bảo mật','set-c6'],
-    ['policy_terms','Điều khoản sử dụng','set-c6']
-  ];
-  $('#v').innerHTML=`${pageHd('Cấu hình cửa hàng','Cập nhật thông tin liên hệ, mạng xã hội, thanh toán VietQR, phí giao hàng và các chính sách.')}<form class="f f-set" id="sf">${fields.map(([k,t,cls])=>`<label class="${cls}">${t}${k.startsWith('policy_')?`<textarea name="${k}" rows="4" ${canW?'':'disabled'}>${esc(s[k])}</textarea>`:`<input name="${k}" value="${esc(s[k])}" ${canW?'':'disabled'}>`}</label>`).join('')}${canW?'<div class="f-act"><button>Lưu cấu hình</button></div>':''}</form>`;
-  if(canW)$('#sf').onsubmit=async e=>{e.preventDefault();const payload=Object.fromEntries(new FormData(e.target));try{await call('/api/admin/settings','PUT',payload);invRef('settings');siteCfg={...siteCfg,...payload};resetDirty();renderAdminFooter(siteCfg);toast('Đã lưu cấu hình')}catch(x){toast(x.message,'err')}};
+  const perksArr=String(s.perks||'').split('|').map(x=>x.trim()).filter(Boolean);
+  if(!perksArr.length)perksArr.push('');
+  const fieldHtml=(k,t,cls)=>`<label class="${cls}">${t}${k.startsWith('policy_')?`<textarea name="${k}" rows="4" ${canW?'':'disabled'}>${esc(s[k])}</textarea>`:`<input name="${k}" value="${esc(s[k])}" ${canW?'':'disabled'}>`}</label>`;
+  const rowHtml=val=>`<div class="perk-row"><input type="text" class="perk-inp" value="${esc(val)}" placeholder="VD: Miễn phí giao hàng đơn từ 900.000đ" ${canW?'':'disabled'}>${canW?'<button type="button" class="g perk-rm" title="Xóa dòng" aria-label="Xóa dòng">×</button>':''}</div>`;
+  const qrImgVal=normImgClient(s.bank_qr||'',true);
+  const qrPayloadVal=String(s.bank_qr_payload||'').trim();
+  const qrStatusMsg=qrPayloadVal
+    ?(qrPayloadVal.startsWith('000201')
+      ?'Đã nhận diện mã QR chuẩn VietQR — khi khách quét thanh toán sẽ tự động hiển thị đúng tổng số tiền đơn hàng.'
+      :'Đã đọc nội dung từ ảnh mã QR.')
+    :(qrImgVal
+      ?'Đã lưu ảnh mã QR tĩnh (nếu muốn tự động điền số tiền theo đơn hàng, hãy tải ảnh QR chuẩn VietQR rõ nét hoặc điền Mã ngân hàng + Số tài khoản ở trên).'
+      :'Chưa có ảnh mã QR thanh toán. Hỗ trợ tải ảnh từ máy tính hoặc chọn từ Thư viện.');
+  $('#v').innerHTML=`${pageHd('Cấu hình cửa hàng','Cập nhật thông tin liên hệ, mạng xã hội, thanh toán QR / VietQR, phí giao hàng và các chính sách.')}<form class="f f-set" id="sf">
+    ${fieldHtml('brand','Tên thương hiệu','set-c2')}
+    ${fieldHtml('tagline','Khẩu hiệu','set-c4')}
+    ${fieldHtml('phone','Hotline','set-c2')}
+    ${fieldHtml('zalo','Số Zalo','set-c2')}
+    ${fieldHtml('email','Email','set-c2')}
+    ${fieldHtml('facebook','Link Fanpage (Facebook)','set-c3')}
+    ${fieldHtml('tiktok','Link TikTok','set-c3')}
+    ${fieldHtml('address','Địa chỉ','set-c4')}
+    ${fieldHtml('hours','Giờ hoạt động','set-c2')}
+    ${fieldHtml('bank_code','Mã ngân hàng VietQR (VD: VCB, MB, TCB, ACB, BIDV)','set-c2')}
+    ${fieldHtml('bank_account','Số tài khoản nhận tiền','set-c2')}
+    ${fieldHtml('bank_owner','Tên chủ tài khoản (không dấu)','set-c2')}
+    ${fieldHtml('bank','Thông tin chuyển khoản bổ sung','set-c4')}
+    ${fieldHtml('ship_fee','Phí giao hàng (đ)','set-c2')}
+    <div class="img-field-card set-full">
+      <div class="img-field-grid">
+        <label>Ảnh mã QR thanh toán (tự động gắn tổng tiền đơn hàng khi khách quét)
+          <div class="row"><input name="bank_qr" id="set-qr-url" value="${esc(qrImgVal)}" placeholder="https://... hoặc tải ảnh mã QR" style="flex:1" ${canW?'':'disabled'}>${canW?'<button type="button" class="g" id="set-qr-pick">Chọn từ Thư viện</button>':''}</div>
+        </label>
+        <label>Tải ảnh mã QR từ thiết bị<input type="file" id="set-qr-fi" accept="image/jpeg,image/png,image/webp" ${canW?'':'disabled'}></label>
+      </div>
+      <input type="hidden" name="bank_qr_payload" id="set-qr-payload" value="${esc(qrPayloadVal)}">
+      <div class="img-field-prev">
+        <img id="set-qr-prev" src="${esc(qrImgVal)}" alt="Mã QR thanh toán" style="${qrImgVal?'width:110px;height:110px;max-height:110px;object-fit:contain':'display:none'}">
+        <div style="flex:1;min-width:220px;display:grid;gap:6px">
+          <small id="set-qr-note" style="color:var(--mut);font-size:13px">${esc(qrStatusMsg)}</small>
+          ${canW?`<div class="row"><button type="button" class="g" id="set-qr-clr" style="${qrImgVal||qrPayloadVal?'':'display:none'}">Xóa mã QR</button></div>`:''}
+        </div>
+      </div>
+    </div>
+    <div class="set-c8 perks-box">
+      <span class="lbl-t" style="font-size:13px;font-weight:600;color:#455249">Thông tin nổi bật trên trang chủ</span>
+      <input type="hidden" name="perks" id="perks-hid" value="${esc(s.perks||'')}">
+      <div id="perks-rows" class="perks-rows">${perksArr.map(rowHtml).join('')}</div>
+      ${canW?'<button type="button" class="g" id="add-perk" style="align-self:flex-start">+ Thêm dòng</button>':''}
+    </div>
+    ${fieldHtml('payments','Phương thức thanh toán (cod, bank — cách nhau bằng dấu phẩy)','set-c4')}
+    ${fieldHtml('policy_shipping','Chính sách giao hàng','set-c6')}
+    ${fieldHtml('policy_return','Chính sách đổi trả và khiếu nại','set-c6')}
+    ${fieldHtml('policy_privacy','Chính sách bảo mật','set-c6')}
+    ${fieldHtml('policy_terms','Điều khoản sử dụng','set-c6')}
+    ${canW?'<div class="f-act"><button>Lưu cấu hình</button></div>':''}
+  </form>`;
+
+  const perksHid=$('#perks-hid'),perksBox=$('#perks-rows');
+  const syncPerks=()=>{
+    if(!perksHid||!perksBox)return;
+    const vals=[...perksBox.querySelectorAll('.perk-inp')].map(i=>i.value.replace(/\|/g,' ').trim()).filter(Boolean);
+    perksHid.value=vals.join('|');
+  };
+  if(perksBox){
+    perksBox.oninput=()=>{syncPerks();markDirty()};
+    perksBox.onclick=e=>{
+      const rm=e.target.closest('.perk-rm');
+      if(!rm)return;
+      const rows=perksBox.querySelectorAll('.perk-row');
+      if(rows.length<=1){
+        const inp=rows[0]?.querySelector('.perk-inp');
+        if(inp){inp.value='';inp.focus()}
+      }else{
+        rm.closest('.perk-row')?.remove();
+      }
+      syncPerks();
+      markDirty();
+    };
+  }
+  if($('#add-perk'))$('#add-perk').onclick=()=>{
+    perksBox.insertAdjacentHTML('beforeend',rowHtml(''));
+    const inps=perksBox.querySelectorAll('.perk-inp');
+    inps[inps.length-1]?.focus();
+    markDirty();
+  };
+
+  const ensureJsQr=()=>new Promise((resolve,reject)=>{
+    if(typeof window.jsQR==='function')return resolve(window.jsQR);
+    const sc=document.createElement('script');
+    sc.src='/assets/vendor/jsqr.js';
+    sc.onload=()=>typeof window.jsQR==='function'?resolve(window.jsQR):reject(new Error('QR decoder load error'));
+    sc.onerror=()=>reject(new Error('QR decoder load error'));
+    document.head.appendChild(sc);
+  });
+
+  const decodeQrFromImage=async imgSource=>{
+    try{
+      if('BarcodeDetector' in window){
+        const bd=new window.BarcodeDetector({formats:['qr_code']});
+        const det=await bd.detect(imgSource).catch(()=>[]);
+        if(det&&det[0]&&det[0].rawValue)return String(det[0].rawValue).trim();
+      }
+    }catch{}
+    try{
+      const jsQR=await ensureJsQr();
+      const w=imgSource.naturalWidth||imgSource.videoWidth||imgSource.width||0;
+      const h=imgSource.naturalHeight||imgSource.videoHeight||imgSource.height||0;
+      if(!w||!h)return'';
+      const maxDim=900,scale=Math.max(w,h)>maxDim?maxDim/Math.max(w,h):1;
+      const cw=Math.max(1,Math.round(w*scale)),ch=Math.max(1,Math.round(h*scale));
+      const c=document.createElement('canvas');c.width=cw;c.height=ch;
+      const ctx=c.getContext('2d');
+      ctx.fillStyle='#ffffff';ctx.fillRect(0,0,cw,ch);
+      ctx.drawImage(imgSource,0,0,cw,ch);
+      const idata=ctx.getImageData(0,0,cw,ch);
+      const res=jsQR(idata.data,cw,ch,{inversionAttempts:'attemptBoth'});
+      return res&&res.data?String(res.data).trim():'';
+    }catch{return''}
+  };
+
+  const decodeQrFromSrc=src=>new Promise(resolve=>{
+    if(!src)return resolve('');
+    const im=new Image();
+    if(!src.startsWith('data:')&&!src.startsWith('blob:'))im.crossOrigin='anonymous';
+    im.onload=async()=>resolve(await decodeQrFromImage(im));
+    im.onerror=()=>resolve('');
+    im.src=src;
+  });
+
+  const qrUrlEl=$('#set-qr-url'),qrPayEl=$('#set-qr-payload'),qrPrev=$('#set-qr-prev'),qrNote=$('#set-qr-note'),qrClr=$('#set-qr-clr');
+  const updateQrPreview=(url,payload='')=>{
+    if(qrPrev){
+      if(url){qrPrev.src=url;qrPrev.style.display='block';qrPrev.style.width='110px';qrPrev.style.height='110px';qrPrev.style.maxHeight='110px';qrPrev.style.objectFit='contain'}
+      else qrPrev.style.display='none';
+    }
+    if(qrClr)qrClr.style.display=(url||payload)?'':'none';
+    if(qrNote){
+      if(payload&&payload.startsWith('000201'))qrNote.textContent='Đã nhận diện mã QR chuẩn VietQR — khi khách quét thanh toán sẽ tự động hiển thị đúng tổng số tiền đơn hàng.';
+      else if(payload)qrNote.textContent='Đã đọc dữ liệu từ mã QR.';
+      else if(url)qrNote.textContent='Đã chọn ảnh mã QR (chưa đọc được dữ liệu VietQR từ ảnh; nếu cần hiển thị tổng tiền tự động, hãy chọn ảnh QR rõ nét hoặc nhập Mã ngân hàng + STK).';
+      else qrNote.textContent='Chưa có ảnh mã QR thanh toán. Hỗ trợ tải ảnh từ máy tính hoặc chọn từ Thư viện.';
+    }
+  };
+
+  if(qrUrlEl){
+    let qrT=0;
+    qrUrlEl.oninput=()=>{
+      const u=normImgClient(qrUrlEl.value,true);
+      updateQrPreview(u,qrPayEl?.value||'');
+      clearTimeout(qrT);
+      qrT=setTimeout(async()=>{
+        if(!u){if(qrPayEl)qrPayEl.value='';updateQrPreview('','');return}
+        const raw=await decodeQrFromSrc(u);
+        if(qrPayEl&&raw)qrPayEl.value=raw;
+        updateQrPreview(u,raw||qrPayEl?.value||'');
+      },350);
+    };
+  }
+  if($('#set-qr-pick'))$('#set-qr-pick').onclick=()=>openMediaPicker({usage:'general',onSelect:async url=>{
+    const u=normImgClient(url,true);
+    if(qrUrlEl)qrUrlEl.value=u;
+    if(qrNote)qrNote.textContent='Đang đọc dữ liệu mã QR...';
+    const raw=await decodeQrFromSrc(u);
+    if(qrPayEl)qrPayEl.value=raw;
+    updateQrPreview(u,raw);
+    markDirty();
+    toast(raw&&raw.startsWith('000201')?'Đã chọn mã QR & nhận diện chuẩn VietQR!':'Đã chọn ảnh mã QR từ thư viện!');
+  }});
+  if($('#set-qr-fi'))$('#set-qr-fi').onchange=async e=>{
+    const f=e.target.files[0];if(!f)return;
+    if(qrNote)qrNote.textContent='Đang đọc mã QR & tải ảnh lên...';
+    const blobUrl=URL.createObjectURL(f);
+    let raw='';
+    try{raw=await decodeQrFromSrc(blobUrl)}finally{URL.revokeObjectURL(blobUrl)}
+    try{
+      const url=await ikUpload(f,{keepRatio:true,maxW:720,quality:0.9,usage_type:'general',alt:'Mã QR thanh toán '+(s.brand||'T Flora'),reuseOnDuplicate:true});
+      if(qrUrlEl)qrUrlEl.value=url;
+      if(qrPayEl)qrPayEl.value=raw;
+      updateQrPreview(url,raw);
+      markDirty();
+      toast(raw&&raw.startsWith('000201')?'Đã tải mã QR & tự động nhận diện VietQR theo tổng tiền đơn!':'Đã tải ảnh mã QR thành công!');
+    }catch(x){
+      updateQrPreview(qrUrlEl?.value||'',qrPayEl?.value||'');
+      toast(x.message,'err');
+    }
+  };
+  if(qrClr)qrClr.onclick=()=>{
+    if(qrUrlEl)qrUrlEl.value='';
+    if(qrPayEl)qrPayEl.value='';
+    if($('#set-qr-fi'))$('#set-qr-fi').value='';
+    updateQrPreview('','');
+    markDirty();
+  };
+
+  if(canW)$('#sf').onsubmit=async e=>{e.preventDefault();syncPerks();const payload=Object.fromEntries(new FormData(e.target));payload.bank_qr=normImgClient(payload.bank_qr||'',true);try{await call('/api/admin/settings','PUT',payload);invRef('settings');siteCfg={...siteCfg,...payload};resetDirty();renderAdminFooter(siteCfg);toast('Đã lưu cấu hình')}catch(x){toast(x.message,'err')}};
 },
 
 async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
@@ -2442,7 +2645,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         <span id="mk-gen-st"></span>
       </div>
     </form>`:''}
-    <div class="tw"><table><thead><tr><th>Tuần / Tháng</th><th>Tiêu đề kế hoạch</th><th>Nguồn tạo</th><th>Phân bổ & Tiến độ</th><th>Duyệt</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>${plans.map(p=>{
+    <div class="tw"><table><thead><tr><th>Tuần / Tháng</th><th>Tiêu đề kế hoạch</th><th>Nguồn tạo</th><th>Phân bổ & Tiến độ</th><th>Duyệt</th><th>Trạng thái</th><th class="col-act">Thao tác</th></tr></thead><tbody>${plans.map(p=>{
       const sc=p.summary_counts||{};
       const bt=sc.by_type||{};
       const bs=sc.by_status||{};
@@ -2454,7 +2657,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         <td><small>${bt.product||0} SP · ${bt.post||0} Bài · ${bt.care_guide||0} KN · ${bt.fanpage||0} FB<br>Đã đăng: <b>${bs.published||0}</b> · Lên lịch: <b>${bs.scheduled||0}</b> · Duyệt: <b>${bs.approved||0}</b> · Lỗi: <b class="${bs.failed?'e':''}">${bs.failed||0}</b></small></td>
         <td>${p.approved_version?`<span class="bd">v${p.approved_version}</span><br><small>${esc(p.approved_by||'')}</small>`:'<span class="bd warn">Chưa duyệt</span>'}</td>
         <td><span class="bd ${MKT_CLS[p.status]||'mut'}">${esc(MKT_ST[p.status]||p.status)}</span></td>
-        <td><div class="row"><button data-open="${p.id}">Mở & Duyệt</button>${canDel?`<button class="g" data-del="${p.id}">Xóa</button>`:''}</div></td>
+        <td class="col-act"><div class="row"><button data-open="${p.id}">Mở & Duyệt</button>${canDel?`<button class="g" data-del="${p.id}">Xóa</button>`:''}</div></td>
       </tr>`;
     }).join('')||'<tr><td colspan="7">Chưa có kế hoạch AI Marketing nào. Hãy tạo kế hoạch tuần mới ở trên.</td></tr>'}</tbody></table></div>`;
 
@@ -2816,7 +3019,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
           const r=await call('/api/admin/google/drive/folders');
           if(!r.ok)return toast(r.error||'Không tải được danh sách thư mục Drive','err');
           const mw=openMktModal('Chọn thư mục Google Drive',r.folders?.length
-            ?`<div class="tw" style="margin:0"><table><thead><tr><th>Tên thư mục</th><th>ID</th><th>Thao tác</th></tr></thead><tbody>${r.folders.map(f=>`<tr><td>${esc(f.name)}</td><td><code>${esc(f.id)}</code></td><td><button type="button" data-fid="${esc(f.id)}">Chọn</button></td></tr>`).join('')}</tbody></table></div>`
+            ?`<div class="tw" style="margin:0"><table><thead><tr><th>Tên thư mục</th><th>ID</th><th class="col-act">Thao tác</th></tr></thead><tbody>${r.folders.map(f=>`<tr><td>${esc(f.name)}</td><td><code>${esc(f.id)}</code></td><td class="col-act"><button type="button" data-fid="${esc(f.id)}">Chọn</button></td></tr>`).join('')}</tbody></table></div>`
             :'<p>Không tìm thấy thư mục nào trong phạm vi quyền Drive hiện tại.</p>','<button type="button" class="g mkt-mx">Đóng</button>');
           mw.querySelectorAll('[data-fid]').forEach(btn=>btn.onclick=()=>{
             $('#gg-drv-id').value=btn.dataset.fid;
@@ -2886,7 +3089,7 @@ window.bootAdmin=async()=>{
     return login();
   }
   const last=getLast();
-  if(last&&Date.now()-last>=IDLE_MS)return forceLogout('Phiên đăng nhập đã tự động đăng xuất sau 40 phút không thao tác.');
+  if(last&&Date.now()-last>=IDLE_MS)return forceLogout('');
   try{me=await call('/api/admin/me');setLast();shell()}catch{await forceLogout()}
 };
 if(!window.PREVIEW)window.bootAdmin();

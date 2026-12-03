@@ -173,7 +173,7 @@ h3{font-family:'Playfair Display',Georgia,serif;color:var(--ink)}
 .im-tags{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-width:calc(100% - 62px);z-index:2;pointer-events:none}
 .tag{background:rgba(255,255,255,.94);color:var(--rose);border:1px solid rgba(199,75,104,.25);font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;letter-spacing:.02em;white-space:nowrap}
 .tag.disc{background:var(--rose);color:#fff;border-color:var(--rose)}
-.tf-wm{position:absolute;top:6px;right:6px;width:clamp(34px,22%,48px);height:auto;aspect-ratio:1/1;object-fit:contain;pointer-events:none;z-index:2;filter:drop-shadow(0 1px 4px rgba(255,255,255,.8)) drop-shadow(0 1px 3px rgba(0,0,0,.22))}
+.tf-wm{position:absolute;top:6px;right:6px;width:clamp(34px,22%,48px);height:auto;aspect-ratio:1/1;border-radius:50%;object-fit:cover;pointer-events:none;z-index:2;filter:drop-shadow(0 1px 4px rgba(255,255,255,.8)) drop-shadow(0 1px 3px rgba(0,0,0,.22))}
 .tf-wm.tf-wm-lg{top:10px;right:10px;width:clamp(54px,16%,84px)}
 .card .in{padding:9px 11px 10px;display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
 .card .meta{font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -301,6 +301,8 @@ footer{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);
 .quick{position:fixed;right:14px;bottom:16px;z-index:25;display:flex;flex-direction:column;gap:7px;padding:7px;background:rgba(255,253,251,.96);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(24,42,30,.15)}
 .quick-items{display:flex;flex-direction:column;gap:7px}
 .quick-items a,.quick-items button{display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border-radius:10px;font-weight:700;font-size:12.5px;border:0;cursor:pointer;color:#fff;white-space:nowrap;text-align:left;transition:transform .15s,opacity .15s}
+.quick-items a span,.quick-items button span{display:flex;flex-direction:column;line-height:1.18}
+.quick-items a small,.quick-items button small{font-size:11px;font-weight:500;opacity:.92;letter-spacing:.01em;margin-top:1px}
 .quick-items a svg,.quick-items button svg{flex-shrink:0}
 .quick-items a:hover,.quick-items button:hover{transform:translateX(-2px);opacity:.95}
 .quick .quick-close{position:absolute;top:-10px;right:-6px;width:22px;height:22px;padding:0;border-radius:50%;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 2px 6px rgba(24,42,30,.16);display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;line-height:1;cursor:pointer;z-index:2;transition:background .15s,color .15s,border-color .15s}
@@ -514,9 +516,9 @@ const img=(src,alt)=>`<img loading="lazy" referrerpolicy="no-referrer" src="${es
 const priceHtml=p=>p.price_mode==='fixed'?`<span class="price">${vnd(eff(p))}${eff(p)<p.price?`<s>${vnd(p.price)}</s>`:''}</span>`:'<span class="price">Liên hệ báo giá</span>';
 const catName=id=>(CATS.find(c=>c.id===id)||{}).name||'T Flora';
 const bc=(items)=>`<nav class="bc" aria-label="Breadcrumb"><a href="/"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Trang chủ</a>${items.map(([t,u])=>`<span class="sep">›</span>${u?`<a href="${u}">${esc(t)}</a>`:`<span class="cur">${esc(t)}</span>`}`).join('')}</nav>`;
-const LOGO_NOBG='/assets/images/tflora-logo-nobg.png';
+const LOGO_NOBG='/assets/aistudio/image_1ca35161.png';
 const hasBakedLogo=u=>/(?:-tfl|[?#&]tfwm(?:=1)?)(?:[&#._]|$)/i.test(String(u||''));
-const wmHtml=(u,lg=false)=>u&&!hasBakedLogo(u)?`<img class="tf-wm${lg?' tf-wm-lg':''}" src="${LOGO_NOBG}" alt="" aria-hidden="true">`:'';
+const wmHtml=(u,lg=false)=>u&&!hasBakedLogo(u)?`<img class="tf-wm${lg?' tf-wm-lg':''}" src="${LOGO_NOBG}" alt="" aria-hidden="true" onerror="this.style.display='none'">`:'';
 const discTag=p=>{if(p.price_mode!=='fixed'||!(eff(p)<p.price&&p.price>0))return'';const pct=Math.max(1,Math.round((1-eff(p)/p.price)*100));return`<span class="tag disc">-${pct}%</span>`};
 const imTags=p=>{const t=(p.is_new?'<span class="tag">Mới</span>':'')+discTag(p);return t?`<div class="im-tags">${t}</div>`:''};
 const card=p=>`<article class="card"><a class="im" href="/p/${esc(p.slug)}${pvQ()}">${p.image?img(p.image,p.name)+`<span class="im-fb" style="display:none">${esc(p.name)}</span>`:`<span class="im-fb">${esc(p.name)}</span>`}${imTags(p)}${wmHtml(p.image)}</a><div class="in"><span class="meta">${esc(catName(p.category_id))} · ${esc(p.code)}</span><h3><a href="/p/${esc(p.slug)}${pvQ()}">${esc(p.name)}</a></h3>${p.short_desc?`<p class="sd">${esc(p.short_desc)}</p>`:''}${priceHtml(p)}<div class="act"><a class="btn ghost" href="/p/${esc(p.slug)}${pvQ()}">Chi tiết</a>${p.price_mode==='fixed'?`<button type="button" class="btn" data-order="${p.id}">Đặt hàng</button>`:`<button type="button" class="btn rose" data-contact="${p.id}">Liên hệ</button>`}</div></div></article>`;
@@ -762,7 +764,7 @@ const normNl=t=>String(t??'').replace(/\\r\\n|\\n|\r\n/g,'\n');
 const inl=x=>x.replace(/!\[([^\]]*)\]\((https:\/\/[^\s)]+|\/assets\/[^\s)]+|data:image[^\s)]+)\)/g,'<img src="$2" alt="$1" loading="lazy" referrerpolicy="no-referrer">').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)/g,'<a href="$2" style="color:var(--leaf);text-decoration:underline">$1</a>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
 const md=t=>esc(normNl(t)).split(/\n{2,}/).map(b=>{b=b.trim();if(!b)return'';if(b.startsWith('## '))return`<h2>${inl(b.slice(3))}</h2>`;if(b.startsWith('### '))return`<h3>${inl(b.slice(4))}</h3>`;if(/^- /.test(b))return'<ul>'+b.split('\n').map(x=>`<li>${inl(x.replace(/^- /,''))}</li>`).join('')+'</ul>';return`<p>${inl(b).replace(/\n/g,'<br>')}</p>`}).join('');
 const fmtDateTimeVN=raw=>{const t=String(raw||'').trim().replace('T',' ');const m=/^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}):(\d{2}))?/.exec(t);return m?`${m[3]}/${m[2]}/${m[1]}${m[4]?' '+m[4]+':'+m[5]:''}`:t};
-const postDate=p=>fmtDateVN(String(p.published_at||p.created_at||'').replace('T',' ').slice(0,10));
+const postDate=p=>fmtDateTimeVN(String(p.published_at||p.created_at||'').replace('T',' ').slice(0,16));
 const pcard=p=>{const isG=p.category_slug==='cach-chon-hoa';return`<a class="pc" href="/bai-viet/${esc(p.slug)}${pvQ()}"><div class="pim">${p.image?img(p.image,p.title)+`<span class="im-fb" style="display:none">${esc(p.title)}</span>`:`<span class="im-fb">${esc(p.title)}</span>`}</div><div class="pin"><div class="p-meta"><small>${esc(postDate(p))}</small><span class="p-cat-bd">${isG?'Kinh nghiệm chọn hoa':'Bài viết'}</span></div><h3>${esc(p.title)}</h3><p>${esc(p.excerpt)}</p></div></a>`};
 const ROUTE=()=>window.PREVIEW?(location.hash.slice(1)||'/'):location.pathname+location.search;
 const fixLinks=()=>{if(!window.PREVIEW)return;document.querySelectorAll('a[href^="/"]').forEach(a=>{const x=a.getAttribute('href');if(x[1]!=='/')a.setAttribute('href','#'+x)})};
@@ -1050,7 +1052,7 @@ async cart(q='',tok=navToken){
   }
   setSeo((buyId?'Đặt hàng':'Giỏ hàng')+' – '+(S.brand||'T Flora'),S.tagline,{noindex:true});
   const sub=items.reduce((a,x)=>a+x.price*x.qty,0),baseShip=+S.ship_fee||30000,ship=sub>=900000?0:baseShip,pays=(S.payments||'cod,bank').split(',').map(x=>x.trim()).filter(Boolean);
-  const bankReady=Boolean((S.bank_code&&S.bank_account)||(S.bank&&String(S.bank).trim()));
+  const bankReady=Boolean((S.bank_code&&S.bank_account)||S.bank_qr||S.bank_qr_payload||(S.bank&&String(S.bank).trim()));
   if(!items.length){
     app.innerHTML=`${bc([[buyId?'Đặt hàng':'Giỏ hàng']])}<div class="panel"><div class="empty-cart"><div class="empty-cart-ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></div><h3>${buyId?'Không tìm thấy sản phẩm đặt hàng':'Giỏ hàng đang trống'}</h3><p>Hãy khám phá các mẫu hoa tươi, giỏ trái cây nhập khẩu và quà tặng thiết kế riêng tại T Flora.</p><a class="btn rose" href="/san-pham${pvQ()}">Xem sản phẩm ngay →</a></div></div>`;
     return;
@@ -1123,20 +1125,47 @@ async cart(q='',tok=navToken){
     app.innerHTML=`${bc([[buyId?'Đặt hàng':'Giỏ hàng']])}<div class="vietqr-paid"><h2 style="margin:0 0 8px;color:var(--leaf-d);font-size:24px">Đặt hàng thành công!</h2><p style="margin:0 0 10px;font-size:15px">Cảm ơn quý khách đã tin tưởng và đặt hoa &amp; quà tại <b>${esc(S.brand||'T Flora')}</b>.</p><p style="margin:0 0 16px;font-size:14px;color:var(--mut)">Mã đơn hàng: <b>${esc(code)}</b> · Tổng thanh toán: <b>${vnd(total)}</b>${msgExtra?'<br>'+esc(msgExtra):''}</p><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="btn" href="/tra-cuu">Tra cứu đơn hàng</a><a class="btn ghost" href="/">Về trang chủ</a></div></div>`;
   };
 
+  const ensureQrGen=()=>new Promise((resolve,reject)=>{
+    if(typeof window.qrcode==='function')return resolve(window.qrcode);
+    const sc=document.createElement('script');
+    sc.src='/assets/vendor/qrcode.js';
+    sc.onload=()=>typeof window.qrcode==='function'?resolve(window.qrcode):reject(new Error('QR lib load error'));
+    sc.onerror=()=>reject(new Error('QR lib load error'));
+    document.head.appendChild(sc);
+  });
+
+  const makeQrDataUrl=async text=>{
+    const qg=await ensureQrGen();
+    const q=qg(0,'M');
+    q.addData(text);
+    q.make();
+    const n=q.getModuleCount(),margin=4,cell=Math.max(5,Math.floor(320/(n+margin*2)));
+    const sz=(n+margin*2)*cell;
+    const c=document.createElement('canvas');c.width=sz;c.height=sz;
+    const ctx=c.getContext('2d');
+    ctx.fillStyle='#ffffff';ctx.fillRect(0,0,sz,sz);
+    ctx.fillStyle='#111111';
+    for(let r=0;r<n;r++)for(let col=0;col<n;col++)if(q.isDark(r,col))ctx.fillRect((col+margin)*cell,(r+margin)*cell,cell,cell);
+    return c.toDataURL('image/png');
+  };
+
   const renderQrStep=(d,buyerPhone)=>{
     const qr=d.qr||{},total=Number(d.total||0);
+    const bankCode=qr.bank_code||d.bank_code||'',bankAccount=qr.bank_account||d.bank_account||'',bankOwner=qr.bank_owner||d.bank_owner||'';
+    const transferContent=qr.transfer_content||d.code||'';
+    const initQrSrc=d.qr_emv?'':(d.qr_url||d.bank_qr||'');
     app.innerHTML=`${bc([[buyId?'Đặt hàng':'Giỏ hàng'],['Thanh toán chuyển khoản']])}
       <div class="vietqr-card">
         <h2 style="margin:0;color:var(--leaf-d);font-size:22px">Quét mã QR chuyển khoản</h2>
         <p style="margin:0;color:var(--mut);font-size:13.5px">Vui lòng chuyển khoản đúng số tiền và nội dung bên dưới. Hệ thống sẽ tự động xác nhận ngay khi nhận được thanh toán.</p>
-        ${d.qr_url?`<img class="vietqr-img" src="${esc(d.qr_url)}" alt="Mã QR chuyển khoản VietQR đơn ${esc(d.code)}">`:''}
+        ${(d.qr_emv||initQrSrc)?`<img id="vietqr-img-el" class="vietqr-img" src="${esc(initQrSrc)}" alt="Mã QR chuyển khoản đơn ${esc(d.code)}"${d.qr_emv&&!initQrSrc?' hidden':''}>`:''}
         <div class="vietqr-info">
           <div>Mã đơn hàng: <b>${esc(d.code)}</b></div>
           <div>Số tiền: <b style="color:var(--rose);font-size:15px">${vnd(total)}</b></div>
-          ${qr.bank_code?`<div>Ngân hàng: <b>${esc(qr.bank_code)}</b></div>`:''}
-          ${qr.bank_account?`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Số tài khoản: <b>${esc(qr.bank_account)}</b></span><button type="button" class="chip" id="cp-stk" style="padding:3px 9px;font-size:12px">Copy STK</button></div>`:''}
-          ${qr.bank_owner?`<div>Chủ tài khoản: <b>${esc(qr.bank_owner)}</b></div>`:''}
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Nội dung CK: <b>${esc(qr.transfer_content||d.code)}</b></span><button type="button" class="chip" id="cp-nd" style="padding:3px 9px;font-size:12px">Copy nội dung</button></div>
+          ${bankCode?`<div>Ngân hàng: <b>${esc(bankCode)}</b></div>`:''}
+          ${bankAccount?`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Số tài khoản: <b>${esc(bankAccount)}</b></span><button type="button" class="chip" id="cp-stk" style="padding:3px 9px;font-size:12px">Copy STK</button></div>`:''}
+          ${bankOwner?`<div>Chủ tài khoản: <b>${esc(bankOwner)}</b></div>`:''}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Nội dung CK: <b>${esc(transferContent)}</b></span><button type="button" class="chip" id="cp-nd" style="padding:3px 9px;font-size:12px">Copy nội dung</button></div>
           ${S.bank?`<div style="white-space:pre-line;padding-top:6px;border-top:1px dashed var(--line)">${esc(S.bank)}</div>`:''}
         </div>
         <div id="qr-st-box" class="msg" style="margin:0">Đang chờ xác nhận thanh toán chuyển khoản...</div>
@@ -1145,8 +1174,17 @@ async cart(q='',tok=navToken){
           <a class="btn ghost" href="/tra-cuu">Tra cứu đơn hàng</a>
         </div>
       </div>`;
-    $('#cp-stk')?.addEventListener('click',()=>{navigator.clipboard?.writeText(qr.bank_account||'').then(()=>showToast('Đã sao chép số tài khoản!'))});
-    $('#cp-nd')?.addEventListener('click',()=>{navigator.clipboard?.writeText(qr.transfer_content||d.code||'').then(()=>showToast('Đã sao chép nội dung chuyển khoản!'))});
+    if(d.qr_emv){
+      makeQrDataUrl(d.qr_emv).then(url=>{
+        const im=$('#vietqr-img-el');
+        if(im){im.src=url;im.hidden=false}
+      }).catch(()=>{
+        const im=$('#vietqr-img-el');
+        if(im&&(d.qr_url||d.bank_qr)){im.src=d.qr_url||d.bank_qr;im.hidden=false}
+      });
+    }
+    $('#cp-stk')?.addEventListener('click',()=>{navigator.clipboard?.writeText(bankAccount).then(()=>showToast('Đã sao chép số tài khoản!'))});
+    $('#cp-nd')?.addEventListener('click',()=>{navigator.clipboard?.writeText(transferContent).then(()=>showToast('Đã sao chép nội dung chuyển khoản!'))});
     const pollOnce=async(manual=false)=>{
       try{
         const st=await api('/api/orders/payment-status?'+new URLSearchParams({code:d.code,phone:buyerPhone}));
@@ -1209,7 +1247,7 @@ async cart(q='',tok=navToken){
           try{
             const d=await api('/api/orders',payload);
             if(buyId){directBuy=null}else{cart=[];save()}
-            if(d.qr_url||d.payment_status==='pending'){renderQrStep(d,raw.buyer_phone)}
+            if(d.qr_emv||d.qr_url||d.bank_qr||d.payment_status==='pending'){renderQrStep(d,raw.buyer_phone)}
             else renderPaidSuccess(d.code,d.total);
           }catch(x){
             if(rOut)rOut.innerHTML=`<div class="msg err">${esc(x.message)}</div>`;
@@ -1394,10 +1432,11 @@ async function router(){
   $('#ft-zl')&&($('#ft-zl').onclick=()=>openContactModal('','Chưa cập nhật đường dẫn Zalo trong trang Quản trị → Cấu hình.'));
   $('#ft-fb')&&($('#ft-fb').onclick=()=>openContactModal('','Chưa cập nhật đường dẫn Fanpage trong trang Quản trị → Cấu hình.'));
   $('#ft-tt')&&($('#ft-tt').onclick=()=>openContactModal('','Chưa cập nhật đường dẫn TikTok trong trang Quản trị → Cấu hình.'));
+  const zlDisp=String(S.zalo||'').trim().replace(/^https?:\/\/zalo\.me\//i,'').replace(/\/.*$/,'')||ph;
   $('#quick').innerHTML=`<button type="button" class="quick-close" id="qk-close" aria-label="Thu gọn khung liên hệ" title="Thu gọn">×</button>
     <div class="quick-items">
-      ${ph?`<a class="q-ph" href="tel:${esc(ph)}" aria-label="Gọi điện ${esc(ph)}" title="Gọi ${esc(ph)}">${IC_PHONE}<span>Gọi điện</span></a>`:`<button type="button" class="q-ph" id="qk-ph" aria-label="Số điện thoại" title="Số điện thoại">${IC_PHONE}<span>Gọi điện</span></button>`}
-      ${zlHref?`<a class="q-zl" href="${esc(zlHref)}" target="_blank" rel="noopener noreferrer" aria-label="Nhắn Zalo" title="Zalo">${IC_ZALO}<span>Zalo</span></a>`:`<button type="button" class="q-zl" id="qk-zl" aria-label="Zalo" title="Zalo">${IC_ZALO}<span>Zalo</span></button>`}
+      ${ph?`<a class="q-ph" href="tel:${esc(ph)}" aria-label="Gọi điện ${esc(ph)}" title="Gọi ${esc(ph)}">${IC_PHONE}<span><b>Gọi điện</b><small>${esc(ph)}</small></span></a>`:`<button type="button" class="q-ph" id="qk-ph" aria-label="Số điện thoại" title="Số điện thoại">${IC_PHONE}<span>Gọi điện</span></button>`}
+      ${zlHref?`<a class="q-zl" href="${esc(zlHref)}" target="_blank" rel="noopener noreferrer" aria-label="Nhắn Zalo ${esc(zlDisp)}" title="Zalo ${esc(zlDisp)}">${IC_ZALO}<span><b>Zalo</b>${zlDisp?`<small>${esc(zlDisp)}</small>`:''}</span></a>`:`<button type="button" class="q-zl" id="qk-zl" aria-label="Zalo" title="Zalo">${IC_ZALO}<span><b>Zalo</b>${zlDisp?`<small>${esc(zlDisp)}</small>`:''}</span></button>`}
       ${fbHref?`<a class="q-fb" href="${esc(fbHref)}" target="_blank" rel="noopener noreferrer" aria-label="Fanpage T Flora" title="Fanpage">${IC_FB}<span>Fanpage</span></a>`:`<button type="button" class="q-fb" id="qk-fb" aria-label="Fanpage" title="Fanpage">${IC_FB}<span>Fanpage</span></button>`}
       ${ttHref?`<a class="q-tt" href="${esc(ttHref)}" target="_blank" rel="noopener noreferrer" aria-label="TikTok T Flora" title="TikTok">${IC_TT}<span>TikTok</span></a>`:`<button type="button" class="q-tt" id="qk-tt" aria-label="TikTok" title="TikTok">${IC_TT}<span>TikTok</span></button>`}
     </div>
