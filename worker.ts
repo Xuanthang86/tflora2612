@@ -152,6 +152,10 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       w.push('price_mode=?');
       a.push(q.get('mode'));
     }
+    if (q.get('exclude')) {
+      w.push('id!=?');
+      a.push(n(q.get('exclude')));
+    }
     if (q.get('min')) {
       w.push(`price_mode='fixed' AND ${E}>=?`);
       a.push(n(q.get('min')));
@@ -169,6 +173,56 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const pg = Math.max(1, n(q.get('page')) || 1);
     const lim = Math.min(100, n(q.get('limit')) || 18);
     const whereSql = w.join(' AND ');
+
+    if (q.get('sort') === 'random') {
+      const allRows = (
+        await db.prepare(`SELECT * FROM products WHERE ${whereSql} ORDER BY id DESC`).bind(...a).all<Row>()
+      ).results;
+      const seedVal = Math.max(1, n(q.get('seed')) || Math.floor(Math.random() * 2147483647) + 1);
+      let sState = seedVal >>> 0;
+      const nextRand = () => {
+        sState = (sState + 0x6d2b79f5) >>> 0;
+        let r = Math.imul(sState ^ (sState >>> 15), 1 | sState);
+        r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+        return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+      };
+      const shuffle = <T,>(arr: T[]) => {
+        const out = [...arr];
+        for (let i = out.length - 1; i > 0; i--) {
+          const j = Math.floor(nextRand() * (i + 1));
+          const tmp = out[i];
+          out[i] = out[j];
+          out[j] = tmp;
+        }
+        return out;
+      };
+      const preferCat = n(q.get('prefer_cat'));
+      const ordered =
+        preferCat > 0
+          ? [
+              ...shuffle(allRows.filter((x) => Number(x.category_id) === preferCat)),
+              ...shuffle(allRows.filter((x) => Number(x.category_id) !== preferCat)),
+            ]
+          : shuffle(allRows);
+      const total = ordered.length;
+      const totalPages = Math.max(1, Math.ceil(total / lim));
+      const curPage = Math.min(pg, totalPages);
+      const offset = (curPage - 1) * lim;
+      const items = ordered.slice(offset, offset + lim).map((x) => applyPromo(x, ps));
+      const startIdx = items.length ? offset + 1 : 0;
+      const endIdx = offset + items.length;
+      return J({
+        items,
+        total,
+        page: curPage,
+        limit: lim,
+        total_pages: totalPages,
+        start_index: startIdx,
+        end_index: endIdx,
+        more: offset + items.length < total,
+      });
+    }
+
     const [cntRow, r] = await Promise.all([
       db.prepare(`SELECT COUNT(*) c FROM products WHERE ${whereSql}`).bind(...a).first<{ c: number }>(),
       db
@@ -1212,7 +1266,7 @@ export default {
     try {
       if (p === '/sitemap.xml') return await sitemap(env, u);
       if (p === '/robots.txt') return robotsTxt(u);
-      if (/^\/($|san-pham$|p\/|bai-viet|tu-van$|gio-hang$|tra-cuu$|chinh-sach\/)/.test(p)) return await page(req, env, u);
+      if (/^\/($|san-pham\/?$|p\/|bai-viet|tu-van\/?$|gio-hang\/?$|tra-cuu\/?$|chinh-sach\/)/.test(p)) return await page(req, env, u);
       if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
       return await route(req, env, u, p);
     } catch (e) {

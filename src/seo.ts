@@ -29,7 +29,10 @@ const POLICY_TITLES: Record<string, string> = {
 
 export async function seoData(req: Request, env: Env, u: URL) {
   const db = env.DB;
-  const o = u.origin;
+  const cfVisitor = req.headers.get('cf-visitor') || '';
+  const fwdProto = req.headers.get('x-forwarded-proto') || '';
+  const isHttps = u.protocol === 'https:' || fwdProto.includes('https') || cfVisitor.includes('"https"');
+  const o = isHttps ? `https://${u.host}` : u.origin;
   const P = u.pathname.split('/').filter(Boolean);
   const pv = await isAdminPreview(req, env, u);
   const now = nowVN();
@@ -421,8 +424,15 @@ export async function page(req: Request, env: Env, u: URL) {
     seoData(req, env, u),
     env.ASSETS.fetch(new Request(new URL('/', u).toString())),
   ]);
+  const cfVisitor = req.headers.get('cf-visitor') || '';
+  const fwdProto = req.headers.get('x-forwarded-proto') || '';
+  const isHttps = u.protocol === 'https:' || fwdProto.includes('https') || cfVisitor.includes('"https"');
+  const origin = isHttps ? `https://${u.host}` : u.origin;
+  const defaultLogo = `${origin}/assets/aistudio/image_1ca35161.png`;
   const ld = d.ld.map((x: unknown) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`).join('');
-  const safeImg = d.image && !String(d.image).startsWith('data:') ? String(d.image) : `${u.origin}/assets/aistudio/image_1ca35161.png`;
+  const rawImg = d.image && !String(d.image).startsWith('data:') ? String(d.image) : '';
+  const safeImg = rawImg ? (rawImg.startsWith('/') ? origin + rawImg : rawImg) : defaultLogo;
+  const isDefaultLogo = safeImg === defaultLogo;
   const robots = d.noindex ? 'noindex,nofollow' : 'index,follow';
   const head = [
     `<link rel="canonical" href="${E(d.canonical)}">`,
@@ -434,10 +444,21 @@ export async function page(req: Request, env: Env, u: URL) {
     `<meta property="og:type" content="${E(d.type)}">`,
     `<meta property="og:url" content="${E(d.canonical)}">`,
     `<meta property="og:image" content="${E(safeImg)}">`,
+    `<meta property="og:image:url" content="${E(safeImg)}">`,
+    ...(safeImg.startsWith('https://') ? [`<meta property="og:image:secure_url" content="${E(safeImg)}">`] : []),
+    ...(isDefaultLogo
+      ? [
+          `<meta property="og:image:type" content="image/png">`,
+          `<meta property="og:image:width" content="1254">`,
+          `<meta property="og:image:height" content="1254">`,
+        ]
+      : []),
+    `<meta property="og:image:alt" content="${E(d.title)}">`,
     `<meta name="twitter:card" content="summary_large_image">`,
     `<meta name="twitter:title" content="${E(d.title)}">`,
     `<meta name="twitter:description" content="${E(d.desc)}">`,
     `<meta name="twitter:image" content="${E(safeImg)}">`,
+    `<meta name="twitter:image:alt" content="${E(d.title)}">`,
     ld,
   ].join('');
 
@@ -448,6 +469,10 @@ export async function page(req: Request, env: Env, u: URL) {
   } else {
     html = html.replace(/<\/head>/i, () => `<meta name="description" content="${E(d.desc)}"></head>`);
   }
+  html = html
+    .replace(/<meta\s+(?:property|name)=["'](?:og:|twitter:)[^"']*["'][^>]*>\s*/gi, '')
+    .replace(/<meta\s+name=["']robots["'][^>]*>\s*/gi, '')
+    .replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, '');
   html = html.replace(/<\/head>/i, () => `${head}</head>`);
   if (d.body) {
     html = html.replace(/(<main\b[^>]*\bid=["']app["'][^>]*>)/i, (_, m2) => `${m2}<div class="seo-ssr">${d.body}</div>`);

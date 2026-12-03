@@ -98,9 +98,9 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 }
 @media(max-width:760px){
   #a .ft{padding:14px 14px 12px}
-  #a .foot-grid{grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);gap:8px 10px;align-items:start;text-align:left;justify-items:stretch}
-  #a .foot-brand-col{gap:4px}
-  #a .foot-brand{gap:7px;max-width:165px;align-items:flex-start}
+  #a .foot-grid{grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:8px 10px;align-items:start;text-align:left;justify-items:stretch}
+  #a .foot-brand-col{display:contents}
+  #a .foot-brand{grid-column:1;grid-row:1;gap:7px;max-width:165px;align-items:flex-start}
   #a .foot-brand img{width:28px;height:28px;margin-top:2px}
   #a .foot-brand b{font-size:14px}
   #a .foot-brand p{font-size:11px;line-height:1.35}
@@ -110,7 +110,9 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
   #a .foot-links{align-items:flex-end;gap:4px;width:100%}
   #a .foot-link-row{flex-wrap:wrap;justify-content:flex-end;gap:4px;max-width:100%}
   #a .foot-links a{font-size:10.5px;padding:3px 7px}
-  #a .foot-info{padding-left:0;font-size:11.5px;text-align:left;padding-top:2px}
+  #a .foot-info{grid-column:1/-1;grid-row:2;padding-left:0;font-size:12px;text-align:left;padding-top:2px}
+  #a .foot-email{white-space:nowrap}
+  #a .foot-copy{grid-column:1/-1;grid-row:3}
 }
 
 /* Page Header inside main */
@@ -461,7 +463,7 @@ function renderAdminFooter(st=siteCfg){
   const em=String(S.email||'tflora2612@gmail.com').trim();
   const zlHref=zaloHref(S.zalo),fbHref=extUrl(S.facebook,'fb'),ttHref=extUrl(S.tiktok,'tiktok');
   const yr=(()=>{const y=new Date().getFullYear();return y>2026?'2026-'+y:'2026'})();
-  const infoHtml=`${ph?`Hotline: <b>${esc(ph)}</b>${S.hours||S.address?' · ':''}`:''}${S.hours?esc(S.hours):''}${em?`${ph||S.hours?'<br>':''}Email: <b>${esc(em)}</b>`:''}${S.address?` · ${esc(S.address)}`:''}`;
+  const infoHtml=`${ph?`Hotline: <b>${esc(ph)}</b>${S.hours||S.address?' · ':''}`:''}${S.hours?esc(S.hours):''}${em?`${ph||S.hours?'<br>':''}<span class="foot-email">Email: <b>${esc(em)}</b></span>`:''}${S.address?` · ${esc(S.address)}`:''}`;
   el.innerHTML=`<div class="foot-brand-col">
       <div class="foot-brand"><img src="/assets/aistudio/image_1ca35161.png" alt="Logo ${esc(brand)}"><div><b>${esc(brand)}</b><p>${esc(S.tagline||'Hoa tươi và giỏ quà trái cây, chọn kỹ từng sản phẩm')}</p></div></div>
       ${infoHtml?`<div class="foot-info">${infoHtml}</div>`:''}
