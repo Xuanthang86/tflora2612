@@ -585,10 +585,7 @@ footer{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);
   .acct-m-meta{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){
-  .ticker-track,.cat-track,.promo-track,.partners-track,.quick.collapsed .quick-toggle,.quick.collapsed .quick-toggle svg{animation:none!important}
-  .cat-track,.promo-track,.partners-track{flex-wrap:wrap;width:100%;justify-content:center;padding:0 14px;gap:12px}
-  .cat-group:last-child,.promo-group:last-child,.partners-group:last-child{display:none}
-  *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
+  .quick.collapsed .quick-toggle,.quick.collapsed .quick-toggle svg{animation:none!important}
 }
 </style>
 </head>
@@ -990,37 +987,44 @@ async home(tok){
       $('#slp').onclick=()=>show(k-1);
       $('#sln').onclick=()=>show(k+1);
       dots.forEach(d=>d.onclick=()=>show(+d.dataset.si));
-      if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
-        R.bt=setInterval(()=>{if(!document.body.contains(sl[0]))return clearInterval(R.bt);show(k+1)},5500);
-      }
+      R.bt=setInterval(()=>{if(!document.body.contains(sl[0]))return clearInterval(R.bt);show(k+1)},5500);
     }
   }else{
     bnEl.innerHTML=`<div class="slide on noimg"><div class="cap" style="color:var(--leaf-d)"><h1 style="color:var(--leaf-d);text-shadow:none">${esc(S.brand||'T Flora')}</h1><p style="color:var(--mut)">${esc(S.tagline||'')}</p><a class="btn" href="/san-pham">Xem sản phẩm</a></div></div>`;
   }
   const bindMarquee=(box,track,rafKey,speed=0.036)=>{
     if(!box||!track)return;
-    let touching=false,dragging=false,moved=false,hovered=false,autoStepping=false,pauseUntil=0,startX=0,startScroll=0,pos=0,lastTs=0;
+    let touching=false,dragging=false,moved=false,hovered=false,pauseUntil=0,startX=0,startScroll=0,pos=0,lastTs=0,autoAt=0,lastAutoLeft=0;
     const getHalf=()=>track.scrollWidth/2;
     box.addEventListener('touchstart',()=>{
-      touching=true;moved=false;
+      touching=true;hovered=false;moved=false;
       pauseUntil=Date.now()+2800;
-      const half=getHalf();if(half>0&&box.scrollLeft<=2)box.scrollLeft+=half;
+      const half=getHalf();
+      if(half>0&&box.scrollLeft<=2){lastAutoLeft=box.scrollLeft+half;autoAt=performance.now();box.scrollLeft=lastAutoLeft}
       pos=box.scrollLeft;
     },{passive:true});
-    const endTouch=()=>{touching=false;pauseUntil=Date.now()+2800;pos=box.scrollLeft};
+    const endTouch=()=>{touching=false;hovered=false;pauseUntil=Date.now()+2800;pos=box.scrollLeft};
     box.addEventListener('touchend',endTouch,{passive:true});
     box.addEventListener('touchcancel',endTouch,{passive:true});
+    box.addEventListener('wheel',()=>{pauseUntil=Date.now()+2400;pos=box.scrollLeft},{passive:true});
     box.addEventListener('scroll',()=>{
-      if(autoStepping)return;
+      const nowMs=performance.now(),curLeft=box.scrollLeft;
+      if(Math.abs(curLeft-lastAutoLeft)<=2&&nowMs-autoAt<250)return;
       const half=getHalf();
-      if(half>0&&box.scrollLeft>=half)box.scrollLeft-=half;
-      pos=box.scrollLeft;
+      if(half>0&&curLeft>=half){
+        const wrapped=curLeft-half;
+        lastAutoLeft=wrapped;autoAt=nowMs;box.scrollLeft=wrapped;
+        pos=wrapped;
+      }else{
+        pos=curLeft;
+      }
       pauseUntil=Math.max(pauseUntil,Date.now()+2600);
     },{passive:true});
     box.addEventListener('mousedown',e=>{
       if(e.button!==0)return;
       dragging=true;moved=false;startX=e.clientX;
-      const half=getHalf();if(half>0&&box.scrollLeft<=2)box.scrollLeft+=half;
+      const half=getHalf();
+      if(half>0&&box.scrollLeft<=2){lastAutoLeft=box.scrollLeft+half;autoAt=performance.now();box.scrollLeft=lastAutoLeft}
       startScroll=box.scrollLeft;pos=startScroll;
       box.classList.add('dragging');
     });
@@ -1031,7 +1035,7 @@ async home(tok){
       const half=getHalf();
       let nx=startScroll-dx;
       if(half>0){if(nx<0)nx+=half;else if(nx>=half)nx-=half}
-      box.scrollLeft=nx;pos=nx;pauseUntil=Date.now()+2800;
+      lastAutoLeft=nx;autoAt=performance.now();box.scrollLeft=nx;pos=nx;pauseUntil=Date.now()+2800;
     };
     const onUp=()=>{
       if(!dragging)return;
@@ -1043,35 +1047,36 @@ async home(tok){
     addEventListener('mouseup',onUp,{passive:true});
     box.addEventListener('click',e=>{if(moved){e.preventDefault();moved=false}},true);
     box.addEventListener('dragstart',e=>e.preventDefault());
-    box.addEventListener('mouseenter',()=>{hovered=true});
-    box.addEventListener('mouseleave',()=>{hovered=false;pos=box.scrollLeft});
-    if(!matchMedia('(prefers-reduced-motion:reduce)').matches){
-      const step=ts=>{
-        if(!document.body.contains(box)){
-          removeEventListener('mousemove',onMove);
-          removeEventListener('mouseup',onUp);
-          return;
-        }
-        if(lastTs){
-          const dt=Math.min(64,ts-lastTs);
-          if(!touching&&!dragging&&!hovered&&Date.now()>=pauseUntil){
-            const half=getHalf();
-            if(half>box.clientWidth){
-              pos+=dt*speed;
-              if(pos>=half)pos-=half;
-              autoStepping=true;
-              box.scrollLeft=pos;
-              autoStepping=false;
+    box.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')hovered=true});
+    box.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){hovered=false;pos=box.scrollLeft}});
+    const step=ts=>{
+      if(!document.body.contains(box)){
+        removeEventListener('mousemove',onMove);
+        removeEventListener('mouseup',onUp);
+        return;
+      }
+      if(lastTs){
+        const dt=Math.min(64,ts-lastTs);
+        if(!touching&&!dragging&&!hovered&&Date.now()>=pauseUntil){
+          const half=getHalf();
+          if(half>box.clientWidth){
+            pos+=dt*speed;
+            if(pos>=half)pos-=half;
+            const nextInt=Math.floor(pos);
+            if(nextInt!==Math.floor(box.scrollLeft)){
+              lastAutoLeft=nextInt;
+              autoAt=performance.now();
+              box.scrollLeft=nextInt;
             }
-          }else{
-            pos=box.scrollLeft;
           }
+        }else{
+          pos=box.scrollLeft;
         }
-        lastTs=ts;
-        R[rafKey]=requestAnimationFrame(step);
-      };
+      }
+      lastTs=ts;
       R[rafKey]=requestAnimationFrame(step);
-    }
+    };
+    R[rafKey]=requestAnimationFrame(step);
   };
   const grid=l=>{l.forEach(p=>cache[p.id]=p);return`<div class="grid home-grid">${l.map(card).join('')}</div>`};
   const cmEl=$('#cat-marq'),prEl=$('#promos'),secsEl=$('#secs'),bestEl=$('#best'),ptEl=$('#pt'),psEl=$('#ps');
