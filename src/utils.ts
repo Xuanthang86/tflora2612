@@ -231,13 +231,17 @@ export async function isAdminPreview(req: Request, env: Env, u: URL) {
 }
 
 export async function promos(db: D1Database) {
-  const t = vnParts().date;
-  return (
-    await db
-      .prepare(`SELECT * FROM promotions WHERE active=1 AND (starts='' OR starts<=?) AND (ends='' OR ends>=?)`)
-      .bind(t, t)
-      .all<Row>()
-  ).results;
+  const now = nowVN();
+  const rows = (await db.prepare('SELECT * FROM promotions WHERE active=1').all<Row>()).results;
+  return rows.filter((x) => {
+    const st = String(x.starts || '').trim().replace('T', ' ');
+    const en = String(x.ends || '').trim().replace('T', ' ');
+    const s1 = st.length === 10 ? st + ' 00:00' : st.slice(0, 16);
+    const e1 = en.length === 10 ? en + ' 23:59' : en.slice(0, 16);
+    if (s1 && s1 > now) return false;
+    if (e1 && e1 < now) return false;
+    return true;
+  });
 }
 
 export function applyPromo(p: Row, ps: Row[]) {
@@ -284,9 +288,9 @@ export const normImg = (raw: any, keepRatio = false) => {
   return v;
 };
 
-export const cleanPubDate = (v: any) => {
+export const cleanPubDate = (v: any, fallback = '') => {
   const t = s(v, 25).replace('T', ' ');
-  return /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?/.test(t) ? t.slice(0, 16) : nowVN();
+  return /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?/.test(t) ? t.slice(0, 16) : fallback || nowVN();
 };
 
 export const cleanTags = (v: any) => {
@@ -330,7 +334,7 @@ export const PO = [
   'seo_desc',
 ];
 
-export function cleanPostInput(b: Row, canPublish = true) {
+export function cleanPostInput(b: Row, canPublish = true, fallbackPubDate = '') {
   const status = b.status === 'published' ? 'published' : 'draft';
   if (status === 'published' && !canPublish) {
     throw bad('Tài khoản hoặc token của bạn không có quyền xuất bản bài viết (chỉ được lưu bản nháp)', 403);
@@ -345,7 +349,7 @@ export function cleanPostInput(b: Row, canPublish = true) {
     images: cleanImgArr(b.images),
     tags: cleanTags(b.tags),
     status,
-    published_at: cleanPubDate(b.published_at),
+    published_at: cleanPubDate(b.published_at, fallbackPubDate),
     seo_title: s(b.seo_title, 120),
     seo_desc: s(b.seo_desc, 300),
   };
@@ -528,6 +532,7 @@ export async function handleMediaUpload(req: Request, env: Env, actorLabel: stri
   let isOwnerPhoto = 1;
   let allowDuplicate = false;
   let keepRatio = false;
+  let addLogo = false;
 
   if (ct.includes('multipart/form-data')) {
     const fd = await req.formData();
@@ -548,6 +553,7 @@ export async function handleMediaUpload(req: Request, env: Env, actorLabel: stri
     if (rawOwner === '0' || rawOwner === 'false') isOwnerPhoto = 0;
     allowDuplicate = fd.get('allow_duplicate') === '1' || fd.get('allow_duplicate') === 'true';
     keepRatio = fd.get('keepRatio') === '1' || fd.get('keepRatio') === 'true';
+    addLogo = fd.get('add_logo') === '1' || fd.get('add_logo') === 'true';
   } else {
     const b = await body(req);
     const rawData = s(b.data_url || b.data_base64, 7_500_000);
@@ -572,6 +578,7 @@ export async function handleMediaUpload(req: Request, env: Env, actorLabel: stri
     if (b.is_owner_photo === false || b.is_owner_photo === 0 || b.is_owner_photo === '0') isOwnerPhoto = 0;
     allowDuplicate = !!b.allow_duplicate;
     keepRatio = !!b.keepRatio;
+    addLogo = !!b.add_logo;
   }
 
   if (!bytes || bytes.length === 0) throw bad('Tệp ảnh rỗng');
@@ -655,7 +662,7 @@ export async function handleMediaUpload(req: Request, env: Env, actorLabel: stri
         400
       );
     }
-    finalUrl = `data:${detected.mime};base64,${bytesToBase64(bytes)}`;
+    finalUrl = `data:${detected.mime};base64,${bytesToBase64(bytes)}${addLogo ? '#tfwm' : ''}`;
     storage = 'inline';
   }
 
@@ -745,7 +752,7 @@ export async function getHomePayload(db: D1Database, pv = false) {
       .all<Row>(),
     db
       .prepare(
-        `SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY id DESC) rn FROM products WHERE category_id IS NOT NULL AND ${prodCond}) WHERE rn<=6 ORDER BY category_id, id DESC`
+        `SELECT * FROM (SELECT p.*, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=p.id) _sold, ROW_NUMBER() OVER (PARTITION BY p.category_id ORDER BY p.is_new DESC, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=p.id) DESC, p.id DESC) rn FROM products p WHERE p.category_id IS NOT NULL AND ${prodCond}) WHERE rn<=6 ORDER BY category_id, is_new DESC, _sold DESC, id DESC`
       )
       .all<Row>(),
     db
@@ -765,7 +772,7 @@ export async function getHomePayload(db: D1Database, pv = false) {
 
   const byCat: Record<string, Row[]> = {};
   for (const row of catProdRes.results) {
-    const { rn: _rn, ...item } = row;
+    const { rn: _rn, _sold: _s, ...item } = row;
     const key = String(item.category_id);
     if (!byCat[key]) byCat[key] = [];
     byCat[key].push(applyPromo(item, ps));
@@ -776,6 +783,7 @@ export async function getHomePayload(db: D1Database, pv = false) {
     categories: catsRes.results,
     banners: banRes.results,
     partners: parRes.results,
+    active_promos: ps,
     best: bestRes.results.map((x) => applyPromo(x, ps)),
     posts: postsRes.results,
     guide: guideRes.results,

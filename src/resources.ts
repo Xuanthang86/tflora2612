@@ -871,7 +871,8 @@ export async function handleResourceRoutes(
       const raw = await body(req);
       const merged = m === 'PATCH' ? { ...cur, ...raw } : raw;
       const stayingPublished = cur.status === 'published' && merged.status === 'published';
-      const o = cleanPostInput(merged, stayingPublished ? true : canPublish);
+      const fallbackPubDate = String(cur.published_at || cur.created_at || '');
+      const o = cleanPostInput(merged, stayingPublished ? true : canPublish, fallbackPubDate);
       if (cur.status !== 'published' && o.status === 'published' && !canPublish) {
         return bad('Bạn không có quyền xuất bản bài viết', 403);
       }
@@ -1079,11 +1080,13 @@ export async function handleResourceRoutes(
       if (!nm) return bad('Cần nhập tên chương trình khuyến mãi');
       if (dtype === 'percent' && (pc < 1 || pc > 90)) return bad('Cần nhập mức giảm từ 1 đến 90%');
       if (dtype === 'amount' && amt < 1000) return bad('Cần nhập số tiền giảm từ 1.000đ trở lên');
-      const starts = s(b.starts, 10);
-      const ends = s(b.ends, 10);
-      if (starts && !/^\d{4}-\d{2}-\d{2}$/.test(starts)) return bad('Ngày bắt đầu không hợp lệ');
-      if (ends && !/^\d{4}-\d{2}-\d{2}$/.test(ends)) return bad('Ngày kết thúc không hợp lệ');
-      if (starts && ends && ends < starts) return bad('Ngày kết thúc phải sau ngày bắt đầu');
+      const starts = s(b.starts, 25).replace('T', ' ').slice(0, 16);
+      const ends = s(b.ends, 25).replace('T', ' ').slice(0, 16);
+      if (starts && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(starts)) return bad('Thời gian bắt đầu không hợp lệ');
+      if (ends && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(ends)) return bad('Thời gian kết thúc không hợp lệ');
+      const sCmp = starts.length === 10 ? starts + ' 00:00' : starts;
+      const eCmp = ends.length === 10 ? ends + ' 23:59' : ends;
+      if (starts && ends && eCmp < sCmp) return bad('Thời gian kết thúc phải sau thời gian bắt đầu');
       const cid = n(b.category_id) || null;
       if (cid) {
         const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(cid).first();
@@ -1126,11 +1129,13 @@ export async function handleResourceRoutes(
       if (!nm) return bad('Cần nhập tên chương trình khuyến mãi');
       if (dtype === 'percent' && (pc < 1 || pc > 90)) return bad('Cần nhập mức giảm từ 1 đến 90%');
       if (dtype === 'amount' && amt < 1000) return bad('Cần nhập số tiền giảm từ 1.000đ trở lên');
-      const starts = b.starts !== undefined ? s(b.starts, 10) : String(cur.starts || '');
-      const ends = b.ends !== undefined ? s(b.ends, 10) : String(cur.ends || '');
-      if (starts && !/^\d{4}-\d{2}-\d{2}$/.test(starts)) return bad('Ngày bắt đầu không hợp lệ');
-      if (ends && !/^\d{4}-\d{2}-\d{2}$/.test(ends)) return bad('Ngày kết thúc không hợp lệ');
-      if (starts && ends && ends < starts) return bad('Ngày kết thúc phải sau ngày bắt đầu');
+      const starts = b.starts !== undefined ? s(b.starts, 25).replace('T', ' ').slice(0, 16) : String(cur.starts || '');
+      const ends = b.ends !== undefined ? s(b.ends, 25).replace('T', ' ').slice(0, 16) : String(cur.ends || '');
+      if (starts && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(starts)) return bad('Thời gian bắt đầu không hợp lệ');
+      if (ends && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(ends)) return bad('Thời gian kết thúc không hợp lệ');
+      const sCmp = starts.length === 10 ? starts + ' 00:00' : starts;
+      const eCmp = ends.length === 10 ? ends + ' 23:59' : ends;
+      if (starts && ends && eCmp < sCmp) return bad('Thời gian kết thúc phải sau thời gian bắt đầu');
       const cid = b.category_id !== undefined ? n(b.category_id) || null : cur.category_id;
       if (cid) {
         const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(cid).first();
@@ -1170,6 +1175,9 @@ export async function handleResourceRoutes(
       'address',
       'hours',
       'bank',
+      'bank_code',
+      'bank_account',
+      'bank_owner',
       'ship_fee',
       'payments',
       'perks',

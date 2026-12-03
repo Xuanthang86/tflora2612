@@ -77,6 +77,58 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const w = pv ? ["COALESCE(deleted_at,'')=''"] : ['visible=1', "COALESCE(deleted_at,'')=''"];
     const a: unknown[] = [];
     const E = 'COALESCE(NULLIF(sale_price,0),price)';
+    const defaultOrd = 'is_new DESC,(SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,id DESC';
+    const ps = await promos(db);
+
+    if (q.get('grouped') === '1' && !q.get('cat') && !q.get('q') && !q.get('mode') && !q.get('sort') && !q.get('slug') && !q.get('id')) {
+      const perCat = Math.max(1, Math.min(24, n(q.get('per_cat')) || 6));
+      const rowsPerPage = Math.max(1, Math.min(12, n(q.get('rows')) || 3));
+      const pg = Math.max(1, n(q.get('page')) || 1);
+      const cats = (await db.prepare('SELECT id,name,slug,parent_id,description,image FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>()).results;
+      const allProds = (
+        await db
+          .prepare(
+            `SELECT * FROM (SELECT p.*, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=p.id) _sold, ROW_NUMBER() OVER (PARTITION BY p.category_id ORDER BY p.is_new DESC, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=p.id) DESC, p.id DESC) rn FROM products p WHERE p.category_id IS NOT NULL AND ${w.join(' AND ')}) WHERE rn<=? ORDER BY category_id, is_new DESC, _sold DESC, id DESC`
+          )
+          .bind(perCat)
+          .all<Row>()
+      ).results;
+      const byCatMap: Record<string, Row[]> = {};
+      for (const row of allProds) {
+        const { rn: _rn, _sold: _s, ...item } = row;
+        const k = String(item.category_id);
+        if (!byCatMap[k]) byCatMap[k] = [];
+        byCatMap[k].push(applyPromo(item, ps));
+      }
+      const nonEmptyGroups = cats
+        .map((c) => ({ category: c, items: byCatMap[String(c.id)] || [] }))
+        .filter((g) => g.items.length > 0);
+      const groupsTotal = nonEmptyGroups.length;
+      const totalPages = Math.max(1, Math.ceil(groupsTotal / rowsPerPage));
+      const curPage = Math.min(pg, totalPages);
+      const startRow = (curPage - 1) * rowsPerPage;
+      const pageGroups = nonEmptyGroups.slice(startRow, startRow + rowsPerPage);
+      const totalGroupedItems = nonEmptyGroups.reduce((sum, g) => sum + g.items.length, 0);
+      const offsetItems = nonEmptyGroups.slice(0, startRow).reduce((sum, g) => sum + g.items.length, 0);
+      const flatItems = pageGroups.flatMap((g) => g.items);
+      const cntRow = await db.prepare(`SELECT COUNT(*) c FROM products WHERE ${w.join(' AND ')}`).first<{ c: number }>();
+      return J({
+        grouped: true,
+        groups: pageGroups,
+        items: flatItems,
+        page: curPage,
+        rows_per_page: rowsPerPage,
+        per_cat: perCat,
+        groups_total: groupsTotal,
+        total_pages: totalPages,
+        total: totalGroupedItems,
+        catalog_total: Number(cntRow?.c || 0),
+        start_index: flatItems.length ? offsetItems + 1 : 0,
+        end_index: offsetItems + flatItems.length,
+        more: curPage < totalPages,
+      });
+    }
+
     if (q.get('cat')) {
       w.push('category_id=?');
       a.push(n(q.get('cat')));
@@ -111,20 +163,35 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       featured: 'featured DESC,id DESC',
       best: '(SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,featured DESC,id DESC',
     };
-    const pg = Math.max(1, n(q.get('page')));
-    const lim = Math.min(12, n(q.get('limit')) || 12);
-    const r = await db
-      .prepare(`SELECT * FROM products WHERE ${w.join(' AND ')} ORDER BY ${ord[q.get('sort') || ''] || 'id DESC'} LIMIT ${lim + 1} OFFSET ${(pg - 1) * lim}`)
-      .bind(...a)
-      .all<Row>();
-    const ps = await promos(db);
+    const pg = Math.max(1, n(q.get('page')) || 1);
+    const lim = Math.min(100, n(q.get('limit')) || 18);
+    const whereSql = w.join(' AND ');
+    const [cntRow, r] = await Promise.all([
+      db.prepare(`SELECT COUNT(*) c FROM products WHERE ${whereSql}`).bind(...a).first<{ c: number }>(),
+      db
+        .prepare(`SELECT * FROM products WHERE ${whereSql} ORDER BY ${ord[q.get('sort') || ''] || defaultOrd} LIMIT ${lim + 1} OFFSET ${(pg - 1) * lim}`)
+        .bind(...a)
+        .all<Row>(),
+    ]);
+    const total = Number(cntRow?.c || 0);
     const items = r.results.slice(0, lim).map((x) => applyPromo(x, ps));
     if (q.get('slug') && items[0]) {
       items[0].images = (
         await db.prepare('SELECT url FROM product_images WHERE product_id=? ORDER BY sort,id').bind(items[0].id).all<Row>()
       ).results.map((x) => x.url);
     }
-    return J({ items, more: r.results.length > lim });
+    const startIdx = items.length ? (pg - 1) * lim + 1 : 0;
+    const endIdx = (pg - 1) * lim + items.length;
+    return J({
+      items,
+      total,
+      page: pg,
+      limit: lim,
+      total_pages: Math.max(1, Math.ceil(total / lim)),
+      start_index: startIdx,
+      end_index: endIdx,
+      more: r.results.length > lim,
+    });
   }
 
   if (m === 'POST' && p === '/api/orders') {
@@ -144,7 +211,13 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     validateSchedule(b.deliver_date, b.deliver_time);
     const st = Object.fromEntries((await db.prepare('SELECT k,v FROM settings').all<Row>()).results.map((x) => [x.k, x.v]));
     const pay = s(b.payment, 10);
-    if (!(st.payments || '').split(',').includes(pay)) return bad('Phương thức thanh toán không được hỗ trợ');
+    if (!String(st.payments || '').split(',').map((x: string) => x.trim()).includes(pay)) return bad('Phương thức thanh toán chưa được hỗ trợ');
+    const bankCode = s(st.bank_code, 30);
+    const bankAccount = s(st.bank_account, 50);
+    const bankOwner = s(st.bank_owner, 120);
+    const bankText = s(st.bank, 500);
+    const bankReady = Boolean((bankCode && bankAccount) || bankText);
+    if (pay === 'bank' && !bankReady) return bad('Phương thức thanh toán chưa được hỗ trợ', 400);
     let sub = 0;
     const lines: Row[] = [];
     const ps = await promos(db);
@@ -158,11 +231,17 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       lines.push({ id: pr.id, name: pr.name, up, qty });
     }
     const ship = sub >= 900000 ? 0 : n(st.ship_fee) || 30000;
+    const total = sub + ship;
+    const payStatus = pay === 'bank' ? 'pending' : 'unpaid';
     const code = 'TF' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + rnd(3).toUpperCase();
+    const qrUrl =
+      pay === 'bank' && bankCode && bankAccount
+        ? `https://img.vietqr.io/image/${encodeURIComponent(bankCode)}-${encodeURIComponent(bankAccount)}-compact2.jpg?amount=${total}&addInfo=${encodeURIComponent(code)}${bankOwner ? '&accountName=' + encodeURIComponent(bankOwner) : ''}`
+        : '';
     await db.batch([
       db
         .prepare(
-          'INSERT INTO orders(code,buyer_name,buyer_phone,buyer_email,rcv_name,rcv_phone,rcv_address,deliver_date,deliver_time,card_msg,anonymous,note,payment,subtotal,ship_fee,total) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+          'INSERT INTO orders(code,buyer_name,buyer_phone,buyer_email,rcv_name,rcv_phone,rcv_address,deliver_date,deliver_time,card_msg,anonymous,note,payment,payment_status,subtotal,ship_fee,total) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
         )
         .bind(
           code,
@@ -178,9 +257,10 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
           b.anonymous ? 1 : 0,
           s(b.note, 500),
           pay,
+          payStatus,
           sub,
           ship,
-          sub + ship
+          total
         ),
       ...lines.map((l) => db.prepare('INSERT INTO order_items(order_code,product_id,name,unit_price,qty) VALUES(?,?,?,?,?)').bind(code, l.id, l.name, l.up, l.qty)),
       db.prepare('INSERT INTO order_status_history(order_code,status,by_user) VALUES(?,?,?)').bind(code, 'pending', 'khách'),
@@ -188,13 +268,46 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         .prepare('INSERT INTO customers(phone,name,email,address) VALUES(?,?,?,?) ON CONFLICT(phone) DO UPDATE SET name=excluded.name,address=excluded.address')
         .bind(f.buyer_phone, f.buyer_name, s(b.buyer_email, 120), f.rcv_address),
     ]);
-    return J({ code, total: sub + ship }, 201);
+    return J(
+      {
+        code,
+        total,
+        payment: pay,
+        payment_status: payStatus,
+        qr_url: qrUrl,
+        bank_code: bankCode,
+        bank_account: bankAccount,
+        bank_owner: bankOwner,
+        bank: bankText,
+      },
+      201
+    );
+  }
+
+  if (m === 'GET' && p === '/api/orders/payment-status') {
+    await limit(env, 'payst:' + ip, 45, 5);
+    const code = s(u.searchParams.get('code'), 30).toUpperCase();
+    const phone = s(u.searchParams.get('phone'), 15);
+    if (!code || !phone) return bad('Thiếu mã đơn hoặc số điện thoại');
+    const o = await db
+      .prepare('SELECT code,total,payment,payment_status,status,paid_at FROM orders WHERE code=? AND buyer_phone=?')
+      .bind(code, phone)
+      .first<Row>();
+    if (!o) return bad('Không tìm thấy đơn hàng phù hợp', 404);
+    return J({
+      code: o.code,
+      total: o.total,
+      payment: o.payment,
+      payment_status: o.payment_status || 'unpaid',
+      status: o.status,
+      paid_at: o.paid_at || '',
+    });
   }
 
   if (m === 'GET' && p === '/api/orders/lookup') {
     await limit(env, 'lookup:' + ip, 20, 15);
     const o = await db
-      .prepare('SELECT code,status,total,created_at,deliver_date FROM orders WHERE code=? AND buyer_phone=?')
+      .prepare('SELECT code,status,payment,payment_status,paid_at,total,created_at,deliver_date FROM orders WHERE code=? AND buyer_phone=?')
       .bind(s(u.searchParams.get('code'), 30).toUpperCase(), s(u.searchParams.get('phone'), 15))
       .first<Row>();
     if (!o) return bad('Không tìm thấy đơn hàng phù hợp', 404);
@@ -479,16 +592,37 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       .all();
     return J(r.results);
   }
-  if ((mm = /^\/api\/admin\/orders\/([A-Z0-9]+)$/.exec(p)) && m === 'PUT') {
+  if ((mm = /^\/api\/admin\/orders\/([A-Z0-9]+)$/.exec(p)) && (m === 'PUT' || m === 'PATCH')) {
     const us = await auth(req, env, 'orders.write');
+    const cur = await db.prepare('SELECT * FROM orders WHERE code=?').bind(mm[1]).first<Row>();
+    if (!cur) return bad('Không tìm thấy đơn hàng', 404);
     const b = await body(req);
-    if (!ORDER_STATUS.includes(b.status)) return bad('Trạng thái không hợp lệ');
-    await db.batch([
-      db.prepare('UPDATE orders SET status=?,admin_note=? WHERE code=?').bind(b.status, s(b.admin_note, 1000), mm[1]),
-      db.prepare('INSERT INTO order_status_history(order_code,status,by_user) VALUES(?,?,?)').bind(mm[1], b.status, us.email),
-    ]);
-    await log(env, us, 'order.status', mm[1] + ':' + b.status);
-    return J({ ok: true });
+    const nextStatus = b.status !== undefined ? s(b.status, 30) : String(cur.status || 'pending');
+    if (!ORDER_STATUS.includes(nextStatus)) return bad('Trạng thái không hợp lệ');
+    const nextNote = b.admin_note !== undefined ? s(b.admin_note, 1000) : String(cur.admin_note || '');
+    let nextPayStatus = String(cur.payment_status || 'unpaid');
+    let nextPaidAt = String(cur.paid_at || '');
+    if (b.payment_status !== undefined) {
+      const psVal = s(b.payment_status, 20);
+      if (!['unpaid', 'pending', 'paid'].includes(psVal)) return bad('Trạng thái thanh toán không hợp lệ');
+      nextPayStatus = psVal;
+      nextPaidAt = psVal === 'paid' ? nextPaidAt || nowVN() : '';
+    }
+    const stmts: D1PreparedStatement[] = [
+      db
+        .prepare('UPDATE orders SET status=?,admin_note=?,payment_status=?,paid_at=? WHERE code=?')
+        .bind(nextStatus, nextNote, nextPayStatus, nextPaidAt, mm[1]),
+    ];
+    if (b.status !== undefined && nextStatus !== cur.status) {
+      stmts.push(db.prepare('INSERT INTO order_status_history(order_code,status,by_user) VALUES(?,?,?)').bind(mm[1], nextStatus, us.email));
+    }
+    await db.batch(stmts);
+    if (nextPayStatus === 'paid' && cur.payment_status !== 'paid') {
+      await log(env, us, 'order.payment_paid', mm[1]);
+    } else {
+      await log(env, us, 'order.status', mm[1] + ':' + nextStatus);
+    }
+    return J({ ok: true, status: nextStatus, payment_status: nextPayStatus, paid_at: nextPaidAt });
   }
 
   if (p === '/api/admin/consultations' && m === 'GET') {
@@ -536,10 +670,16 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       if (!nm) return bad('Cần nhập tên chương trình khuyến mãi');
       if (dtype === 'percent' && (pc < 1 || pc > 90)) return bad('Cần nhập mức giảm từ 1 đến 90%');
       if (dtype === 'amount' && amt < 1000) return bad('Cần nhập số tiền giảm từ 1.000đ trở lên');
-      if (b.starts && b.ends && b.ends < b.starts) return bad('Ngày kết thúc phải sau ngày bắt đầu');
+      const starts = s(b.starts, 25).replace('T', ' ').slice(0, 16);
+      const ends = s(b.ends, 25).replace('T', ' ').slice(0, 16);
+      if (starts && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(starts)) return bad('Thời gian bắt đầu không hợp lệ');
+      if (ends && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(ends)) return bad('Thời gian kết thúc không hợp lệ');
+      const sCmp = starts.length === 10 ? starts + ' 00:00' : starts;
+      const eCmp = ends.length === 10 ? ends + ' 23:59' : ends;
+      if (starts && ends && eCmp < sCmp) return bad('Thời gian kết thúc phải sau thời gian bắt đầu');
       await db
-        .prepare('INSERT INTO promotions(name,discount_type,percent,discount_amount,category_id,starts,ends) VALUES(?,?,?,?,?,?,?)')
-        .bind(nm, dtype, pc, amt, n(b.category_id) || null, s(b.starts, 10), s(b.ends, 10))
+        .prepare('INSERT INTO promotions(name,discount_type,percent,discount_amount,category_id,starts,ends,active) VALUES(?,?,?,?,?,?,?,?)')
+        .bind(nm, dtype, pc, amt, n(b.category_id) || null, starts, ends, b.active === undefined || b.active ? 1 : 0)
         .run();
       await log(env, us, 'promo.create', nm);
       return J({ ok: true }, 201);
@@ -547,11 +687,40 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
   }
   if ((mm = /^\/api\/admin\/promotions\/(\d+)$/.exec(p))) {
     const us = await auth(req, env, 'promotions.write');
-    if (m === 'PUT') {
+    const id = +mm[1];
+    if (m === 'PUT' || m === 'PATCH') {
+      const cur = await db.prepare('SELECT * FROM promotions WHERE id=?').bind(id).first<Row>();
+      if (!cur) return bad('Không tìm thấy khuyến mãi', 404);
       const b = await body(req);
-      await db.prepare('UPDATE promotions SET active=? WHERE id=?').bind(b.active ? 1 : 0, +mm[1]).run();
+      const nm = b.name !== undefined ? s(b.name, 100) : String(cur.name);
+      const dtype =
+        b.discount_type !== undefined
+          ? b.discount_type === 'amount'
+            ? 'amount'
+            : 'percent'
+          : String(cur.discount_type || 'percent') === 'amount'
+            ? 'amount'
+            : 'percent';
+      const pc = dtype === 'percent' ? (b.percent !== undefined ? n(b.percent) : Number(cur.percent || 0)) : 0;
+      const amt = dtype === 'amount' ? (b.discount_amount !== undefined ? n(b.discount_amount) : Number(cur.discount_amount || 0)) : 0;
+      if (!nm) return bad('Cần nhập tên chương trình khuyến mãi');
+      if (dtype === 'percent' && (pc < 1 || pc > 90)) return bad('Cần nhập mức giảm từ 1 đến 90%');
+      if (dtype === 'amount' && amt < 1000) return bad('Cần nhập số tiền giảm từ 1.000đ trở lên');
+      const starts = b.starts !== undefined ? s(b.starts, 25).replace('T', ' ').slice(0, 16) : String(cur.starts || '');
+      const ends = b.ends !== undefined ? s(b.ends, 25).replace('T', ' ').slice(0, 16) : String(cur.ends || '');
+      if (starts && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(starts)) return bad('Thời gian bắt đầu không hợp lệ');
+      if (ends && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(ends)) return bad('Thời gian kết thúc không hợp lệ');
+      const sCmp = starts.length === 10 ? starts + ' 00:00' : starts;
+      const eCmp = ends.length === 10 ? ends + ' 23:59' : ends;
+      if (starts && ends && eCmp < sCmp) return bad('Thời gian kết thúc phải sau thời gian bắt đầu');
+      const cid = b.category_id !== undefined ? n(b.category_id) || null : cur.category_id;
+      const active = b.active !== undefined ? (b.active ? 1 : 0) : cur.active;
+      await db
+        .prepare('UPDATE promotions SET name=?,discount_type=?,percent=?,discount_amount=?,category_id=?,starts=?,ends=?,active=? WHERE id=?')
+        .bind(nm, dtype, pc, amt, cid, starts, ends, active, id)
+        .run();
     } else if (m === 'DELETE') {
-      await db.prepare('DELETE FROM promotions WHERE id=?').bind(+mm[1]).run();
+      await db.prepare('DELETE FROM promotions WHERE id=?').bind(id).run();
     } else return bad('Không hỗ trợ', 405);
     await log(env, us, 'promo.' + m, mm[1]);
     return J({ ok: true });
@@ -577,6 +746,15 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       return J({ ok: true });
     }
     const b = await body(req);
+    if (id && (m === 'PATCH' || (m === 'PUT' && 'active' in b && Object.keys(b).every((k) => k === 'active' || k === 'sort')))) {
+      const cur = await db.prepare(`SELECT * FROM ${c.t} WHERE id=?`).bind(id).first<Row>();
+      if (!cur) return bad('Không tìm thấy bản ghi', 404);
+      const nextActive = b.active !== undefined ? (b.active ? 1 : 0) : cur.active;
+      const nextSort = b.sort !== undefined ? n(b.sort) : cur.sort;
+      await db.prepare(`UPDATE ${c.t} SET active=?,sort=? WHERE id=?`).bind(nextActive, nextSort, id).run();
+      await log(env, us, crKind + '.toggle', String(id));
+      return J({ ok: true, active: nextActive });
+    }
     if (!s(b[c.f[0]])) return bad('Vui lòng nhập đủ thông tin bắt buộc');
     const v = c.f.map((k) => {
       if (k === 'active') return b.active ? 1 : 0;
@@ -592,7 +770,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     try {
       if (m === 'POST' && !id) {
         await db.prepare(`INSERT INTO ${c.t}(${c.f.join(',')}) VALUES(${c.f.map(() => '?').join(',')})`).bind(...v).run();
-      } else if (m === 'PUT' && id) {
+      } else if ((m === 'PUT' || m === 'PATCH') && id) {
         await db.prepare(`UPDATE ${c.t} SET ${c.f.map((k) => k + '=?').join(',')} WHERE id=?`).bind(...v, id).run();
       } else return bad('Không hỗ trợ', 405);
     } catch (e) {
@@ -955,6 +1133,9 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       'address',
       'hours',
       'bank',
+      'bank_code',
+      'bank_account',
+      'bank_owner',
       'ship_fee',
       'payments',
       'perks',
