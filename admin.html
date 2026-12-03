@@ -272,7 +272,13 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .acc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
 @media(max-width:860px){#a .acc-grid{grid-template-columns:1fr}}
 #a .ban-prev-box{display:flex;align-items:center;gap:12px;grid-column:1/-1;padding:10px 12px;border-radius:10px;background:var(--stone);border:1px solid var(--line);flex-wrap:wrap}
-#a .ban-prev-box img{width:min(280px,100%);max-height:190px;height:auto;object-fit:contain;border-radius:8px;border:1px solid #d8d0c4;background:#fff;flex-shrink:0}
+#a .ban-prev-box img{width:min(320px,100%);aspect-ratio:8/3;height:auto;object-fit:cover;object-position:center;border-radius:8px;border:1px solid #d8d0c4;background:#fff;flex-shrink:0}
+#a .ban-spec{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--leaf);border-radius:12px;padding:14px 18px;margin-bottom:16px;box-shadow:0 2px 8px rgba(34,42,36,.03)}
+#a .ban-spec-hd{font-weight:700;font-size:14px;color:var(--leaf-d);margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#a .ban-spec-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 16px;font-size:13px;line-height:1.45}
+@media(max-width:960px){#a .ban-spec-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){#a .ban-spec-grid{grid-template-columns:1fr}}
+#a .ban-spec-it strong{display:block;font-size:12px;color:var(--mut);font-weight:600;margin-bottom:2px}
 
 #a .e{color:#b3261e;font-size:13px}
 #a .ok{color:#2e7d32;font-size:13px;font-weight:600}
@@ -1319,9 +1325,9 @@ async ban(editId){
     <div class="img-field-card">
       <div class="img-field-grid">
         <label>Ảnh banner (https hoặc /assets/)<div class="row"><input name="image" class="j-ban-im" value="${esc(normImgClient(cur.image,true))}" style="flex:1"><button type="button" class="g j-ban-pick">Chọn từ Thư viện</button></div></label>
-        <label>Hoặc tải ảnh banner từ thiết bị (giữ nguyên tỷ lệ)<input type="file" class="j-ban-fi" accept="image/jpeg,image/png,image/webp"></label>
+        <label>Hoặc tải ảnh từ thiết bị (chuẩn 1920 × 720 px · tỷ lệ 8:3)<input type="file" class="j-ban-fi" accept="image/jpeg,image/png,image/webp"></label>
       </div>
-      <div class="ban-prev-box" style="padding:8px 10px;border:1px dashed var(--line)"><img class="j-ban-prev" src="${esc(normImgClient(cur.image||'',true))}" alt="" style="${cur.image?'':'display:none'}"><small class="j-ban-note">${cur.image?'Ảnh banner xem trước (giữ nguyên toàn bộ khung hình)':'Chưa chọn ảnh banner (hỗ trợ nhập URL, chọn thư viện hoặc tải từ thiết bị)'}</small></div>
+      <div class="ban-prev-box" style="padding:8px 10px;border:1px dashed var(--line)"><img class="j-ban-prev" src="${esc(normImgClient(cur.image||'',true))}" alt="" style="${cur.image?'':'display:none'}"><small class="j-ban-note">${cur.image?'Đang kiểm tra kích thước banner trên khung chuẩn 8:3...':'Chưa chọn ảnh banner (khuyên dùng 1920 × 720 px, tỷ lệ 8:3 để đồng đều chiều cao trang chủ)'}</small></div>
     </div>
     <label>Liên kết (vd /san-pham)<input name="link" value="${esc(cur.link)}"></label>
     <label>Chữ trên nút<input name="btn" value="${esc(cur.btn)}"></label>
@@ -1331,8 +1337,8 @@ async ban(editId){
   </form>`;
   const bindBanForm=(root,cur,isModal,wrapEl)=>{
     const frm=root.querySelector('form'),im=root.querySelector('.j-ban-im'),pv=root.querySelector('.j-ban-prev'),nt=root.querySelector('.j-ban-note'),pk=root.querySelector('.j-ban-pick'),fi=root.querySelector('.j-ban-fi'),bo=root.querySelector('.j-ban-o');
-    const onPrevLoad=()=>{if(!pv||!pv.naturalWidth||!pv.naturalHeight)return;const r=pv.naturalWidth/pv.naturalHeight;pv.style.objectFit='contain';if(nt)nt.textContent=r<2.1?`Kích thước ${pv.naturalWidth}×${pv.naturalHeight} px — trang chủ sẽ hiển thị trọn khung không cắt viền`:`Kích thước ${pv.naturalWidth}×${pv.naturalHeight} px — hiển thị chuẩn tỷ lệ banner`};
-    const sync=()=>{const val=normImgClient(im.value,true);if(!pv)return;pv.onload=onPrevLoad;if(val){pv.src=val;pv.style.display='block';if(nt)nt.textContent='Ảnh banner đã sẵn sàng hiển thị (giữ nguyên tỷ lệ gốc)'}else{pv.style.display='none';if(nt)nt.textContent='Chưa chọn ảnh banner'}};
+    const onPrevLoad=()=>{if(!pv||!pv.naturalWidth||!pv.naturalHeight)return;const w=pv.naturalWidth,h=pv.naturalHeight,r=w/h,target=8/3;if(!nt)return;if(Math.abs(r-target)<=0.18){nt.textContent=w<1200?`Kích thước ${w}×${h} px (tỷ lệ ${r.toFixed(2)}:1) — Đúng tỷ lệ 8:3 nhưng hơi nhỏ, nên dùng 1920×720 px để ảnh sắc nét hơn.`:`Kích thước ${w}×${h} px (tỷ lệ ${r.toFixed(2)}:1) — Đạt chuẩn 8:3, hiển thị đồng nhất trên trang chủ.`}else{nt.textContent=`Kích thước ${w}×${h} px (tỷ lệ ${r.toFixed(2)}:1) — Trang chủ dùng khung cố định 8:3 nên ảnh sẽ tự căn giữa & cắt phần mép dư để không xô lệch bố cục (khuyên dùng 1920×720 px).`}};
+    const sync=()=>{const val=normImgClient(im.value,true);if(!pv)return;pv.onload=onPrevLoad;if(val){pv.src=val;pv.style.display='block';if(nt)nt.textContent='Ảnh banner đã sẵn sàng (xem trước theo khung chuẩn 8:3)'}else{pv.style.display='none';if(nt)nt.textContent='Chưa chọn ảnh banner (khuyên dùng 1920 × 720 px, tỷ lệ 8:3)'}};
     if(pv){pv.onload=onPrevLoad;if(pv.complete&&pv.src)onPrevLoad()}
     im.oninput=sync;
     if(pk)pk.onclick=()=>openMediaPicker({stack:isModal,usage:'banner',onSelect:url=>{im.value=normImgClient(url,true);sync();if(isModal)modalDirty=true;else formDirty=true;toast('Đã chọn ảnh banner từ thư viện!')}});
@@ -1346,9 +1352,10 @@ async ban(editId){
     bindBanForm(wrap,b,true,wrap);
     wrap.querySelector('#m-ban-save').onclick=()=>{const f=wrap.querySelector('form');if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true}))};
   };
+  const banSpecHtml=`<div class="ban-spec"><div class="ban-spec-hd"><span>Thông số thiết kế banner chuẩn T Flora</span><span class="bd">Khung trang chủ cố định 8:3</span></div><div class="ban-spec-grid"><div class="ban-spec-it"><strong>Kích thước chuẩn</strong>1920 × 720 px<br><small>(Retina: 2560 × 960 px · tương thích 2056 × 765 px)</small></div><div class="ban-spec-it"><strong>Tỷ lệ khung hình</strong>8 : 3 (2.67 : 1)<br><small>Đồng bộ chiều cao giữa mọi slide trên mọi màn hình</small></div><div class="ban-spec-it"><strong>Vùng an toàn (Safe Zone)</strong>Cách trên/dưới ≥ 10% (≥ 72 px), trái/phải ≥ 6% (≥ 115 px)<br><small>Tránh đặt chữ sát mép dưới phải (vị trí nút slider)</small></div><div class="ban-spec-it"><strong>Định dạng & dung lượng</strong>JPG hoặc WebP ≤ 500 KB<br><small>(Hỗ trợ upload PNG/JPG/WebP tối đa 5 MB)</small></div></div></div>`;
   const blankBan={title:'',subtitle:'',image:'',link:'/san-pham',btn:'Xem sản phẩm',sort:rows.length+1,active:1};
-  $('#v').innerHTML=`${pageHd('Banner trang chủ','Quản lý ảnh bìa, tiêu đề và nút kêu gọi hành động trên trang chủ.')}${canW?banFormHtml(blankBan,false):''}
-  <div class="tw"><table><thead><tr><th>Ảnh</th><th class="col-title-wide">Tiêu đề</th><th>Liên kết</th><th>Thứ tự</th><th>Trạng thái</th>${canW?'<th class="col-act">Thao tác</th>':''}</tr></thead><tbody>${rows.map(r=>{const bUrl=normImgClient(r.image,true);return`<tr data-id="${r.id}"><td>${bUrl?`<img src="${esc(bUrl)}" alt="" style="width:128px;height:54px;object-fit:contain;border-radius:6px;background:var(--stone);border:1px solid var(--line)">`:'—'}</td><td class="col-title-wide"><b>${esc(r.title)}</b>${r.subtitle?`<br><small>${esc(r.subtitle)}</small>`:''}</td><td>${esc(r.link||'—')}</td><td>${r.sort}</td><td>${canW?swHtml(r.active,r.active?'Đang bật':'Đang ẩn','data-sw="ban"'):(r.active?'<span class="bd">Đang bật</span>':'<span class="bd mut">Đang ẩn</span>')}</td>${canW?'<td class="col-act"><div class="row"><button class="g" data-a="e">Sửa</button><button class="g" data-a="d">Xóa</button></div></td>':''}</tr>`}).join('')||`<tr><td colspan="${canW?6:5}">Chưa có banner nào.</td></tr>`}</tbody></table></div>`;
+  $('#v').innerHTML=`${pageHd('Banner trang chủ','Quản lý ảnh bìa, tiêu đề và nút kêu gọi hành động trên trang chủ.')}${banSpecHtml}${canW?banFormHtml(blankBan,false):''}
+  <div class="tw"><table><thead><tr><th>Ảnh (khung 8:3)</th><th class="col-title-wide">Tiêu đề</th><th>Liên kết</th><th>Thứ tự</th><th>Trạng thái</th>${canW?'<th class="col-act">Thao tác</th>':''}</tr></thead><tbody>${rows.map(r=>{const bUrl=normImgClient(r.image,true);return`<tr data-id="${r.id}"><td>${bUrl?`<img src="${esc(bUrl)}" alt="" style="width:128px;height:48px;object-fit:cover;object-position:center;border-radius:6px;background:var(--stone);border:1px solid var(--line)">`:'—'}</td><td class="col-title-wide"><b>${esc(r.title)}</b>${r.subtitle?`<br><small>${esc(r.subtitle)}</small>`:''}</td><td>${esc(r.link||'—')}</td><td>${r.sort}</td><td>${canW?swHtml(r.active,r.active?'Đang bật':'Đang ẩn','data-sw="ban"'):(r.active?'<span class="bd">Đang bật</span>':'<span class="bd mut">Đang ẩn</span>')}</td>${canW?'<td class="col-act"><div class="row"><button class="g" data-a="e">Sửa</button><button class="g" data-a="d">Xóa</button></div></td>':''}</tr>`}).join('')||`<tr><td colspan="${canW?6:5}">Chưa có banner nào.</td></tr>`}</tbody></table></div>`;
   if(canW){
     bindBanForm($('#bf2').parentElement,blankBan,false,null);
     $('#v').onchange=async e=>{

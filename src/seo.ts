@@ -22,7 +22,7 @@ const toIso = (dt?: unknown): string | undefined => {
 
 const POLICY_TITLES: Record<string, string> = {
   shipping: 'Chính sách giao hàng',
-  return: 'Chính sách đổi trả',
+  return: 'Chính sách đổi trả và khiếu nại',
   privacy: 'Chính sách bảo mật',
   terms: 'Điều khoản sử dụng',
 };
@@ -36,7 +36,8 @@ export async function seoData(req: Request, env: Env, u: URL) {
   const P = u.pathname.split('/').filter(Boolean);
   const pv = await isAdminPreview(req, env, u);
   const now = nowVN();
-  const defaultImg = o + '/assets/aistudio/image_1ca35161.png';
+  const defaultLogoMark = o + '/assets/aistudio/image_1ca35161.png';
+  const defaultImg = o + '/assets/images/og-logo.jpg';
 
   if (!P.length && !pv) {
     const home = await getHomePayload(db, false);
@@ -59,7 +60,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
           '@type': 'Florist',
           name: brand,
           url: o,
-          logo: defaultImg,
+          logo: defaultLogoMark,
           image: o + '/assets/images/banner_fresh_flowers_1796178283083.jpg',
           telephone: st.phone || undefined,
           email: st.email || undefined,
@@ -243,7 +244,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
         publisher: {
           '@type': 'Organization',
           name: brand,
-          logo: { '@type': 'ImageObject', url: defaultImg },
+          logo: { '@type': 'ImageObject', url: defaultLogoMark },
         },
       },
       crumb(crumbs)
@@ -260,7 +261,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
         '@type': 'Florist',
         name: brand,
         url: o,
-        logo: defaultImg,
+        logo: defaultLogoMark,
         image: o + '/assets/images/banner_fresh_flowers_1796178283083.jpg',
         telephone: st.phone || undefined,
         email: st.email || undefined,
@@ -393,16 +394,20 @@ export async function seoData(req: Request, env: Env, u: URL) {
     return d;
   }
 
-  if (P[0] === 'chinh-sach' && P[1]) {
-    const label = POLICY_TITLES[P[1]] || 'Chính sách';
+  if (P[0] === 'chinh-sach') {
+    const key = P[1] && POLICY_TITLES[P[1]] ? P[1] : 'shipping';
+    const label = POLICY_TITLES[key];
+    const rawPolicy = String(st[`policy_${key}`] || '').replace(/#{1,3}\s*/g, '').replace(/\s+/g, ' ').trim();
+    d.canonical = `${o}/chinh-sach/${key}`;
     d.title = `${label} – ${brand}`;
+    d.desc = (rawPolicy ? rawPolicy.slice(0, 155) : `${label} chính thức tại ${brand}.`);
     d.ld.push(
       crumb([
         ['Trang chủ', o + '/'],
         [label, d.canonical],
       ])
     );
-    d.body = `<h1>${E(label)}</h1>`;
+    d.body = `<h1>${E(label)}</h1>${rawPolicy ? `<p>${E(rawPolicy.slice(0, 300))}</p>` : ''}`;
     return d;
   }
 
@@ -410,7 +415,6 @@ export async function seoData(req: Request, env: Env, u: URL) {
     'tu-van': 'Tư vấn mẫu hoa & giỏ quà',
     'gio-hang': 'Giỏ hàng',
     'tra-cuu': 'Tra cứu đơn hàng',
-    'chinh-sach': 'Chính sách',
   };
   const label = T[P[0]] || 'Trang';
   d.title = `${label} – ${brand}`;
@@ -428,13 +432,13 @@ export async function page(req: Request, env: Env, u: URL) {
   const fwdProto = req.headers.get('x-forwarded-proto') || '';
   const isHttps = u.protocol === 'https:' || fwdProto.includes('https') || cfVisitor.includes('"https"');
   const origin = isHttps ? `https://${u.host}` : u.origin;
-  const defaultLogo = `${origin}/assets/aistudio/image_1ca35161.png`;
+  const defaultLogo = `${origin}/assets/images/og-logo.jpg`;
   const ld = d.ld.map((x: unknown) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`).join('');
   const rawImg = d.image && !String(d.image).startsWith('data:') ? String(d.image) : '';
   const safeImg = rawImg ? (rawImg.startsWith('/') ? origin + rawImg : rawImg) : defaultLogo;
   const isDefaultLogo = safeImg === defaultLogo;
   const robots = d.noindex ? 'noindex,nofollow' : 'index,follow';
-  const head = [
+  const metaHead = [
     `<link rel="canonical" href="${E(d.canonical)}">`,
     `<meta name="robots" content="${robots}">`,
     `<meta property="og:site_name" content="${E(d.brand)}">`,
@@ -448,9 +452,9 @@ export async function page(req: Request, env: Env, u: URL) {
     ...(safeImg.startsWith('https://') ? [`<meta property="og:image:secure_url" content="${E(safeImg)}">`] : []),
     ...(isDefaultLogo
       ? [
-          `<meta property="og:image:type" content="image/png">`,
-          `<meta property="og:image:width" content="1254">`,
-          `<meta property="og:image:height" content="1254">`,
+          `<meta property="og:image:type" content="image/jpeg">`,
+          `<meta property="og:image:width" content="1200">`,
+          `<meta property="og:image:height" content="630">`,
         ]
       : []),
     `<meta property="og:image:alt" content="${E(d.title)}">`,
@@ -459,7 +463,6 @@ export async function page(req: Request, env: Env, u: URL) {
     `<meta name="twitter:description" content="${E(d.desc)}">`,
     `<meta name="twitter:image" content="${E(safeImg)}">`,
     `<meta name="twitter:image:alt" content="${E(d.title)}">`,
-    ld,
   ].join('');
 
   let html = await r.text();
@@ -473,7 +476,15 @@ export async function page(req: Request, env: Env, u: URL) {
     .replace(/<meta\s+(?:property|name)=["'](?:og:|twitter:)[^"']*["'][^>]*>\s*/gi, '')
     .replace(/<meta\s+name=["']robots["'][^>]*>\s*/gi, '')
     .replace(/<link\s+rel=["']canonical["'][^>]*>\s*/gi, '');
-  html = html.replace(/<\/head>/i, () => `${head}</head>`);
+  const descTagRe = /<meta\s+name=["']description["']\s+content=(["'])[\s\S]*?\1[^>]*>/i;
+  if (descTagRe.test(html)) {
+    html = html.replace(descTagRe, (m2) => `${m2}${metaHead}`);
+  } else {
+    html = html.replace(/<\/head>/i, () => `${metaHead}</head>`);
+  }
+  if (ld) {
+    html = html.replace(/<\/head>/i, () => `${ld}</head>`);
+  }
   if (d.body) {
     html = html.replace(/(<main\b[^>]*\bid=["']app["'][^>]*>)/i, (_, m2) => `${m2}<div class="seo-ssr">${d.body}</div>`);
   }
