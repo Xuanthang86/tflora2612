@@ -147,11 +147,19 @@ h3{font-family:'Playfair Display',Georgia,serif;color:var(--ink)}
 .sl-dot{width:8px;height:8px;border-radius:4px;border:0;padding:0;background:rgba(255,255,255,.45);cursor:pointer;transition:width .2s,background .2s}
 .sl-dot.on{width:22px;background:#fff}
 
-/* Category Dropdown & Interactive Bar */
-.cat-dd-bar{display:flex;align-items:center;gap:12px;margin:8px 0 20px;flex-wrap:wrap}
-.cat-dd-bar label{font-size:14px;font-weight:600;color:var(--leaf-d);white-space:nowrap}
-.cat-dd{border:1.5px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--surface);color:var(--ink);font-size:14px;font-weight:600;min-width:min(320px,100%);max-width:380px;cursor:pointer}
-.cat-dd:focus-visible{border-color:var(--leaf)}
+/* Circular Category Marquee: Laptop 6, Tablet 4, Mobile 2 */
+.cat-box{container-type:inline-size;overflow:hidden;margin:10px 0 6px;padding:6px 0;--cat-cols:6;--cat-gap:16px}
+.cat-track{display:flex;align-items:flex-start;width:max-content;will-change:transform;animation:tflora-marquee 38s linear infinite}
+@media(hover:hover){.cat-box:hover .cat-track{animation-play-state:paused}}
+.cat-group{display:inline-flex;align-items:flex-start;gap:var(--cat-gap);padding-right:var(--cat-gap);flex-shrink:0}
+.cat-c-item{flex:0 0 auto;width:calc((100cqw - (var(--cat-cols) - 1) * var(--cat-gap)) / var(--cat-cols));display:flex;flex-direction:column;align-items:center;gap:9px;text-align:center;padding:4px 2px;transition:transform .2s}
+.cat-c-item:hover{transform:translateY(-2px)}
+.cat-c-ring{width:min(124px,100%);aspect-ratio:1/1;border-radius:50%;overflow:hidden;border:2px solid var(--line);background:var(--stone);box-shadow:0 4px 14px rgba(34,42,36,.07);display:flex;align-items:center;justify-content:center;transition:border-color .2s,box-shadow .2s}
+.cat-c-item:hover .cat-c-ring{border-color:var(--leaf);box-shadow:0 8px 20px rgba(53,94,67,.16)}
+.cat-c-ring img{width:100%;height:100%;object-fit:cover}
+.cat-c-fb{font-family:'Playfair Display',serif;font-size:24px;font-weight:700;color:var(--leaf-d)}
+.cat-c-name{font-size:13.5px;font-weight:600;color:var(--ink);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cat-c-item:hover .cat-c-name{color:var(--leaf-d)}
 .cats{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 20px}
 .chip{padding:7px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--line);color:var(--ink);cursor:pointer;font-size:13.5px;font-weight:500;white-space:nowrap;transition:all .16s}
 .chip:hover{border-color:var(--leaf);color:var(--leaf-d)}
@@ -188,9 +196,12 @@ h3{font-family:'Playfair Display',Georgia,serif;color:var(--ink)}
 .tools{display:grid;grid-template-columns:minmax(200px,1.4fr) repeat(3,minmax(145px,1fr));gap:12px;margin-bottom:20px}
 .tools input,.tools select,.f input,.f select,.f textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface);min-width:0;font-size:14px}
 
-/* Active Promotions Strip */
-.promo-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px;margin-top:14px}
-.promo-card{display:flex;align-items:stretch;justify-content:space-between;gap:14px;background:linear-gradient(135deg,#fff9fa 0%,var(--stone) 100%);border:1px solid rgba(199,75,104,.28);border-radius:16px;padding:15px 16px;transition:transform .16s,box-shadow .16s}
+/* Active Promotions Marquee: Laptop 3, Tablet 2, Mobile 1 */
+.promo-box{container-type:inline-size;overflow:hidden;margin-top:14px;padding:4px 0;--p-cols:3;--p-gap:14px}
+.promo-track{display:flex;align-items:stretch;width:max-content;will-change:transform;animation:tflora-marquee 34s linear infinite}
+@media(hover:hover){.promo-box:hover .promo-track{animation-play-state:paused}}
+.promo-group{display:inline-flex;align-items:stretch;gap:var(--p-gap);padding-right:var(--p-gap);flex-shrink:0}
+.promo-card{flex:0 0 auto;width:calc((100cqw - (var(--p-cols) - 1) * var(--p-gap)) / var(--p-cols));min-width:0;display:flex;align-items:stretch;justify-content:space-between;gap:12px;background:linear-gradient(135deg,#fff9fa 0%,var(--stone) 100%);border:1px solid rgba(199,75,104,.28);border-radius:16px;padding:14px 15px;transition:transform .16s,box-shadow .16s}
 a.promo-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(34,42,36,.07)}
 .promo-card.upcoming{background:linear-gradient(135deg,#fffcf3 0%,#f7f3e8 100%);border-color:#d8b774;cursor:default}
 .promo-main{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
@@ -245,7 +256,7 @@ a.promo-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(34,42,3
 
 /* Balanced 2-Column Pages */
 .pd{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:28px;padding:8px 0 22px;align-items:start}
-.pd-left{display:grid;gap:14px;min-width:0}
+.pd-left,.pd-right{display:grid;gap:14px;min-width:0}
 .pd-main{position:relative;aspect-ratio:5/4;max-height:460px;border-radius:18px;overflow:hidden;background:var(--stone);border:1px solid var(--line)}
 .pd-main img:not(.tf-wm){width:100%;height:100%;object-fit:cover}
 .gal2{display:flex;gap:10px;flex-wrap:wrap}
@@ -400,6 +411,8 @@ footer{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);
 }
 @media(max-width:1023px){
   .logo-sub{font-size:10px;max-width:190px}
+  .cat-box{--cat-cols:4;--cat-gap:12px}
+  .promo-box{--p-cols:2;--p-gap:12px}
   .grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
   .home-grid .card:nth-child(n+5){display:none}
   .pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
@@ -440,8 +453,9 @@ footer{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);
   .sec-head{flex-wrap:nowrap;gap:8px;margin:24px 0 12px}
   .sec-head h2,.sec-head h1{font-size:19px}
   .sec-link{padding:6px 11px;font-size:12.5px}
-  .cat-dd-bar{flex-direction:column;align-items:stretch;gap:6px}
-  .cat-dd{max-width:none;width:100%}
+  .cat-box{--cat-cols:2;--cat-gap:12px}
+  .cat-c-ring{width:min(116px,100%)}
+  .promo-box{--p-cols:1;--p-gap:12px}
   .sl{aspect-ratio:2056/765;min-height:175px}
   .slide::after{background:linear-gradient(90deg,rgba(18,26,21,.84) 0%,rgba(18,26,21,.52) 58%,rgba(18,26,21,.16) 100%)}
   .cap{top:50%;bottom:auto;transform:translateY(-50%);left:14px;right:86px;max-width:none}
@@ -483,9 +497,9 @@ footer{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);
   .acct-m-meta{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){
-  .ticker-track,.partners-track,.quick.collapsed .quick-toggle,.quick.collapsed .quick-toggle svg{animation:none!important}
-  .partners-track{flex-wrap:wrap;width:100%;justify-content:center;padding:0 14px}
-  .partners-group:last-child{display:none}
+  .ticker-track,.cat-track,.promo-track,.partners-track,.quick.collapsed .quick-toggle,.quick.collapsed .quick-toggle svg{animation:none!important}
+  .cat-track,.promo-track,.partners-track{flex-wrap:wrap;width:100%;justify-content:center;padding:0 14px;gap:12px}
+  .cat-group:last-child,.promo-group:last-child,.partners-group:last-child{display:none}
   *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
 }
 </style>
@@ -826,20 +840,12 @@ async home(tok){
   setSeo((S.brand||'T Flora')+' – hoa tươi và giỏ quà trái cây',S.tagline);
   app.innerHTML=`<section class="sl" id="bn"></section>
     <div class="sec-head"><h2>Danh mục sản phẩm</h2><a class="sec-link" href="/san-pham${pvQ()}">Xem tất cả sản phẩm →</a></div>
-    <div class="cat-dd-bar">
-      <label for="home-cat">Chọn nhanh danh mục:</label>
-      <select id="home-cat" class="cat-dd">
-        <option value="">Tất cả sản phẩm</option>
-        ${CATS.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('')}
-      </select>
-    </div>
+    <div id="cat-marq"></div>
     <div id="promos"></div>
     <div id="secs"></div>
     <div id="best"></div>
     <div id="pt"></div>
     <div id="ps"></div>`;
-  const hc=$('#home-cat');
-  if(hc)hc.onchange=e=>{const v=e.target.value;goUrl(v?`/san-pham?cat=${v}`:'/san-pham')};
   let h=null;
   if(window.__TF_BOOT&&window.__TF_BOOT.home&&!isPv()){
     h=window.__TF_BOOT.home;
@@ -877,9 +883,41 @@ async home(tok){
     bnEl.innerHTML=`<div class="slide on noimg"><div class="cap" style="color:var(--leaf-d)"><h1 style="color:var(--leaf-d);text-shadow:none">${esc(S.brand||'T Flora')}</h1><p style="color:var(--mut)">${esc(S.tagline||'')}</p><a class="btn" href="/san-pham">Xem sản phẩm</a></div></div>`;
   }
   const grid=l=>{l.forEach(p=>cache[p.id]=p);return`<div class="grid home-grid">${l.map(card).join('')}</div>`};
-  const prEl=$('#promos'),secsEl=$('#secs'),bestEl=$('#best'),ptEl=$('#pt'),psEl=$('#ps');
+  const cmEl=$('#cat-marq'),prEl=$('#promos'),secsEl=$('#secs'),bestEl=$('#best'),ptEl=$('#pt'),psEl=$('#ps');
   if(!secsEl||!bestEl||!ptEl||!psEl)return;
-  if(prEl)prEl.innerHTML=promos.length?`<div class="sec-head" style="margin-top:22px"><h2>Ưu đãi đang áp dụng</h2><a class="sec-link" href="/san-pham${pvQ()}">Mua sắm ngay →</a></div><div class="promo-strip">${promos.map(x=>{const val=x.discount_type==='amount'?`-${vnd(x.discount_amount||0)}`:`-${x.percent||0}%`;const scope=x.category_id?catName(x.category_id):'Tất cả sản phẩm giá cụ thể';const isUp=Boolean(x.is_upcoming);const stRaw=String(x.starts||'').trim().replace('T',' ');const enRaw=String(x.ends||'').trim().replace('T',' ');const stDisp=stRaw?fmtDateTimeVN(stRaw.length===10?stRaw+' 00:00':stRaw):'';const enDisp=enRaw?fmtDateTimeVN(enRaw.length===10?enRaw+' 23:59':enRaw):'';const timeHtml=`<div class="promo-time">${stDisp?`<span class="promo-start-hl">Bắt đầu: <b>${esc(stDisp)}</b></span>`:'<span class="promo-start-hl"><b>Áp dụng ngay</b></span>'}${enDisp?`<span class="promo-end-txt">→ ${esc(enDisp)}</span>`:''}</div>`;const body=`<div class="promo-main"><div class="promo-top"><span class="promo-st ${isUp?'up':'on'}">${isUp?'Sắp diễn ra':'Đang áp dụng'}</span><span class="promo-scope">${esc(scope)}</span></div><b class="promo-title">${esc(x.name)}</b>${timeHtml}</div><div class="promo-side"><span class="promo-val">${esc(val)}</span>${isUp?'<span class="promo-hint">Chưa đến giờ áp dụng</span>':''}</div>`;return isUp?`<div class="promo-card upcoming">${body}</div>`:`<a class="promo-card" href="/san-pham${x.category_id?'?cat='+x.category_id+pvQ('&'):pvQ()}">${body}</a>`}).join('')}</div>`:'';
+  if(cmEl&&CATS.length){
+    const repC=CATS.length<6?Math.ceil(6/CATS.length):1;
+    const catSet=Array.from({length:repC},()=>CATS).flat();
+    const renderCatItem=c=>{
+      const cImg=c.image||(byCat[String(c.id)]&&byCat[String(c.id)][0]?.image)||'';
+      const thumb=cImg?`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(cImg)}" alt="${esc(c.name)}">`:`<span class="cat-c-fb">${esc(String(c.name||'T').slice(0,1).toUpperCase())}</span>`;
+      return`<a class="cat-c-item" href="/san-pham?cat=${c.id}${pvQ('&')}"><span class="cat-c-ring">${thumb}</span><span class="cat-c-name">${esc(c.name)}</span></a>`;
+    };
+    const catGrp=`<div class="cat-group">${catSet.map(renderCatItem).join('')}</div>`;
+    const catDur=Math.max(30,Math.round(catSet.length*4.2));
+    cmEl.innerHTML=`<div class="cat-box" aria-label="Danh mục sản phẩm"><div class="cat-track" style="animation-duration:${catDur}s">${catGrp}${catGrp}</div></div>`;
+  }
+  if(prEl){
+    if(promos.length){
+      const repP=promos.length<3?Math.ceil(3/promos.length):1;
+      const promoSet=Array.from({length:repP},()=>promos).flat();
+      const renderPromoCard=x=>{
+        const val=x.discount_type==='amount'?`-${vnd(x.discount_amount||0)}`:`-${x.percent||0}%`;
+        const scope=x.category_id?catName(x.category_id):'Tất cả sản phẩm giá cụ thể';
+        const isUp=Boolean(x.is_upcoming);
+        const stRaw=String(x.starts||'').trim().replace('T',' ');
+        const enRaw=String(x.ends||'').trim().replace('T',' ');
+        const stDisp=stRaw?fmtDateTimeVN(stRaw.length===10?stRaw+' 00:00':stRaw):'';
+        const enDisp=enRaw?fmtDateTimeVN(enRaw.length===10?enRaw+' 23:59':enRaw):'';
+        const timeHtml=`<div class="promo-time">${stDisp?`<span class="promo-start-hl">Bắt đầu: <b>${esc(stDisp)}</b></span>`:'<span class="promo-start-hl"><b>Áp dụng ngay</b></span>'}${enDisp?`<span class="promo-end-txt">→ ${esc(enDisp)}</span>`:''}</div>`;
+        const body=`<div class="promo-main"><div class="promo-top"><span class="promo-st ${isUp?'up':'on'}">${isUp?'Sắp diễn ra':'Đang áp dụng'}</span><span class="promo-scope">${esc(scope)}</span></div><b class="promo-title">${esc(x.name)}</b>${timeHtml}</div><div class="promo-side"><span class="promo-val">${esc(val)}</span>${isUp?'<span class="promo-hint">Chưa đến giờ áp dụng</span>':''}</div>`;
+        return isUp?`<div class="promo-card upcoming">${body}</div>`:`<a class="promo-card" href="/san-pham${x.category_id?'?cat='+x.category_id+pvQ('&'):pvQ()}">${body}</a>`;
+      };
+      const prGrp=`<div class="promo-group">${promoSet.map(renderPromoCard).join('')}</div>`;
+      const prDur=Math.max(28,Math.round(promoSet.length*9));
+      prEl.innerHTML=`<div class="sec-head" style="margin-top:22px"><h2>Ưu đãi đang áp dụng</h2><a class="sec-link" href="/san-pham${pvQ()}">Mua sắm ngay →</a></div><div class="promo-box" aria-label="Ưu đãi đang áp dụng"><div class="promo-track" style="animation-duration:${prDur}s">${prGrp}${prGrp}</div></div>`;
+    }else prEl.innerHTML='';
+  }
   secsEl.innerHTML=CATS.map(c=>{const list=byCat[String(c.id)]||[];return list.length?`<div class="sec-head"><h2>${esc(c.name)}</h2><a class="sec-link" href="/san-pham?cat=${c.id}${pvQ('&')}">Xem tất cả →</a></div>${grid(list)}`:''}).join('');
   bestEl.innerHTML=best.items.length?`<div class="sec-head"><h2>Sản phẩm bán chạy</h2><a class="sec-link" href="/san-pham?sort=best${pvQ('&')}">Xem tất cả →</a></div>${grid(best.items)}`:'';
   if(pt.length){
@@ -1031,7 +1069,7 @@ async post(slug,tok){
     <div class="art-wrap">
       <article class="art">
         <h1>${esc(p.title)}</h1>
-        <p style="color:var(--mut);font-size:13.5px;margin-top:0">Ngày đăng: ${esc(postDate(p))}${stNote}</p>
+        <p style="color:var(--mut);font-size:13.5px;margin-top:0">Thời gian đăng: ${esc(postDate(p))}${stNote}</p>
         ${p.image?`<img referrerpolicy="no-referrer" src="${esc(p.image)}" alt="${esc(p.title)}">`:''}
         ${md(p.content)}
         <div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap">
@@ -1075,22 +1113,24 @@ async product(slug,tok){
       <div class="pd-left">
         <div class="pd-main" id="mi">${ims[0]?`<img id="mi-img" referrerpolicy="no-referrer" src="${esc(ims[0])}" alt="${esc(p.name)}">`:`<div class="im-fb" style="padding:40px">${esc(p.name)}</div>`}${wmHtml(ims[0],true)}</div>
         ${ims.length>1?`<div class="gal2">${ims.map((u,i)=>`<button type="button" class="${i?'':'on'}" data-big="${esc(u)}" aria-label="Ảnh ${i+1}"><img referrerpolicy="no-referrer" src="${esc(u)}" alt="${esc(p.name)}"></button>`).join('')}</div>`:''}
+      </div>
+      <div class="pd-right">
+        <div class="pd-info">
+          <div class="pd-meta">${esc(catName(p.category_id))} · Mã ${esc(p.code)} · ${p.stock==='preorder'?'Nhận đặt trước':'Còn hàng'}${!p.visible?' · Đang ẩn (Xem trước)':''}</div>
+          <h1>${esc(p.name)}</h1>
+          <div class="pd-price">${priceHtml(p)}</div>
+          ${p.short_desc?`<p class="pd-short">${esc(p.short_desc)}</p>`:''}
+          ${specEntries.length?`<div class="pd-specs-mini">${specEntries.map(([k,v])=>`<div class="pd-spec-kv"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join('')}</div>`:''}
+          ${p.price_mode==='fixed'
+            ?`<div class="pd-acts-fixed"><button type="button" class="btn" data-order="${p.id}">Đặt hàng ngay</button><button type="button" class="btn ghost" data-add="${p.id}">Thêm vào giỏ</button>${S.phone?`<a class="btn ghost" href="tel:${esc(S.phone)}">Gọi ${esc(S.phone)}</a>`:''}${zaloHref(S.zalo)?`<a class="btn ghost" href="${esc(zaloHref(S.zalo))}" target="_blank" rel="noopener noreferrer">Nhắn Zalo</a>`:''}</div>`
+            :`<div><p style="margin:0 0 8px;font-size:14px"><b>Sản phẩm thiết kế &amp; báo giá trực tiếp theo kích thước và ngân sách.</b></p><div class="pd-contact-acts">${S.phone?`<a class="btn" href="tel:${esc(S.phone)}">Gọi ${esc(S.phone)}</a>`:''}${zaloHref(S.zalo)?`<a class="btn ghost" href="${esc(zaloHref(S.zalo))}" target="_blank" rel="noopener noreferrer">Nhắn Zalo</a>`:''}${extUrl(S.facebook,'fb')?`<a class="btn ghost" href="${esc(extUrl(S.facebook,'fb'))}" target="_blank" rel="noopener noreferrer">Fanpage</a>`:''}${extUrl(S.tiktok,'tiktok')?`<a class="btn ghost" href="${esc(extUrl(S.tiktok,'tiktok'))}" target="_blank" rel="noopener noreferrer">TikTok</a>`:''}<button type="button" class="btn rose" data-contact="${p.id}">Liên hệ nhanh</button><button type="button" class="btn ghost" id="pd-to-consult">Gửi yêu cầu tư vấn ↓</button></div></div>`}
+        </div>
         <div class="pd-trust">
           <div class="pd-trust-hd">Cam kết dịch vụ tại ${esc(S.brand||'T Flora')}</div>
           <div class="pd-trust-item"><span class="pd-trust-ic">✓</span><span>Chụp ảnh thành phẩm gửi khách duyệt trước khi giao</span></div>
           <div class="pd-trust-item"><span class="pd-trust-ic">✓</span><span>Giao hỏa tốc đúng khung giờ yêu cầu, hỗ trợ thiệp chúc mừng</span></div>
           <div class="pd-trust-item"><span class="pd-trust-ic">✓</span><span>Hoa tươi tuyển chọn mỗi ngày, thiết kế chỉnh chu theo mẫu</span></div>
         </div>
-      </div>
-      <div class="pd-info">
-        <div class="pd-meta">${esc(catName(p.category_id))} · Mã ${esc(p.code)} · ${p.stock==='preorder'?'Nhận đặt trước':'Còn hàng'}${!p.visible?' · Đang ẩn (Xem trước)':''}</div>
-        <h1>${esc(p.name)}</h1>
-        <div class="pd-price">${priceHtml(p)}</div>
-        ${p.short_desc?`<p class="pd-short">${esc(p.short_desc)}</p>`:''}
-        ${specEntries.length?`<div class="pd-specs-mini">${specEntries.map(([k,v])=>`<div class="pd-spec-kv"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join('')}</div>`:''}
-        ${p.price_mode==='fixed'
-          ?`<div class="pd-acts-fixed"><button type="button" class="btn" data-order="${p.id}">Đặt hàng ngay</button><button type="button" class="btn ghost" data-add="${p.id}">Thêm vào giỏ</button>${S.phone?`<a class="btn ghost" href="tel:${esc(S.phone)}">Gọi ${esc(S.phone)}</a>`:''}${zaloHref(S.zalo)?`<a class="btn ghost" href="${esc(zaloHref(S.zalo))}" target="_blank" rel="noopener noreferrer">Nhắn Zalo</a>`:''}</div>`
-          :`<div><p style="margin:0 0 8px;font-size:14px"><b>Sản phẩm thiết kế &amp; báo giá trực tiếp theo kích thước và ngân sách.</b></p><div class="pd-contact-acts">${S.phone?`<a class="btn" href="tel:${esc(S.phone)}">Gọi ${esc(S.phone)}</a>`:''}${zaloHref(S.zalo)?`<a class="btn ghost" href="${esc(zaloHref(S.zalo))}" target="_blank" rel="noopener noreferrer">Nhắn Zalo</a>`:''}${extUrl(S.facebook,'fb')?`<a class="btn ghost" href="${esc(extUrl(S.facebook,'fb'))}" target="_blank" rel="noopener noreferrer">Fanpage</a>`:''}${extUrl(S.tiktok,'tiktok')?`<a class="btn ghost" href="${esc(extUrl(S.tiktok,'tiktok'))}" target="_blank" rel="noopener noreferrer">TikTok</a>`:''}<button type="button" class="btn rose" data-contact="${p.id}">Liên hệ nhanh</button><button type="button" class="btn ghost" id="pd-to-consult">Gửi yêu cầu tư vấn ↓</button></div></div>`}
       </div>
     </div>
     <div class="pd-below">
@@ -1658,7 +1698,7 @@ async function router(){
       </div>
       <form class="f" id="sf-prof">
         <label><span class="lt">Họ tên hiển thị</span><input name="name" value="${esc(admMe.name||'')}" placeholder="Nhập họ tên hiển thị"></label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm">Lưu tên hiển thị</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn sm">Lưu tên hiển thị</button></div>
         <div id="sf-prof-out"></div>
       </form>
     </div>`;
@@ -1686,7 +1726,7 @@ async function router(){
       <form class="f" id="sf-pw">
         <label><span class="lt">Mật khẩu hiện tại<span class="req">*</span></span><span class="pw-wrap"><input type="password" name="current" required autocomplete="current-password"><button type="button" class="pw-eye" aria-label="Hiện mật khẩu" aria-pressed="false">${IC_EYE_OPEN}</button></span></label>
         <label><span class="lt">Mật khẩu mới<span class="req">*</span></span><span class="pw-wrap"><input type="password" name="new" required autocomplete="new-password" placeholder="Ít nhất 10 ký tự, hoa, thường, số, ký tự đặc biệt"><button type="button" class="pw-eye" aria-label="Hiện mật khẩu" aria-pressed="false">${IC_EYE_OPEN}</button></span></label>
-        <button class="btn sm rose">Cập nhật mật khẩu</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn sm rose">Cập nhật mật khẩu</button></div>
         <div id="sf-pw-out"></div>
       </form>
     </div>`;
@@ -1749,7 +1789,7 @@ async function router(){
       <form class="f" id="sf-login">
         <label><span class="lt">Email<span class="req">*</span></span><input type="email" name="email" required autocomplete="username" placeholder="email@tflora.vn"></label>
         <label><span class="lt">Mật khẩu<span class="req">*</span></span><span class="pw-wrap"><input type="password" name="password" required autocomplete="current-password" placeholder="Nhập mật khẩu"><button type="button" class="pw-eye" aria-label="Hiện mật khẩu" aria-pressed="false">${IC_EYE_OPEN}</button></span></label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm">Đăng nhập</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn sm">Đăng nhập</button></div>
         <div id="sf-login-out"></div>
       </form>
     </div>`;

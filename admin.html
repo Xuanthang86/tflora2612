@@ -694,9 +694,9 @@ async function login(msg=''){
       <label>${reqLbl('Email')}<input name="email" type="email" autocomplete="username" required placeholder="admin@tflora.vn" value="${esc(savedEmail)}"></label>
       ${pwField('password','Mật khẩu','','current-password',true)}
       <label class="rem-row"><input type="checkbox" name="remember" value="1" ${savedRem?'checked':''}><span>Ghi nhớ tài khoản</span></label>
-      <button>Đăng nhập</button>
+      <div style="display:flex;justify-content:center"><button>Đăng nhập</button></div>
       ${msg?`<span class="e">${esc(msg)}</span>`:''}
-      <a class="lk-btn" href="${CUS}">← Về giao diện khách hàng</a>
+      <a class="lk-btn" href="${CUS}" style="justify-self:center">← Về giao diện khách hàng</a>
     </form>
     ${firstRun?`<details open style="margin-top:8px">
       <summary style="cursor:pointer;color:var(--leaf-d);font-weight:600;font-size:14px">Khởi tạo tài khoản Super Admin (chỉ lần đầu)</summary>
@@ -706,7 +706,7 @@ async function login(msg=''){
         <label>${reqLbl('Email')}<input name="email" type="email" required placeholder="admin@tflora.vn"></label>
         ${pwField('password','Mật khẩu','rules')}
         ${pwField('confirm','Nhập lại mật khẩu','confirm')}
-        <button>Tạo tài khoản Super Admin</button>
+        <div style="display:flex;justify-content:center"><button>Tạo tài khoản Super Admin</button></div>
         <span id="so"></span>
       </form>
     </details>`:''}
