@@ -230,18 +230,45 @@ export async function isAdminPreview(req: Request, env: Env, u: URL) {
   }
 }
 
+export function parsePromoBounds(x: Row) {
+  const st = String(x.starts || '').trim().replace('T', ' ');
+  const en = String(x.ends || '').trim().replace('T', ' ');
+  const s1 = st.length === 10 ? st + ' 00:00' : st.slice(0, 16);
+  const e1 = en.length === 10 ? en + ' 23:59' : en.slice(0, 16);
+  return { s1, e1 };
+}
+
 export async function promos(db: D1Database) {
   const now = nowVN();
   const rows = (await db.prepare('SELECT * FROM promotions WHERE active=1').all<Row>()).results;
   return rows.filter((x) => {
-    const st = String(x.starts || '').trim().replace('T', ' ');
-    const en = String(x.ends || '').trim().replace('T', ' ');
-    const s1 = st.length === 10 ? st + ' 00:00' : st.slice(0, 16);
-    const e1 = en.length === 10 ? en + ' 23:59' : en.slice(0, 16);
+    const { s1, e1 } = parsePromoBounds(x);
     if (s1 && s1 > now) return false;
     if (e1 && e1 < now) return false;
     return true;
   });
+}
+
+export async function visiblePromos(db: D1Database) {
+  const now = nowVN();
+  const rows = (await db.prepare('SELECT * FROM promotions WHERE active=1 ORDER BY id DESC').all<Row>()).results;
+  const out = rows
+    .filter((x) => {
+      const { e1 } = parsePromoBounds(x);
+      if (e1 && e1 < now) return false;
+      return true;
+    })
+    .map((x): Row => {
+      const { s1 } = parsePromoBounds(x);
+      const upcoming = Boolean(s1 && s1 > now);
+      return {
+        ...x,
+        is_upcoming: upcoming,
+        is_started: !upcoming,
+      };
+    });
+  out.sort((a, b) => Number(a.is_upcoming) - Number(b.is_upcoming) || String(a.starts || '').localeCompare(String(b.starts || '')));
+  return out;
 }
 
 export function applyPromo(p: Row, ps: Row[]) {
@@ -739,12 +766,13 @@ export async function getHomePayload(db: D1Database, pv = false) {
     : "COALESCE(p.deleted_at,'')='' AND p.status='published' AND (COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)";
   const postArgs = pv ? [] : [now];
 
-  const [stRes, catsRes, banRes, parRes, ps, bestRes, catProdRes, postsRes, guideRes, hintsRes] = await Promise.all([
+  const [stRes, catsRes, banRes, parRes, ps, displayPs, bestRes, catProdRes, postsRes, guideRes, hintsRes] = await Promise.all([
     db.prepare('SELECT k,v FROM settings').all<Row>(),
     db.prepare('SELECT id,name,slug,parent_id,description,image FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
     db.prepare('SELECT * FROM banners WHERE active=1 ORDER BY sort,id').all<Row>(),
     db.prepare('SELECT * FROM partners WHERE active=1 ORDER BY sort,id').all<Row>(),
     promos(db),
+    visiblePromos(db),
     db
       .prepare(
         `SELECT * FROM products WHERE ${prodCond} ORDER BY (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,featured DESC,id DESC LIMIT 6`
@@ -783,7 +811,8 @@ export async function getHomePayload(db: D1Database, pv = false) {
     categories: catsRes.results,
     banners: banRes.results,
     partners: parRes.results,
-    active_promos: ps,
+    active_promos: displayPs,
+    applicable_promos: ps,
     best: bestRes.results.map((x) => applyPromo(x, ps)),
     posts: postsRes.results,
     guide: guideRes.results,

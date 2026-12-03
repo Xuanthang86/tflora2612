@@ -495,7 +495,8 @@ const fmtDateTimeVN=(raw,withSec=false)=>{
   const s=String(raw||'').trim();if(!s)return'';
   const m=/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
   if(!m)return s;
-  return`${m[3]}/${m[2]}/${m[1]}${m[4]?' '+m[4]+':'+m[5]+(withSec&&m[6]?':'+m[6]:''):''}`;
+  const tm=m[4]?`${m[4]}:${m[5]}${withSec&&m[6]?':'+m[6]:''} `:'';
+  return`${tm}${m[3]}/${m[2]}/${m[1]}`;
 };
 const LOG_KEY_LBL={ok:'Kết quả',task:'Tác vụ',ran_at:'Lúc chạy',week_key:'Tuần',month_key:'Tháng',weekly_plan_action:'Kế hoạch tuần',due_items_processed:'Mục xử lý',due_items_ok:'Thành công',due_items_failed:'Lỗi',social_synced:'Đồng bộ FB',monthly_report:'Báo cáo tháng',error:'Lỗi',status:'Trạng thái'};
 const fmtLogDetail=raw=>{

@@ -38,6 +38,7 @@ import {
   slugify,
   strongPw,
   validateSchedule,
+  visiblePromos,
 } from './src/utils';
 
 export type { D1Database, D1PreparedStatement, Env, Fetcher };
@@ -225,7 +226,12 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     if (pay === 'bank' && !bankReady) return bad('Phương thức thanh toán chưa được hỗ trợ', 400);
     let sub = 0;
     const lines: Row[] = [];
-    const ps = await promos(db);
+    const psAll = await promos(db);
+    const selPromoId = n(b.promo_id);
+    const ps = selPromoId ? psAll.filter((x) => Number(x.id) === selPromoId) : psAll;
+    if (selPromoId && !ps.length) {
+      return bad('Chương trình khuyến mãi đã chọn chưa bắt đầu hoặc đã hết hạn');
+    }
     for (const x of it) {
       const qty = Math.min(99, n(x.qty));
       const pr0 = await db.prepare("SELECT * FROM products WHERE id=? AND visible=1 AND COALESCE(deleted_at,'')=''").bind(n(x.id)).first<Row>();
@@ -345,6 +351,11 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     return J((await db.prepare('SELECT id,name,slug FROM post_categories WHERE active=1 ORDER BY sort,id').all()).results);
   }
 
+  if (m === 'GET' && p === '/api/promotions') {
+    const [items, applicable] = await Promise.all([visiblePromos(db), promos(db)]);
+    return J({ items, applicable });
+  }
+
   if (m === 'GET' && p === '/api/posts') {
     const q = u.searchParams;
     const pv = await isAdminPreview(req, env, u);
@@ -357,15 +368,36 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       w.push('c.slug=?');
       a.push(s(q.get('cat'), 100));
     }
-    const lim = Math.min(24, n(q.get('limit')) || 12);
-    const pg = Math.max(1, n(q.get('page')));
-    const r = await db
-      .prepare(
-        `SELECT p.id,p.title,p.slug,p.excerpt,p.image,p.tags,COALESCE(NULLIF(p.published_at,''),p.created_at) published_at,p.created_at,c.name category,c.slug category_slug FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE ${w.join(' AND ')} ORDER BY COALESCE(NULLIF(p.published_at,''),p.created_at) DESC,p.id DESC LIMIT ${lim + 1} OFFSET ${(pg - 1) * lim}`
-      )
-      .bind(...a)
-      .all<Row>();
-    return J({ items: r.results.slice(0, lim), more: r.results.length > lim });
+    const whereSql = w.join(' AND ');
+    const lim = Math.min(24, n(q.get('limit')) || 9);
+    const pg = Math.max(1, n(q.get('page')) || 1);
+    const [cntRow, r] = await Promise.all([
+      db
+        .prepare(`SELECT COUNT(*) c FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE ${whereSql}`)
+        .bind(...a)
+        .first<{ c: number }>(),
+      db
+        .prepare(
+          `SELECT p.id,p.title,p.slug,p.excerpt,p.image,p.tags,COALESCE(NULLIF(p.published_at,''),p.created_at) published_at,p.created_at,c.name category,c.slug category_slug FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE ${whereSql} ORDER BY COALESCE(NULLIF(p.published_at,''),p.created_at) DESC,p.id DESC LIMIT ${lim} OFFSET ${(pg - 1) * lim}`
+        )
+        .bind(...a)
+        .all<Row>(),
+    ]);
+    const total = Number(cntRow?.c || 0);
+    const totalPages = Math.max(1, Math.ceil(total / lim));
+    const items = r.results;
+    const startIdx = items.length ? (pg - 1) * lim + 1 : 0;
+    const endIdx = (pg - 1) * lim + items.length;
+    return J({
+      items,
+      total,
+      page: pg,
+      limit: lim,
+      total_pages: totalPages,
+      start_index: startIdx,
+      end_index: endIdx,
+      more: endIdx < total,
+    });
   }
 
   if (m === 'GET' && (mm = /^\/api\/posts\/([a-z0-9-]+)$/.exec(p))) {
