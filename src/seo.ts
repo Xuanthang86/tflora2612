@@ -1,5 +1,5 @@
 import type { Env, Row } from './types';
-import { applyPromo, extSocialUrl, getHomePayload, isAdminPreview, nowVN, promos } from './utils';
+import { extSocialUrl, getHomePayload, isAdminPreview, nowVN } from './utils';
 
 const E = (t: unknown) =>
   String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -141,8 +141,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
       d.title = `Không tìm thấy sản phẩm – ${brand}`;
       return d;
     }
-    applyPromo(r, await promos(db));
-    const price = r.sale_price > 0 ? r.sale_price : r.price;
+    const price = r.sale_price > 0 && r.sale_price < r.price ? r.sale_price : r.price;
     const gallery = (
       await db.prepare('SELECT url FROM product_images WHERE product_id=? ORDER BY sort,id').bind(r.id).all<Row>()
     ).results

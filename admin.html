@@ -553,7 +553,8 @@ const dateTimeFieldVN=(name,isoVal='',opts={})=>{
   const s=String(isoVal||'').trim().replace('T',' ');
   const m=/^(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}):(\d{2}))?/.exec(s);
   const isoDate=m?m[1]:'';
-  const hh=m&&m[2]?m[2]:'09',mm=m&&m[3]?m[3]:'00';
+  const defParts=String(opts.defTime||'09:00').split(':');
+  const hh=m&&m[2]?m[2]:(defParts[0]||'09'),mm=m&&m[3]?m[3]:(defParts[1]||'00');
   const full=isoDate?`${isoDate} ${hh}:${mm}`:'';
   const vn=fmtDateVN(isoDate);
   const hOpts=Array.from({length:24},(_,i)=>{const v=String(i).padStart(2,'0');return`<option value="${v}" ${v===hh?'selected':''}>${v}h</option>`}).join('');
@@ -1625,8 +1626,8 @@ async promo(editId){
       <label class="j-pr-pct-w">${reqLbl('Giảm (%)')}<input name="percent" class="j-pr-pct" type="number" min="1" max="90" value="${Number(cur.percent||10)}"></label>
       <label class="j-pr-amt-w">${reqLbl('Số tiền giảm (đ)')}<input name="discount_amount" class="j-pr-amt" type="number" min="1000" step="1000" value="${Number(cur.discount_amount||50000)}"></label>
       <label>Áp dụng cho<select name="category_id"><option value="">Tất cả sản phẩm giá cụ thể</option>${cs.map(c=>`<option value="${c.id}" ${c.id==cur.category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>
-      <label>Từ ngày & giờ (24h)${dateTimeFieldVN('starts',cur.starts)}</label>
-      <label>Đến ngày & giờ (24h)${dateTimeFieldVN('ends',cur.ends)}</label>
+      <label>Từ ngày & giờ (24h)${dateTimeFieldVN('starts',cur.starts,{defTime:'00:00'})}</label>
+      <label>Đến ngày & giờ (24h)${dateTimeFieldVN('ends',cur.ends,{defTime:'23:59'})}</label>
       ${isModal?`<label class="rem-row"><input type="checkbox" name="active" ${cur.active?'checked':''}><span>Đang kích hoạt</span></label>`:''}
       ${isModal?'':'<div class="f-act"><button>Tạo chương trình</button><span id="po" class="e"></span></div>'}
     </form>`;
@@ -1652,7 +1653,7 @@ async promo(editId){
   };
   const blankPromo={name:'',discount_type:'percent',percent:10,discount_amount:50000,category_id:'',starts:'',ends:'',active:1};
   $('#v').innerHTML=`${pageHd('Chương trình khuyến mãi','Thiết lập mức giảm giá theo phần trăm hoặc số tiền, theo danh mục và thời gian áp dụng (24h).')}${canW?promoFormHtml(blankPromo,false):''}
-  <div class="tw"><table><thead><tr><th>Chương trình</th><th>Giảm</th><th>Áp dụng</th><th>Thời gian</th><th>Trạng thái</th>${canW?'<th class="col-act">Thao tác</th>':''}</tr></thead><tbody>${ps.map(x=>`<tr data-id="${x.id}"><td><b>${esc(x.name)}</b></td><td>${x.discount_type==='amount'?`-${Number(x.discount_amount||0).toLocaleString('vi-VN')}đ`:`${x.percent}%`}</td><td>${cn(x.category_id)}</td><td class="nowrap-ts">${esc(fmtDateTimeVN(x.starts)||'—')} → ${esc(fmtDateTimeVN(x.ends)||'—')}</td><td>${canW?swHtml(x.active,x.active?'Đang bật':'Đã tắt','data-sw="promo"'):(x.active?'<span class="bd">Đang bật</span>':'<span class="bd mut">Đã tắt</span>')}</td>${canW?'<td class="col-act"><div class="row"><button class="g" data-a="e">Sửa</button><button class="g" data-a="d">Xóa</button></div></td>':''}</tr>`).join('')||`<tr><td colspan="${canW?6:5}">Chưa có chương trình khuyến mãi.</td></tr>`}</tbody></table></div><p><small>Giá khuyến mãi được tính lại ở máy chủ khi hiển thị và khi đặt hàng. Nếu sản phẩm đã có giá khuyến mãi riêng, hệ thống lấy mức thấp hơn.</small></p>`;
+  <div class="tw"><table><thead><tr><th>Chương trình</th><th>Giảm</th><th>Áp dụng</th><th>Thời gian</th><th>Trạng thái</th>${canW?'<th class="col-act">Thao tác</th>':''}</tr></thead><tbody>${ps.map(x=>`<tr data-id="${x.id}"><td><b>${esc(x.name)}</b></td><td>${x.discount_type==='amount'?`-${Number(x.discount_amount||0).toLocaleString('vi-VN')}đ`:`${x.percent}%`}</td><td>${cn(x.category_id)}</td><td class="nowrap-ts">${esc(fmtDateTimeVN(x.starts)||'—')} → ${esc(fmtDateTimeVN(x.ends)||'—')}</td><td>${canW?swHtml(x.active,x.active?'Đang bật':'Đã tắt','data-sw="promo"'):(x.active?'<span class="bd">Đang bật</span>':'<span class="bd mut">Đã tắt</span>')}</td>${canW?'<td class="col-act"><div class="row"><button class="g" data-a="e">Sửa</button><button class="g" data-a="d">Xóa</button></div></td>':''}</tr>`).join('')||`<tr><td colspan="${canW?6:5}">Chưa có chương trình khuyến mãi.</td></tr>`}</tbody></table></div><p><small>Chương trình khuyến mãi được áp dụng trên giá bán sản phẩm khi khách đặt mua tại giỏ hàng (máy chủ luôn tính lại để đảm bảo chính xác).</small></p>`;
   if(canW){
     bindPromoForm($('#pf2').parentElement,blankPromo,false,null);
     $('#v').onchange=async e=>{

@@ -81,7 +81,6 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const a: unknown[] = [];
     const E = 'COALESCE(NULLIF(sale_price,0),price)';
     const defaultOrd = 'is_new DESC,(SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,id DESC';
-    const ps = await promos(db);
 
     if (q.get('grouped') === '1' && !q.get('cat') && !q.get('q') && !q.get('mode') && !q.get('sort') && !q.get('slug') && !q.get('id')) {
       const perCat = Math.max(1, Math.min(24, n(q.get('per_cat')) || 6));
@@ -101,7 +100,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         const { rn: _rn, _sold: _s, ...item } = row;
         const k = String(item.category_id);
         if (!byCatMap[k]) byCatMap[k] = [];
-        byCatMap[k].push(applyPromo(item, ps));
+        byCatMap[k].push(item);
       }
       const nonEmptyGroups = cats
         .map((c) => ({ category: c, items: byCatMap[String(c.id)] || [] }))
@@ -208,7 +207,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       const totalPages = Math.max(1, Math.ceil(total / lim));
       const curPage = Math.min(pg, totalPages);
       const offset = (curPage - 1) * lim;
-      const items = ordered.slice(offset, offset + lim).map((x) => applyPromo(x, ps));
+      const items = ordered.slice(offset, offset + lim);
       const startIdx = items.length ? offset + 1 : 0;
       const endIdx = offset + items.length;
       return J({
@@ -231,7 +230,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         .all<Row>(),
     ]);
     const total = Number(cntRow?.c || 0);
-    const items = r.results.slice(0, lim).map((x) => applyPromo(x, ps));
+    const items = r.results.slice(0, lim);
     if (q.get('slug') && items[0]) {
       items[0].images = (
         await db.prepare('SELECT url FROM product_images WHERE product_id=? ORDER BY sort,id').bind(items[0].id).all<Row>()
@@ -280,9 +279,11 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     if (pay === 'bank' && !bankReady) return bad('Phương thức thanh toán chưa được hỗ trợ', 400);
     let sub = 0;
     const lines: Row[] = [];
+    const rawPromoId = String(b.promo_id ?? '').trim();
+    const skipPromo = rawPromoId === 'none';
     const psAll = await promos(db);
-    const selPromoId = n(b.promo_id);
-    const ps = selPromoId ? psAll.filter((x) => Number(x.id) === selPromoId) : psAll;
+    const selPromoId = skipPromo ? 0 : n(b.promo_id);
+    const ps = skipPromo ? [] : selPromoId ? psAll.filter((x) => Number(x.id) === selPromoId) : psAll;
     if (selPromoId && !ps.length) {
       return bad('Chương trình khuyến mãi đã chọn chưa bắt đầu hoặc đã hết hạn');
     }

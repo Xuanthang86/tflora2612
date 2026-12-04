@@ -230,12 +230,23 @@ export async function isAdminPreview(req: Request, env: Env, u: URL) {
   }
 }
 
+function normPromoBound(raw: any, endOfDay: boolean): string {
+  const v = String(raw || '').trim().replace('T', ' ');
+  if (!v) return '';
+  const vn = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(v);
+  if (vn) {
+    const d = `${vn[3]}-${vn[2].padStart(2, '0')}-${vn[1].padStart(2, '0')}`;
+    const hm = vn[4] ? `${vn[4].padStart(2, '0')}:${vn[5]}` : endOfDay ? '23:59' : '00:00';
+    return `${d} ${hm}`;
+  }
+  return v.length === 10 ? v + (endOfDay ? ' 23:59' : ' 00:00') : v.slice(0, 16);
+}
+
 export function parsePromoBounds(x: Row) {
-  const st = String(x.starts || '').trim().replace('T', ' ');
-  const en = String(x.ends || '').trim().replace('T', ' ');
-  const s1 = st.length === 10 ? st + ' 00:00' : st.slice(0, 16);
-  const e1 = en.length === 10 ? en + ' 23:59' : en.slice(0, 16);
-  return { s1, e1 };
+  return {
+    s1: normPromoBound(x.starts, false),
+    e1: normPromoBound(x.ends, true),
+  };
 }
 
 export async function promos(db: D1Database) {
@@ -273,20 +284,34 @@ export async function visiblePromos(db: D1Database) {
 
 export function applyPromo(p: Row, ps: Row[]) {
   if (p.price_mode !== 'fixed') return p;
-  let best = p.sale_price > 0 && p.sale_price < p.price ? p.sale_price : p.price;
+  const origPrice = Number(p.price || 0);
+  const rawSale = Number(p.sale_price || 0);
+  const baseSale = rawSale > 0 && rawSale < origPrice ? rawSale : 0;
+  const sellPrice = baseSale > 0 ? baseSale : origPrice;
+  p.base_sale_price = baseSale;
+  p.sell_price = sellPrice;
+  let best = sellPrice;
+  let promoId = 0;
+  let promoName = '';
   for (const x of ps) {
-    if (!x.category_id || x.category_id === p.category_id) {
+    if (!x.category_id || Number(x.category_id) === Number(p.category_id)) {
       const dtype = String(x.discount_type || 'percent');
-      let v = p.price;
+      let v = sellPrice;
       if (dtype === 'amount' && Number(x.discount_amount || 0) > 0) {
-        v = Math.max(0, p.price - Number(x.discount_amount));
+        v = Math.max(0, sellPrice - Number(x.discount_amount));
       } else if (Number(x.percent || 0) > 0) {
-        v = Math.round((p.price * (100 - Number(x.percent))) / 100000) * 1000;
+        v = Math.round((sellPrice * (100 - Number(x.percent))) / 100000) * 1000;
       }
-      if (v > 0 && v < p.price) best = Math.min(best, v);
+      if (v > 0 && v < best) {
+        best = v;
+        promoId = Number(x.id || 0);
+        promoName = String(x.name || '');
+      }
     }
   }
-  p.sale_price = best < p.price ? best : 0;
+  p.sale_price = best < origPrice ? best : 0;
+  p.promo_id = promoId;
+  p.promo_name = promoName;
   return p;
 }
 
@@ -803,7 +828,7 @@ export async function getHomePayload(db: D1Database, pv = false) {
     const { rn: _rn, _sold: _s, ...item } = row;
     const key = String(item.category_id);
     if (!byCat[key]) byCat[key] = [];
-    byCat[key].push(applyPromo(item, ps));
+    byCat[key].push(item);
   }
 
   return {
@@ -813,7 +838,7 @@ export async function getHomePayload(db: D1Database, pv = false) {
     partners: parRes.results,
     active_promos: displayPs,
     applicable_promos: ps,
-    best: bestRes.results.map((x) => applyPromo(x, ps)),
+    best: bestRes.results,
     posts: postsRes.results,
     guide: guideRes.results,
     by_cat: byCat,

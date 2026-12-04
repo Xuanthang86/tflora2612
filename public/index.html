@@ -1367,60 +1367,83 @@ tu_van(q){
 
 async cart(q='',tok=navToken){
   const buyId=new URLSearchParams(q).get('buy');
-  let items=cart;
+  const getItems=()=>buyId?(directBuy?[directBuy]:[]):cart;
+  setSeo((buyId?'Đặt hàng':'Giỏ hàng')+' – '+(S.brand||'T Flora'),S.tagline,{noindex:true});
+  const promoReq=api('/api/promotions').catch(()=>({items:[],applicable:[]}));
+  const prodIds=buyId?[Number(buyId)||0]:[...new Set(cart.map(x=>x.id))];
+  const prodReqs=Promise.all(prodIds.filter(Boolean).map(id=>api('/api/products?id='+encodeURIComponent(id)+pvQ('&')).then(r=>{const pr=(r.items||[])[0];if(pr)cache[pr.id]=pr;return pr}).catch(()=>null)));
+  const [promoRes]=await Promise.all([promoReq,prodReqs]);
+  if(tok!==navToken)return;
   if(buyId){
-    if(!directBuy||directBuy.id!==+buyId){
-      let p=cache[buyId];
-      if(!p){
-        const res=await api('/api/products?id='+encodeURIComponent(buyId)+pvQ('&')).catch(()=>({items:[]}));
-        if(tok!==navToken)return;
-        p=(res.items||[])[0];
-        if(p)cache[p.id]=p;
-      }
-      directBuy=p&&p.price_mode==='fixed'?{id:+p.id,name:p.name,price:eff(p),image:p.image,qty:1}:null;
-    }
-    items=directBuy?[directBuy]:[];
+    const p=cache[buyId];
+    const prevQty=directBuy&&directBuy.id===+buyId?directBuy.qty:1;
+    directBuy=p&&p.price_mode==='fixed'?{id:+p.id,name:p.name,price:eff(p),image:p.image,qty:prevQty}:null;
   }else{
     directBuy=null;
   }
-  setSeo((buyId?'Đặt hàng':'Giỏ hàng')+' – '+(S.brand||'T Flora'),S.tagline,{noindex:true});
-  const promoRes=await api('/api/promotions').catch(()=>({items:[],applicable:[]}));
-  if(tok!==navToken)return;
+  const items=getItems();
   const applicablePromos=Array.isArray(promoRes?.applicable)?promoRes.applicable.filter(x=>!x.is_upcoming):[];
   const baseShip=+S.ship_fee||30000,pays=(S.payments||'cod,bank').split(',').map(x=>x.trim()).filter(Boolean);
   const bankReady=Boolean((S.bank_code&&S.bank_account)||S.bank_qr||S.bank_qr_payload||(S.bank&&String(S.bank).trim()));
   if(!items.length){
-    app.innerHTML=`${bc([[buyId?'Đặt hàng':'Giỏ hàng']])}<div class="panel"><div class="empty-cart"><div class="empty-cart-ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></div><h3>${buyId?'Không tìm thấy sản phẩm đặt hàng':'Giỏ hàng đang trống'}</h3><p>Hãy khám phá các mẫu hoa tươi, giỏ trái cây nhập khẩu và quà tặng thiết kế riêng tại T Flora.</p><a class="btn rose" href="/san-pham${pvQ()}">Xem sản phẩm ngay →</a></div></div>`;
+    app.innerHTML=`${bc([[buyId?'Đặt hàng':'Giỏ hàng']])}<div class="panel"><div class="empty-cart"><div class="empty-cart-ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></div><h3>${buyId?'Không tìm thấy sản phẩm đặt hàng':'Giỏ hàng đang trống'}</h3><p>Hãy khám phá các mẫu hoa tươi, giỏ quà trái cây và quà tặng thiết kế riêng tại T Flora.</p><a class="btn rose" href="/san-pham${pvQ()}">Xem sản phẩm ngay →</a></div></div>`;
     return;
   }
-  const missingIds=[...new Set(items.map(x=>x.id).filter(id=>!cache[id]))];
-  if(missingIds.length){
-    await Promise.all(missingIds.map(id=>api('/api/products?id='+encodeURIComponent(id)+pvQ('&')).then(r=>{const pr=(r.items||[])[0];if(pr)cache[pr.id]=pr}).catch(()=>{})));
-    if(tok!==navToken)return;
-  }
+  const promoUnit=(sellPrice,pr)=>{
+    const dtype=String(pr.discount_type||'percent');
+    let v=sellPrice;
+    if(dtype==='amount'&&Number(pr.discount_amount||0)>0)v=Math.max(0,sellPrice-Number(pr.discount_amount));
+    else if(Number(pr.percent||0)>0)v=Math.round((sellPrice*(100-Number(pr.percent)))/100000)*1000;
+    return v>0&&v<sellPrice?v:sellPrice;
+  };
   const calcTotals=(selId='')=>{
-    const chosen=selId?applicablePromos.find(x=>String(x.id)===String(selId)):null;
-    const rows=items.map(x=>{
+    const curItems=getItems();
+    const skipPromo=selId==='none';
+    const chosen=!skipPromo&&selId?applicablePromos.find(x=>String(x.id)===String(selId)):null;
+    const pool=skipPromo?[]:(selId?(chosen?[chosen]:[]):applicablePromos);
+    let matchedChosenCount=0;
+    const appliedMap=new Map();
+    const rows=curItems.map(x=>{
       const p=cache[x.id];
-      let unit=x.price;
-      if(chosen&&p&&p.price_mode==='fixed'){
-        const base=Number(p.price||x.price);
-        if(!chosen.category_id||Number(chosen.category_id)===Number(p.category_id)){
-          let v=base;
-          if(chosen.discount_type==='amount'&&Number(chosen.discount_amount||0)>0)v=Math.max(0,base-Number(chosen.discount_amount));
-          else if(Number(chosen.percent||0)>0)v=Math.round((base*(100-Number(chosen.percent)))/100000)*1000;
-          if(v>0&&v<base)unit=v;
-        }else{
-          unit=base;
+      if(p&&p.price_mode==='fixed'){
+        const sellUnit=eff(p);
+        let best=sellUnit;
+        let appliedPromo=null;
+        let matchedChosen=false;
+        for(const pr of pool){
+          if(!pr.category_id||Number(pr.category_id)===Number(p.category_id)){
+            if(chosen&&String(pr.id)===String(chosen.id))matchedChosen=true;
+            const v=promoUnit(sellUnit,pr);
+            if(v>0&&v<best){
+              best=v;
+              appliedPromo=pr;
+            }
+          }
         }
-      }else if(!chosen&&p&&p.price_mode==='fixed'){
-        unit=eff(p);
+        if(matchedChosen)matchedChosenCount++;
+        if(appliedPromo)appliedMap.set(String(appliedPromo.id),appliedPromo);
+        const unit=best;
+        return{...x,sellUnit,unit,appliedPromo,lineSell:sellUnit*x.qty,lineTotal:unit*x.qty};
       }
-      return{...x,unit,lineTotal:unit*x.qty};
+      const u=Number(x.price||0);
+      return{...x,sellUnit:u,unit:u,appliedPromo:null,lineSell:u*x.qty,lineTotal:u*x.qty};
     });
+    const sellSub=rows.reduce((a,r)=>a+r.lineSell,0);
     const subVal=rows.reduce((a,r)=>a+r.lineTotal,0);
+    const promoDiscount=Math.max(0,sellSub-subVal);
     const shipVal=subVal>=900000?0:baseShip;
-    return{rows,sub:subVal,ship:shipVal,total:subVal+shipVal,chosen};
+    return{
+      rows,
+      sellSub,
+      sub:subVal,
+      promoDiscount,
+      ship:shipVal,
+      total:subVal+shipVal,
+      chosen,
+      skipPromo,
+      matchedChosenCount,
+      appliedPromos:[...appliedMap.values()]
+    };
   };
   let curTotals=calcTotals('');
   let sub=curTotals.sub,ship=curTotals.ship;
@@ -1442,7 +1465,7 @@ async cart(q='',tok=navToken){
             <label><span class="lt">Lời chúc trên thiệp</span><textarea name="card_msg" rows="2"></textarea></label>
             <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="anonymous" value="1" style="width:auto"> Ẩn danh người gửi</label>
             <label><span class="lt">Ghi chú thêm</span><textarea name="note" rows="2"></textarea></label>
-            <label><span class="lt">Chương trình khuyến mãi</span><select name="promo_id" id="of-promo">${applicablePromos.length?`<option value="">Tự động áp dụng ưu đãi tốt nhất đang diễn ra</option>${applicablePromos.map(x=>`<option value="${x.id}">${esc(promoOptLabel(x))}</option>`).join('')}`:`<option value="">Hiện chưa có chương trình khuyến mãi đang áp dụng</option>`}</select></label>
+            <label><span class="lt">Chương trình khuyến mãi</span><select name="promo_id" id="of-promo">${applicablePromos.length?`<option value="">Tự động áp dụng ưu đãi tốt nhất đang diễn ra</option><option value="none">Không áp dụng chương trình khuyến mãi</option>${applicablePromos.map(x=>`<option value="${x.id}">${esc(promoOptLabel(x))}</option>`).join('')}`:`<option value="">Hiện chưa có chương trình khuyến mãi đang áp dụng</option>`}</select></label>
             <label><span class="lt">Phương thức thanh toán</span><select name="payment" id="of-pay">${pays.map(p=>`<option value="${p}">${p==='cod'?'Thanh toán khi nhận hàng':'Chuyển khoản ngân hàng'}</option>`).join('')}</select></label>
             <div id="pay-note-box"></div>
             <button class="btn" id="of-sub">Xác nhận đặt hàng</button><div id="out"></div>
@@ -1453,7 +1476,7 @@ async cart(q='',tok=navToken){
       <div class="panel soft" id="chk-summary-panel">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">
           <h2 style="margin:0;font-size:20px;color:var(--leaf-d)">Đơn hàng của bạn</h2>
-          ${!buyId&&items.length>1?`<button type="button" class="chip" id="clear-cart" style="padding:4px 10px;font-size:12px">Xóa tất cả</button>`:''}
+          ${!buyId?`<button type="button" class="chip" id="clear-cart" style="padding:4px 10px;font-size:12px"${items.length>1?'':' hidden'}>Xóa tất cả</button>`:''}
         </div>
         <div id="chk-summary-body"></div>
       </div>
@@ -1462,20 +1485,62 @@ async cart(q='',tok=navToken){
     curTotals=calcTotals(selPromoId);
     sub=curTotals.sub;
     ship=curTotals.ship;
+    const clearBtn=$('#clear-cart');
+    if(clearBtn)clearBtn.hidden=curTotals.rows.length<=1;
     const sumEl=$('#chk-summary-body');if(!sumEl)return;
-    sumEl.innerHTML=`<table>${curTotals.rows.map((x,i)=>`<tr><td><b>${esc(x.name)}</b><br><small style="color:var(--mut)">${vnd(x.unit)}</small></td><td><input class="qty-inp" type="number" min="1" max="99" value="${x.qty}" data-q="${i}" aria-label="Số lượng"></td><td>${vnd(x.lineTotal)}</td><td><button type="button" class="chip" style="padding:5px 10px" data-d="${i}">Xóa</button></td></tr>`).join('')}</table>
+    let promoBanner='';
+    if(curTotals.chosen&&curTotals.chosen.category_id&&curTotals.matchedChosenCount===0){
+      promoBanner=`<div style="margin-top:12px;padding:8px 11px;border-radius:10px;background:#fff6e4;border:1px solid #e2b857;color:#724703;font-size:12.5px;line-height:1.45">Mã <b>${esc(curTotals.chosen.name)}</b> chỉ áp dụng cho danh mục <b>${esc(catName(curTotals.chosen.category_id))}</b>, chưa áp dụng cho sản phẩm trong giỏ.</div>`;
+    }
+    const promoNames=curTotals.appliedPromos.map(p=>esc(p.name)).join(', ');
+    sumEl.innerHTML=`<table>${curTotals.rows.map((x,i)=>`<tr><td><b>${esc(x.name)}</b><br><small style="color:var(--mut)">${vnd(x.sellUnit)}</small></td><td><input class="qty-inp" type="number" min="1" max="99" value="${x.qty}" data-q="${i}" aria-label="Số lượng"></td><td>${vnd(x.lineSell)}</td><td><button type="button" class="chip" style="padding:5px 10px" data-d="${i}">Xóa</button></td></tr>`).join('')}</table>
+      ${promoBanner}
       <div style="margin-top:14px;display:grid;gap:6px;font-size:14.5px;font-variant-numeric:tabular-nums">
-        <div style="display:flex;justify-content:space-between"><span>Tạm tính</span><span>${vnd(sub)}</span></div>
+        <div style="display:flex;justify-content:space-between"><span>Tạm tính</span><span>${vnd(curTotals.sellSub)}</span></div>
+        ${curTotals.promoDiscount>0?`<div style="display:flex;justify-content:space-between;color:var(--leaf-d);font-weight:600"><span>Khuyến mãi${promoNames?` (${promoNames})`:''}</span><span>-${vnd(curTotals.promoDiscount)}</span></div>`:''}
         <div style="display:flex;justify-content:space-between"><span>Phí giao hàng</span><span>${ship===0?'Miễn phí':vnd(ship)}</span></div>
         <div style="display:flex;justify-content:space-between;font-weight:700;font-size:17px;color:var(--rose);padding-top:8px;border-top:1px solid var(--line)"><span>Tổng cộng</span><span>${vnd(sub+ship)}</span></div>
         ${ship>0?`<small style="color:var(--mut)">Mua thêm <b>${vnd(900000-sub)}</b> để được miễn phí giao hàng.</small>`:`<small style="color:var(--leaf-d)">Đơn hàng từ 900.000đ được miễn phí giao hàng.</small>`}
       </div>`;
   };
   renderOrderSummary('');
-  $('#of-promo')?.addEventListener('change',e=>renderOrderSummary(e.target.value));
+  const promoSelEl=$('#of-promo');
+  promoSelEl?.addEventListener('change',e=>renderOrderSummary(e.target.value));
   $('#clear-cart')?.addEventListener('click',()=>{cart=[];save();R.cart(q,tok)});
-  app.onchange=e=>{if(e.target.dataset.q!==undefined){const v=Math.max(1,Math.min(MAX_CART_QTY,+e.target.value||1));if(buyId&&directBuy){directBuy.qty=v;R.cart(q,tok)}else{cart[e.target.dataset.q].qty=v;save();R.cart(q,tok)}}};
-  app.onclick=e=>{if(e.target.dataset.d!==undefined){if(buyId){directBuy=null;goUrl('/san-pham')}else{cart.splice(e.target.dataset.d,1);save();R.cart(q,tok)}}};
+  const sumBodyEl=$('#chk-summary-body');
+  if(sumBodyEl){
+    sumBodyEl.addEventListener('change',e=>{
+      if(e.target.dataset.q===undefined)return;
+      const idx=+e.target.dataset.q;
+      const v=Math.max(1,Math.min(MAX_CART_QTY,+e.target.value||1));
+      if(buyId&&directBuy){
+        directBuy.qty=v;
+      }else if(cart[idx]){
+        cart[idx].qty=v;
+        save();
+      }
+      renderOrderSummary(promoSelEl?.value||'');
+    });
+    sumBodyEl.addEventListener('click',e=>{
+      const dBtn=e.target.closest?.('[data-d]');
+      if(!dBtn)return;
+      if(buyId){
+        directBuy=null;
+        goUrl('/san-pham');
+        return;
+      }
+      const idx=+dBtn.dataset.d;
+      if(idx>=0&&idx<cart.length){
+        cart.splice(idx,1);
+        save();
+      }
+      if(!cart.length){
+        R.cart(q,tok);
+        return;
+      }
+      renderOrderSummary(promoSelEl?.value||'');
+    });
+  }
   bindSchedule($('#of'),'deliver_date','of-time','of-time-note');
   const paySel=$('#of-pay'),payNote=$('#pay-note-box'),subBtn=$('#of-sub');
   const syncPayUI=()=>{
@@ -1595,11 +1660,17 @@ async cart(q='',tok=navToken){
       }
       const raw=Object.fromEntries(new FormData(form));
       validateScheduleClient(raw.deliver_date,raw.deliver_time);
-      const payload={...raw,anonymous:!!raw.anonymous,items:items.map(x=>({id:x.id,qty:x.qty}))};
+      const curList=getItems();
+      const latestTotals=calcTotals(raw.promo_id||'');
+      curTotals=latestTotals;sub=latestTotals.sub;ship=latestTotals.ship;
+      const payload={...raw,anonymous:!!raw.anonymous,items:curList.map(x=>({id:x.id,qty:x.qty}))};
       if(raw.payment==='bank'){
         if(!bankReady)throw new Error('Phương thức thanh toán chưa được hỗ trợ');
         const formWrap=$('#chk-form-wrap'),revWrap=$('#chk-rev-wrap');
         if(!formWrap||!revWrap)return;
+        const promoRevName=latestTotals.appliedPromos.length
+          ?latestTotals.appliedPromos.map(p=>p.name).join(', ')
+          :(latestTotals.chosen?latestTotals.chosen.name:'');
         formWrap.hidden=true;
         revWrap.hidden=false;
         revWrap.innerHTML=`<h2 style="margin:0 0 12px;font-size:22px;color:var(--leaf-d)">Kiểm tra thông tin &amp; Thanh toán</h2>
@@ -1610,7 +1681,8 @@ async cart(q='',tok=navToken){
             <div class="chk-review-row"><span>Thời gian nhận</span><b>${esc(raw.deliver_time||'')} ${esc(fmtDateVN(raw.deliver_date)||'—')}</b></div>
             ${raw.card_msg?`<div class="chk-review-row"><span>Lời chúc thiệp</span><b>${esc(raw.card_msg)}</b></div>`:''}
             ${raw.note?`<div class="chk-review-row"><span>Ghi chú</span><b>${esc(raw.note)}</b></div>`:''}
-            ${curTotals.chosen?`<div class="chk-review-row"><span>Khuyến mãi</span><b>${esc(curTotals.chosen.name)}</b></div>`:''}
+            ${latestTotals.promoDiscount>0?`<div class="chk-review-row"><span>Tạm tính</span><span>${vnd(latestTotals.sellSub)}</span></div><div class="chk-review-row"><span>Khuyến mãi${promoRevName?` (${esc(promoRevName)})`:''}</span><b style="color:var(--leaf-d)">-${vnd(latestTotals.promoDiscount)}</b></div>`:`<div class="chk-review-row"><span>Tạm tính</span><span>${vnd(latestTotals.sellSub)}</span></div>`}
+            <div class="chk-review-row"><span>Phí giao hàng</span><b>${ship===0?'Miễn phí':vnd(ship)}</b></div>
             <div class="chk-review-row"><span>Phương thức thanh toán</span><b>Chuyển khoản ngân hàng</b></div>
             <div class="chk-review-row"><span>Tổng thanh toán</span><b style="color:var(--rose);font-size:16px">${vnd(sub+ship)}</b></div>
           </div>
