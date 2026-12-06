@@ -3,7 +3,6 @@ name: T Flora Code Quality
 on:
   push:
     branches:
-      - feature/google-sheets-product-source
       - main
   pull_request:
     branches:
