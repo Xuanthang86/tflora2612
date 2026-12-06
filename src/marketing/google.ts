@@ -1024,9 +1024,11 @@ export async function verifyGoogleConnections(env: Env, origin: string, markSync
 
 export async function getGoogleStatusSummary(env: Env, origin: string): Promise<Row> {
   const cfg = await getEffectiveGoogleConfig(env);
-  const [exportsRows, htmlCheck] = await Promise.all([
+  const [exportsRows, htmlCheck, cfgMap, sheetCount] = await Promise.all([
     env.DB.prepare('SELECT id,export_key,export_type,period_key,format,folder_id,drive_file_id,drive_web_url,file_name,status,error_message,exported_by,updated_at FROM marketing_drive_exports ORDER BY id DESC LIMIT 20').all<Row>(),
     checkGscVerificationFile(env, origin),
+    readMarketingConfigMap(env.DB),
+    env.DB.prepare("SELECT COUNT(*) AS c FROM marketing_sheet_products WHERE status='active'").first<{c:number}>().catch(() => ({c:0})),
   ]);
 
   return {
@@ -1035,6 +1037,9 @@ export async function getGoogleStatusSummary(env: Env, origin: string): Promise<
       ga4_property_id: cfg.ga4_property_id,
       gsc_site_url: cfg.gsc_site_url,
       drive_folder_id: cfg.drive_folder_id,
+      sheets_spreadsheet_id: cfgMap.google_sheets_spreadsheet_id || '',
+      sheets_last_sync_at: cfgMap.google_sheets_last_sync_at || '',
+      sheets_product_count: Number(sheetCount?.c || 0),
       gemini_model: cfg.gemini_model,
       disconnected: cfg.disconnected,
       auth_method: cfg.auth_method,
