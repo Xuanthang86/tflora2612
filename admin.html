@@ -3038,8 +3038,13 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         const id=$('#gg-sheets-id')?.value?.trim()||'';
         if(!confirm('Đồng bộ dữ liệu sản phẩm từ tất cả tab Google Sheets vào nguồn AI Marketing? Chưa sản phẩm nào được tự động công khai.'))return;
         try{
-          const r=await call('/api/admin/google/sheets/sync','POST',{spreadsheet_id:id});
-          toast(`Đã đồng bộ ${r.synced||0} sản phẩm; lỗi ảnh: ${r.image_failures||0}. Chưa công khai sản phẩm.`,r.image_failures?'err':'ok');
+          let offset=0,total=0,failures=0,hasMore=true,rounds=0;
+          while(hasMore&&rounds<20){
+            const r=await call('/api/admin/google/sheets/sync','POST',{spreadsheet_id:id,offset});
+            total+=Number(r.synced||0);failures+=Number(r.image_failures||0);
+            hasMore=!!r.has_more;offset=Number(r.next_offset||0);rounds++;
+          }
+          toast(hasMore?`Đã đồng bộ ${total} sản phẩm; còn dữ liệu chưa xử lý, hãy bấm đồng bộ lại. Lỗi ảnh: ${failures}.`:`Đã đồng bộ ${total} sản phẩm; lỗi ảnh: ${failures}. Chưa công khai sản phẩm.`,failures?'err':'ok');
           invRef('mkt_st');V.mkt('google');
         }catch(x){toast(x.message,'err')}
       };
