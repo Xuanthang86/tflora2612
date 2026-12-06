@@ -50,7 +50,7 @@ function normalizeRow(tab: string, rowNumber: number, raw: Row): Row {
     : price > 0 && (!salePrice || salePrice < price);
   const gallery = galleryRaw.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 10);
   const product: Row = {
-    source_key: `${normKey(tab)}-${normKey(code) || rowNumber}`,
+    source_key: '',
     source_tab: tab,
     source_row: rowNumber,
     code,
@@ -76,13 +76,34 @@ function normalizeRow(tab: string, rowNumber: number, raw: Row): Row {
     seo_title: cell(raw, ['SEO title','Tiêu đề SEO']),
     seo_desc: cell(raw, ['SEO description','Mô tả SEO']),
   };
+  const variant = [product.color, product.size, product.flower_type, product.basket_items, product.fruit_types].map((v) => normKey(v)).filter(Boolean).join('-');
+  product.source_key = code
+    ? `sku-${normKey(code)}`
+    : `name-${normKey(tab)}-${normKey(name)}${variant ? `-${variant}` : ''}`;
   return product;
 }
 async function googleFetch(url: string, token: string): Promise<Row> {
-  const response = await fetch(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
-  const data = await response.json().catch(() => ({})) as Row;
-  if (!response.ok) throw new Error(String(data.error?.message || data.error_description || `Google API HTTP ${response.status}`));
-  return data;
+  let lastError = '';
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
+      if (attempt === 4) throw new Error(`Không thể kết nối Google Sheets sau 5 lần thử: ${lastError}`);
+      await new Promise((resolve) => setTimeout(resolve, Math.min(8000, 500 * (2 ** attempt))));
+      continue;
+    }
+    const data = await response.json().catch(() => ({})) as Row;
+    if (response.ok) return data;
+    const message = String(data.error?.message || data.error_description || `Google API HTTP ${response.status}`);
+    const retryable = response.status === 429 || response.status === 408 || response.status === 500 || response.status === 502 || response.status === 503 || response.status === 504;
+    if (!retryable || attempt === 4) throw new Error(message);
+    const retryAfter = Number(response.headers.get('retry-after') || 0);
+    const delay = retryAfter > 0 ? Math.min(15000, retryAfter * 1000) : Math.min(8000, 500 * (2 ** attempt));
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+  throw new Error(lastError || 'Google Sheets API request failed.');
 }
 async function getToken(env: Env) {
   const cfg = await getEffectiveGoogleConfig(env);
@@ -184,29 +205,110 @@ async function resolveImage(env: Env, rawUrl: string, token: string, sourceKey: 
   }
 }
 
+function deduplicateCatalogRows(tabs: Row[]): { rows: Row[]; duplicate_count: number; duplicate_details: Row[] } {
+  const seen = new Map<string, Row>();
+  const rows: Row[] = [];
+  const duplicateDetails: Row[] = [];
+  let duplicateCount = 0;
+  for (const tab of tabs) {
+    const tabName = s(tab.tab, 120);
+    for (const item of (Array.isArray(tab.rows) ? tab.rows : []) as Row[]) {
+      if (/^(inactive|hidden|ngung|ngừng|0|false|tam ngung|tạm ngừng|hết hàng|het hang|out of stock|sold out)$/i.test(String(item.status || ''))) continue;
+      const key = s(item.source_key, 300) || `name-${normKey(tabName)}-${normKey(item.name)}`;
+      const previous = seen.get(key);
+      if (previous) {
+        duplicateCount++;
+        if (duplicateDetails.length < 20) duplicateDetails.push({
+          source_key: key,
+          name: s(item.name, 200),
+          duplicate_tab: tabName,
+          first_tab: s(previous.source_tab, 120),
+          duplicate_row: Number(item.source_row || 0),
+          first_row: Number(previous.source_row || 0),
+          reason: String(item.code || previous.code || '').trim() ? 'Trùng mã sản phẩm' : 'Trùng tên và thuộc tính trong cùng danh mục',
+        });
+        continue;
+      }
+      const normalized = { ...item, source_tab: tabName };
+      seen.set(key, normalized);
+      rows.push(normalized);
+    }
+  }
+  return { rows, duplicate_count: duplicateCount, duplicate_details: duplicateDetails };
+}
+
 export async function previewGoogleSheetCatalog(env: Env, spreadsheetId = ''): Promise<Row> {
   const catalog = await readGoogleSheetCatalog(env, spreadsheetId);
-  return { ...catalog, tabs: catalog.tabs.map((tab: Row) => ({ ...tab, rows: tab.rows.slice(0, normKey(tab.tab) === normKey('Hoa Lan') ? 25 : 8).map((p: Row) => ({...p, gallery_urls: (p.gallery_urls || []).slice(0,3)})) })) };
+  const deduped = deduplicateCatalogRows(catalog.tabs as Row[]);
+  return {
+    ...catalog,
+    unique_products: deduped.rows.length,
+    duplicate_count: deduped.duplicate_count,
+    duplicate_details: deduped.duplicate_details,
+    tabs: catalog.tabs.map((tab: Row) => ({
+      ...tab,
+      rows: tab.rows.slice(0, normKey(tab.tab) === normKey('Hoa Lan') ? 25 : 8)
+        .map((p: Row) => ({ ...p, gallery_urls: (p.gallery_urls || []).slice(0, 3) })),
+    })),
+  };
 }
+
 export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offset = 0): Promise<Row> {
-  const catalog = await readGoogleSheetCatalog(env, spreadsheetId);
-  const { accessToken } = await getToken(env);
-  const allRows: Row[] = (catalog.tabs as Row[]).flatMap((tab) => (tab.rows as Row[])
-    .filter((item) => !/^(inactive|hidden|ngung|ngừng|0|false|tam ngung|tạm ngừng|hết hàng|het hang|out of stock|sold out)$/i.test(String(item.status)))
-    .map((item) => ({ ...item, source_tab: tab.tab })));
   const startAt = Math.max(0, Math.floor(Number(offset) || 0));
-  if (startAt > allRows.length || (startAt > 0 && startAt % SYNC_BATCH_SIZE !== 0)) {
+  if (startAt > 0 && startAt % SYNC_BATCH_SIZE !== 0) {
     throw new Error('Google Sheets pagination offset is invalid. Restart synchronization from offset 0.');
   }
-  if (startAt > 0) {
-    const marker = await env.DB.prepare("SELECT v FROM marketing_config WHERE k='google_sheets_sync_started_at'").first<{v:string}>();
-    if (!marker?.v) throw new Error('Google Sheets synchronization session has expired. Restart from offset 0.');
-  }
-  const batch = allRows.slice(startAt, startAt + SYNC_BATCH_SIZE);
+
+  let session: Row | null = null;
   if (startAt === 0) {
-    await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_sync_started_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(new Date().toISOString()).run();
+    // Read Google Sheets exactly once per synchronization, then persist a D1 snapshot.
+    const catalog = await readGoogleSheetCatalog(env, spreadsheetId);
+    const deduped = deduplicateCatalogRows(catalog.tabs as Row[]);
+    const sessionId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const startedAt = new Date().toISOString();
+    await env.DB.prepare('DELETE FROM marketing_sheet_sync_rows').run();
+    await env.DB.prepare(
+      `INSERT INTO marketing_sheet_sync_state(id,session_id,spreadsheet_id,spreadsheet_title,total_products,duplicate_count,duplicate_details_json,started_at)
+       VALUES(1,?,?,?,?,?,?,?)
+       ON CONFLICT(id) DO UPDATE SET session_id=excluded.session_id,spreadsheet_id=excluded.spreadsheet_id,spreadsheet_title=excluded.spreadsheet_title,total_products=excluded.total_products,duplicate_count=excluded.duplicate_count,duplicate_details_json=excluded.duplicate_details_json,started_at=excluded.started_at`
+    ).bind(sessionId, catalog.spreadsheet_id, catalog.spreadsheet_title, deduped.rows.length, deduped.duplicate_count, JSON.stringify(deduped.duplicate_details), startedAt).run();
+
+    const insertRows = deduped.rows.map((item, index) =>
+      env.DB.prepare('INSERT INTO marketing_sheet_sync_rows(session_id,ordinal,source_key,product_json) VALUES(?,?,?,?)')
+        .bind(sessionId, index, item.source_key, JSON.stringify(item))
+    );
+    for (let i = 0; i < insertRows.length; i += 40) {
+      await env.DB.batch(insertRows.slice(i, i + 40));
+    }
+    session = {
+      session_id: sessionId,
+      spreadsheet_id: catalog.spreadsheet_id,
+      spreadsheet_title: catalog.spreadsheet_title,
+      total_products: deduped.rows.length,
+      duplicate_count: deduped.duplicate_count,
+      duplicate_details_json: JSON.stringify(deduped.duplicate_details),
+      started_at: startedAt,
+    };
+  } else {
+    session = await env.DB.prepare('SELECT * FROM marketing_sheet_sync_state WHERE id=1').first<Row>();
+    if (!session?.session_id) throw new Error('Phiên đồng bộ đã hết hạn hoặc chưa được khởi tạo. Vui lòng bắt đầu đồng bộ lại từ đầu.');
+    if (spreadsheetId && spreadsheetId !== session.spreadsheet_id) throw new Error('Google Sheets ID đã thay đổi giữa phiên đồng bộ. Vui lòng bắt đầu lại từ đầu.');
+    const age = Date.now() - new Date(String(session.started_at || '')).getTime();
+    if (!Number.isFinite(age) || age > 2 * 60 * 60 * 1000) throw new Error('Phiên đồng bộ đã quá 2 giờ và được xem là hết hạn. Vui lòng bắt đầu lại từ đầu.');
   }
-  let synced = 0, skipped = 0, imageFailures = 0;
+
+  const sessionId = String(session.session_id);
+  const totalProducts = Number(session.total_products || 0);
+  if (startAt > totalProducts) throw new Error('Google Sheets pagination offset is outside the current snapshot.');
+  const batchRows = await env.DB.prepare(
+    'SELECT product_json FROM marketing_sheet_sync_rows WHERE session_id=? AND ordinal>=? ORDER BY ordinal LIMIT ?'
+  ).bind(sessionId, startAt, SYNC_BATCH_SIZE).all<Row>();
+  const batch: Row[] = batchRows.results.map((row) => {
+    try { return JSON.parse(String(row.product_json || '{}')) as Row; } catch { return {}; }
+  }).filter((item) => !!item.name);
+
+  const { accessToken } = await getToken(env);
+  let synced = 0, imageFailures = 0;
   for (const item of batch) {
     const existing = await env.DB.prepare('SELECT product_json,content_hash FROM marketing_sheet_products WHERE source_key=?').bind(item.source_key).first<Row>();
     const rawHash = await shaBytes(new TextEncoder().encode(JSON.stringify(item)));
@@ -238,36 +340,45 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offse
       source_image_url: primaryRaw,
       source_gallery_urls: sourceGallery,
       image_warning: imageWarning,
-      source_spreadsheet_id: catalog.spreadsheet_id,
+      source_spreadsheet_id: session.spreadsheet_id,
     };
     await env.DB.prepare(
       `INSERT INTO marketing_sheet_products(source_key,source_spreadsheet_id,source_tab,source_row,product_code,name,category_name,price,price_text,image_url,gallery_json,product_json,content_hash,status,synced_at)
        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
        ON CONFLICT(source_key) DO UPDATE SET source_spreadsheet_id=excluded.source_spreadsheet_id,source_tab=excluded.source_tab,source_row=excluded.source_row,product_code=excluded.product_code,name=excluded.name,category_name=excluded.category_name,price=excluded.price,price_text=excluded.price_text,image_url=excluded.image_url,gallery_json=excluded.gallery_json,product_json=excluded.product_json,content_hash=excluded.content_hash,status='active',synced_at=CURRENT_TIMESTAMP`
-    ).bind(item.source_key, catalog.spreadsheet_id, item.source_tab, item.source_row, item.code, item.name, item.source_tab, item.price, item.price_text, imageUrl, JSON.stringify(record.gallery_urls), JSON.stringify(record), rawHash, 'active').run();
+    ).bind(item.source_key, session.spreadsheet_id, item.source_tab, item.source_row, item.code, item.name, item.source_tab, item.price, item.price_text, imageUrl, JSON.stringify(record.gallery_urls), JSON.stringify(record), rawHash, 'active').run();
     synced++;
   }
+
   const nextOffset = startAt + batch.length;
-  const hasMore = nextOffset < allRows.length;
+  const hasMore = nextOffset < totalProducts;
   if (!hasMore) {
-    const started = await env.DB.prepare("SELECT v FROM marketing_config WHERE k='google_sheets_sync_started_at'").first<{v:string}>();
-    if (started?.v) {
-      await env.DB.prepare("UPDATE marketing_sheet_products SET status='inactive' WHERE source_spreadsheet_id=? AND status='active' AND datetime(synced_at)<datetime(?)").bind(catalog.spreadsheet_id, started.v).run();
-    }
-    await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_last_sync_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(nowVN()).run();
-    await env.DB.prepare("DELETE FROM marketing_config WHERE k='google_sheets_sync_started_at'").run();
+    await env.DB.prepare(
+      "UPDATE marketing_sheet_products SET status='inactive' WHERE source_spreadsheet_id=? AND status='active' AND datetime(synced_at)<datetime(?)"
+    ).bind(session.spreadsheet_id, session.started_at).run();
+    await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_last_sync_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP")
+      .bind(nowVN()).run();
+    await env.DB.prepare('DELETE FROM marketing_sheet_sync_rows WHERE session_id=?').bind(sessionId).run();
+    await env.DB.prepare('DELETE FROM marketing_sheet_sync_state WHERE id=1 AND session_id=?').bind(sessionId).run();
   }
+
+  let duplicateDetails: Row[] = [];
+  try { duplicateDetails = JSON.parse(String(session.duplicate_details_json || '[]')) as Row[]; } catch { duplicateDetails = []; }
   return {
     ok: true,
-    spreadsheet_title: catalog.spreadsheet_title,
-    total_products: allRows.length,
+    spreadsheet_title: session.spreadsheet_title,
+    total_products: totalProducts,
+    duplicate_count: Number(session.duplicate_count || 0),
+    duplicate_details: duplicateDetails,
     offset: startAt,
     next_offset: hasMore ? nextOffset : null,
     has_more: hasMore,
     synced,
-    skipped,
+    skipped: 0,
     image_failures: imageFailures,
-    message: hasMore ? `Đã đồng bộ ${nextOffset}/${allRows.length} sản phẩm; tiếp tục lô kế tiếp.` : 'Đã đồng bộ xong nguồn sản phẩm AI Marketing; chưa sản phẩm nào được tự động công khai.',
+    message: hasMore
+      ? `Đã đồng bộ ${nextOffset}/${totalProducts} sản phẩm hợp lệ; tiếp tục lô kế tiếp.`
+      : `Đã đồng bộ xong ${totalProducts} sản phẩm hợp lệ; đã bỏ qua ${Number(session.duplicate_count || 0)} dòng trùng. Chưa sản phẩm nào được tự động công khai.`,
   };
 }
 export async function listSyncedSheetProducts(env: Env): Promise<Row[]> {
