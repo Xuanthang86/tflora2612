@@ -267,7 +267,7 @@ export async function generateWeekly22PlanWithGemini(
           'Bắt buộc tạo ĐÚNG 22 mục khác nhau: 5 products, 5 website_posts, 5 care_guides, 7 fanpage_posts.',
           'NGUYÊN TẮC TRUNG THỰC & AN TOÀN:',
           '1. CHỈ sử dụng URL hình ảnh có trong real_media_library (ưu tiên khớp category_id/usage_type). Tuyệt đối KHÔNG tự bịa URL bên ngoài.',
-          '2. Với 5 sản phẩm: chỉ sử dụng đúng giá gốc và giá giảm đã được chủ shop nhập trong Google Sheets. Không tự sửa giá, không bịa chứng nhận hữu cơ/nhập khẩu hoặc thông số không có trong nguồn.',
+          '2. Với 5 sản phẩm: chỉ sử dụng đúng giá gốc và giá giảm đã được chủ shop nhập trong Google Sheets. RIÊNG tab Hoa Lan: chủ shop chủ động để trống giá gốc và giá giảm; bắt buộc giữ price_mode=contact, hiển thị “Liên hệ”, tuyệt đối không tự đặt giá hoặc coi thiếu giá là lỗi. Các danh mục khác vẫn phải có giá hợp lệ. Không bịa chứng nhận hữu cơ/nhập khẩu hoặc thông số không có trong nguồn.',
           '3. Bài viết website & bài kinh nghiệm phải dài tối thiểu 250 ký tự, có Markdown H2 (## ), H3 (### ), danh sách gạch đầu dòng, đầy đủ seo_title, seo_desc, image_alt và ít nhất 1 liên kết nội bộ tới /san-pham, /tu-van hoặc /p/<slug> có thật.',
           '4. 7 bài Fanpage phải khác biệt hoàn toàn về tiêu đề & nội dung caption, đa dạng pillar (sales, story, care_tip, engagement), tuyệt đối KHÔNG nhắc đến chạy quảng cáo trả phí / Facebook Ads / Boost post.',
           '5. Không tạo trùng tên hoặc trùng slug với existing_products_sample và existing_posts_sample.',
@@ -313,8 +313,14 @@ export async function generateWeekly22PlanWithGemini(
         const hasSpecs = ['flower_type', 'color', 'size', 'basket_items', 'fruit_types', 'occasion'].some((key) => !!s(source[key], 300));
         const originalPrice = Number(source.price || 0);
         const salePrice = Number(source.sale_price || 0);
-        if (!originalPrice || !Number.isSafeInteger(originalPrice) || originalPrice <= 0 || (salePrice > 0 && salePrice >= originalPrice)) {
-          return { ok: false, provider: 'gemini', model, code: 'SHEET_PRODUCT_DATA_INVALID', error: `Sản phẩm "${source.name}" trong tab "${source.source_tab}" thiếu giá gốc hợp lệ hoặc giá giảm không thấp hơn giá gốc. Hãy sửa dữ liệu Google Sheets.` };
+        const isOrchidContact = norm(String(source.source_tab || '')) === norm('Hoa Lan');
+        const validPrice = isOrchidContact
+          ? originalPrice === 0 && salePrice === 0
+          : Number.isSafeInteger(originalPrice) && originalPrice > 0 && (!salePrice || salePrice < originalPrice);
+        if (!validPrice) {
+          return { ok: false, provider: 'gemini', model, code: 'SHEET_PRODUCT_DATA_INVALID', error: isOrchidContact
+            ? `Sản phẩm "${source.name}" trong tab Hoa Lan phải để trống cả giá gốc và giá giảm để áp dụng giá Liên hệ.`
+            : `Sản phẩm "${source.name}" trong tab "${source.source_tab}" thiếu giá gốc hợp lệ hoặc giá giảm không thấp hơn giá gốc. Hãy sửa dữ liệu Google Sheets.` };
         }
         if (!s(source.image_url, 1500)) {
           return { ok: false, provider: 'gemini', model, code: 'SHEET_PRODUCT_DATA_INVALID', error: `Sản phẩm "${source.name}" trong tab "${source.source_tab}" chưa có ảnh hợp lệ đã đồng bộ. Hãy kiểm tra URL ảnh và quyền Google Drive/ImageKit.` };
