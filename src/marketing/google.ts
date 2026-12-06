@@ -1037,7 +1037,7 @@ export async function getGoogleStatusSummary(env: Env, origin: string): Promise<
       ga4_property_id: cfg.ga4_property_id,
       gsc_site_url: cfg.gsc_site_url,
       drive_folder_id: cfg.drive_folder_id,
-      sheets_spreadsheet_id: cfgMap.google_sheets_spreadsheet_id || '',
+      sheets_spreadsheet_id: cfgMap.google_sheets_spreadsheet_id || s(env.GOOGLE_SHEETS_SPREADSHEET_ID, 150),
       sheets_last_sync_at: cfgMap.google_sheets_last_sync_at || '',
       sheets_product_count: Number(sheetCount?.c || 0),
       gemini_model: cfg.gemini_model,
