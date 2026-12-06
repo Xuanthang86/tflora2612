@@ -176,12 +176,21 @@ export function isProductReadyToPublish(item: Row): { ok: boolean; error?: strin
   if (Number(item.specs_verified || 0) !== 1) {
     return { ok: false, error: 'Sản phẩm chưa có thông số đã xác minh từ nguồn dữ liệu được chủ shop duyệt.' };
   }
-  if (item.price_mode !== 'fixed' || Number(item.price_approved || 0) !== 1 || n(item.proposed_price) <= 0) {
+  const payload = parseJsonObj(item.payload_json);
+  const sourceTab = String(payload.source_tab || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();
+  const isApprovedOrchidContact = payload.source_sheet_approved === true && sourceTab === 'hoa lan';
+  const originalPrice = n(item.proposed_price);
+  const salePrice = n(payload.source_sale_price);
+
+  if (item.price_mode === 'contact') {
+    if (!isApprovedOrchidContact || originalPrice !== 0 || salePrice !== 0) {
+      return { ok: false, error: 'Chỉ sản phẩm có nguồn Google Sheets từ tab Hoa Lan mới được áp dụng giá Liên hệ.' };
+    }
+  } else if (item.price_mode !== 'fixed' || Number(item.price_approved || 0) !== 1 || originalPrice <= 0) {
     return { ok: false, error: 'Sản phẩm chưa có giá gốc hợp lệ đã được chủ shop duyệt trong Google Sheets.' };
   }
-  const payload = parseJsonObj(item.payload_json);
-  const salePrice = n(payload.source_sale_price);
-  if (salePrice > 0 && salePrice >= n(item.proposed_price)) {
+
+  if (item.price_mode === 'fixed' && salePrice > 0 && salePrice >= originalPrice) {
     return { ok: false, error: 'Giá giảm phải thấp hơn giá gốc trong Google Sheets.' };
   }
   if (!n(item.category_id)) {
