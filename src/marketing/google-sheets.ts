@@ -152,10 +152,20 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = ''): Prom
   let synced = 0, skipped = 0, imageFailures = 0;
   for (const tab of catalog.tabs as Row[]) {
     for (const item of tab.rows as Row[]) {
+      if (synced >= 100) break;
       if (/^(inactive|hidden|ngung|ngừng|0|false|tam ngung|tạm ngừng)$/i.test(String(item.status))) { skipped++; continue; }
-      const image = await resolveImage(env, item.image_url, accessToken, item.source_key);
+      const originalGallery = Array.isArray(item.gallery_urls) ? item.gallery_urls : [];
+      const primaryRaw = item.image_url || originalGallery[0] || '';
+      const image = await resolveImage(env, primaryRaw, accessToken, item.source_key);
+      const gallery: string[] = image.url ? [image.url] : [];
+      for (const [galleryIndex, galleryUrl] of originalGallery.entries()) {
+        if (galleryUrl === primaryRaw) continue;
+        const extra = await resolveImage(env, galleryUrl, accessToken, `${item.source_key}-${galleryIndex + 1}`);
+        if (extra.url) gallery.push(extra.url);
+        else if (extra.warning) imageFailures++;
+      }
       if (image.warning) imageFailures++;
-      const record = { ...item, image_url: image.url, image_warning: image.warning, source_spreadsheet_id: catalog.spreadsheet_id };
+      const record = { ...item, image_url: image.url, gallery_urls: Array.from(new Set(gallery)).slice(0,10), image_warning: image.warning, source_spreadsheet_id: catalog.spreadsheet_id };
       const hash = await shaBytes(new TextEncoder().encode(JSON.stringify(record)));
       await env.DB.prepare(
         `INSERT INTO marketing_sheet_products(source_key,source_tab,source_row,product_code,name,category_name,price,price_text,image_url,gallery_json,product_json,content_hash,status,synced_at)
@@ -163,10 +173,12 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = ''): Prom
          ON CONFLICT(source_key) DO UPDATE SET source_tab=excluded.source_tab,source_row=excluded.source_row,product_code=excluded.product_code,name=excluded.name,category_name=excluded.category_name,price=excluded.price,price_text=excluded.price_text,image_url=excluded.image_url,gallery_json=excluded.gallery_json,product_json=excluded.product_json,content_hash=excluded.content_hash,status='active',synced_at=CURRENT_TIMESTAMP`
       ).bind(item.source_key, tab.tab, item.source_row, item.code, item.name, tab.tab, item.price, item.price_text, image.url, JSON.stringify(item.gallery_urls || []), JSON.stringify(record), hash, 'active').run();
       synced++;
+      if (synced >= 100) break;
     }
+    if (synced >= 100) break;
   }
   await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_last_sync_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(new Date().toISOString()).run();
-  return { ok: true, spreadsheet_title: catalog.spreadsheet_title, tabs: catalog.tabs.map((t: Row) => ({ tab: t.tab, row_count: t.row_count, warning: t.warning })), total_products: catalog.total_products, synced, skipped, image_failures: imageFailures, message: 'Dữ liệu đã đồng bộ vào nguồn sản phẩm AI Marketing; chưa có sản phẩm nào được tự động công khai.' };
+  return { ok: true, spreadsheet_title: catalog.spreadsheet_title, limit_reached: catalog.total_products > synced + skipped, tabs: catalog.tabs.map((t: Row) => ({ tab: t.tab, row_count: t.row_count, warning: t.warning })), total_products: catalog.total_products, synced, skipped, image_failures: imageFailures, message: 'Dữ liệu đã đồng bộ vào nguồn sản phẩm AI Marketing; chưa có sản phẩm nào được tự động công khai.' };
 }
 export async function listSyncedSheetProducts(env: Env): Promise<Row[]> {
   const rows = await env.DB.prepare("SELECT source_key,source_tab,source_row,product_code,name,category_name,price,price_text,image_url,product_json,status,synced_at FROM marketing_sheet_products WHERE status='active' ORDER BY source_tab,source_row").all<Row>();
