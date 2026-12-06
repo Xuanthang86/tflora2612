@@ -150,7 +150,7 @@ export async function generateWeekly22PlanWithGemini(
         description: 'Đúng 5 sản phẩm mới cho website T Flora.',
         items: {
           type: Type.OBJECT,
-          required: ['title', 'slug', 'category_id', 'short_desc', 'description', 'seo_title', 'seo_desc', 'primary_keyword'],
+          required: ['title', 'code_hint', 'slug', 'category_id', 'short_desc', 'description', 'seo_title', 'seo_desc', 'primary_keyword'],
           properties: {
             title: { type: Type.STRING },
             code_hint: { type: Type.STRING },
@@ -374,9 +374,9 @@ export async function generateWeekly22PlanWithGemini(
     };
 
     products.forEach((pr: Row, idx: number) => {
-      const source = sheetProducts.find((p) => (pr.code_hint && String(p.code || '') === String(pr.code_hint)) || norm(p.name) === norm(pr.title)) || null;
+      const source = sheetProducts.find((p) => (pr.code_hint && (String(p.code || '') === String(pr.code_hint) || String(p.source_key || '') === String(pr.code_hint))) || norm(p.name) === norm(pr.title)) || null;
       const matchedCategory = source ? categories.find((cat) => norm(cat.name) === norm(source.source_tab) || norm(cat.slug) === norm(source.source_tab)) : null;
-      const cid = matchedCategory?.id ? Number(matchedCategory.id) : (catIds.has(Number(pr.category_id)) ? Number(pr.category_id) : defaultCatId);
+      const cid = source ? (matchedCategory?.id ? Number(matchedCategory.id) : null) : (catIds.has(Number(pr.category_id)) ? Number(pr.category_id) : defaultCatId);
       const cover = source ? (source.image_url ? pickVerifiedMedia(source.image_url, 'product', cid, idx) : { url: '', warning: 'Google Sheets chưa cung cấp ảnh chính hợp lệ.', alt: '' }) : pickVerifiedMedia(pr.primary_image_url, 'product', cid, idx);
       const sourceGallery = source && Array.isArray(source.gallery_urls) ? source.gallery_urls : [];
       const requestedGallery = sourceGallery.length ? sourceGallery : (Array.isArray(pr.gallery_urls) ? pr.gallery_urls : []);
