@@ -40,7 +40,7 @@ function normalizeRow(tab: string, rowNumber: number, raw: Row): Row {
   const isOrchidContact = normKey(tab) === normKey('Hoa Lan');
   // Hoa Lan intentionally has no listed price; blank original/sale price means "Liên hệ".
   const priceValid = isOrchidContact
-    ? price === 0 && salePrice === 0
+    ? !originalPriceText.trim() && !salePriceText.trim()
     : price > 0 && (!salePrice || salePrice < price);
   const gallery = galleryRaw.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 10);
   const product: Row = {
