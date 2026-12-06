@@ -85,7 +85,17 @@ export async function generateWeekly22PlanWithGemini(
   const existingProducts = prodRows.results;
   const existingPosts = postRows.results;
   const mediaList = mediaRows.results;
-  const sheetProducts: Row[] = sheetRows.results.map((r) => { try { return { ...JSON.parse(String(r.product_json || '{}')), source_key: r.source_key, source_tab: r.source_tab }; } catch { return {}; } }).filter((r) => r.name).slice(0, 100);
+  const sheetProducts: Row[] = sheetRows.results
+    .map((r) => { try { return { ...JSON.parse(String(r.product_json || '{}')), source_key: r.source_key, source_tab: r.source_tab }; } catch { return {}; } })
+    .filter((r) => {
+      const hasDescription = !!(s(r.short_desc, 500) || s(r.description, 8000));
+      const hasSpecs = ['flower_type', 'color', 'size', 'basket_items', 'fruit_types', 'occasion'].some((key) => !!s(r[key], 300));
+      const originalPrice = Number(r.price || 0);
+      const salePrice = Number(r.sale_price || 0);
+      return !!r.name && originalPrice > 0 && r.price_valid !== false &&
+        (!salePrice || salePrice < originalPrice) && !!s(r.image_url, 1500) && hasDescription && hasSpecs;
+    })
+    .slice(0, 100);
 
   const ownerMediaMap = new Map<string, Row>();
   for (const m of mediaList) {
