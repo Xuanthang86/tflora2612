@@ -174,10 +174,21 @@ export function selectOwnerMedia(
 export function isProductReadyToPublish(item: Row): { ok: boolean; error?: string } {
   if (item.item_type !== 'product') return { ok: true };
   if (Number(item.specs_verified || 0) !== 1) {
-    return { ok: false, error: 'Sản phẩm chưa được chủ shop xác minh thông số thật (specs_verified=0).' };
+    return { ok: false, error: 'Sản phẩm chưa có thông số đã xác minh từ nguồn dữ liệu được chủ shop duyệt.' };
   }
-  if (item.price_mode === 'fixed' && (Number(item.price_approved || 0) !== 1 || n(item.proposed_price) <= 0)) {
-    return { ok: false, error: 'Sản phẩm giá cụ thể chưa được duyệt giá bán (price_approved=0).' };
+  if (item.price_mode !== 'fixed' || Number(item.price_approved || 0) !== 1 || n(item.proposed_price) <= 0) {
+    return { ok: false, error: 'Sản phẩm chưa có giá gốc hợp lệ đã được chủ shop duyệt trong Google Sheets.' };
+  }
+  const payload = parseJsonObj(item.payload_json);
+  const salePrice = n(payload.source_sale_price);
+  if (salePrice > 0 && salePrice >= n(item.proposed_price)) {
+    return { ok: false, error: 'Giá giảm phải thấp hơn giá gốc trong Google Sheets.' };
+  }
+  if (!n(item.category_id)) {
+    return { ok: false, error: 'Sản phẩm chưa được ánh xạ đúng danh mục website.' };
+  }
+  if (!normImg(item.image_url)) {
+    return { ok: false, error: 'Sản phẩm chưa có hình ảnh chính hợp lệ.' };
   }
   return { ok: true };
 }
