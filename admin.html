@@ -3031,7 +3031,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
           const r=await call('/api/admin/google/sheets/preview','POST',{spreadsheet_id:id});
           const rows=(r.tabs||[]).map(t=>`<tr><td><b>${esc(t.tab)}</b></td><td>${Number(t.row_count||0)}</td><td>${esc(t.warning||'Sẵn sàng')}</td></tr>`).join('');
           const samples=(r.tabs||[]).flatMap(t=>(t.rows||[]).slice(0,3).map(p=>({tab:t.tab,...p})));
-          openMktModal('Xem trước Google Sheets',`<p><b>${esc(r.spreadsheet_title||'Google Sheets')}</b> · ${Number(r.total_products||0)} sản phẩm · ${(r.tabs||[]).length} tab</p><div class="tw"><table><thead><tr><th>Tab</th><th>Sản phẩm</th><th>Trạng thái</th></tr></thead><tbody>${rows}</tbody></table></div><div class="tw"><table><thead><tr><th>Tab</th><th>Mã</th><th>Tên sản phẩm</th><th>Giá</th><th>Ảnh</th></tr></thead><tbody>${samples.map(p=>`<tr><td>${esc(p.tab)}</td><td>${esc(p.code||'—')}</td><td>${esc(p.name)}</td><td>${esc(p.price_text||'—')}</td><td>${p.image_url?'<span class="bd">Có link</span>':'<span class="bd dg">Thiếu</span>'}</td></tr>`).join('')}</tbody></table></div>`,'<button type="button" class="g mkt-mx">Đóng</button>');
+          openMktModal('Xem trước Google Sheets',`<p><b>${esc(r.spreadsheet_title||'Google Sheets')}</b> · ${Number(r.total_products||0)} sản phẩm · ${(r.tabs||[]).length} tab</p><div class="tw"><table><thead><tr><th>Tab</th><th>Sản phẩm</th><th>Trạng thái</th></tr></thead><tbody>${rows}</tbody></table></div><div class="tw"><table><thead><tr><th>Tab</th><th>Mã</th><th>Tên sản phẩm</th><th>Giá gốc</th><th>Giá giảm</th><th>Ảnh</th></tr></thead><tbody>${samples.map(p=>`<tr><td>${esc(p.tab)}</td><td>${esc(p.code||'—')}</td><td>${esc(p.name)}</td><td>${esc(p.price_text||'—')}</td><td>${esc(p.sale_price_text||'—')}</td><td>${p.image_url?'<span class="bd">Có link</span>':'<span class="bd dg">Thiếu</span>'}</td></tr>`).join('')}</tbody></table></div>`,'<button type="button" class="g mkt-mx">Đóng</button>');
         }catch(x){toast(x.message,'err')}
       };
       $('#gg-sheets-sync').onclick=async()=>{
@@ -3039,7 +3039,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         if(!confirm('Đồng bộ dữ liệu sản phẩm từ tất cả tab Google Sheets vào nguồn AI Marketing? Chưa sản phẩm nào được tự động công khai.'))return;
         try{
           let offset=0,total=0,failures=0,hasMore=true,rounds=0;
-          while(hasMore&&rounds<20){
+          while(hasMore&&rounds<100){
             const r=await call('/api/admin/google/sheets/sync','POST',{spreadsheet_id:id,offset});
             total+=Number(r.synced||0);failures+=Number(r.image_failures||0);
             hasMore=!!r.has_more;offset=Number(r.next_offset||0);rounds++;
