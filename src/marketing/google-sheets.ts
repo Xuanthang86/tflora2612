@@ -180,7 +180,7 @@ async function resolveImage(env: Env, rawUrl: string, token: string, sourceKey: 
 
 export async function previewGoogleSheetCatalog(env: Env, spreadsheetId = ''): Promise<Row> {
   const catalog = await readGoogleSheetCatalog(env, spreadsheetId);
-  return { ...catalog, tabs: catalog.tabs.map((tab: Row) => ({ ...tab, rows: tab.rows.slice(0, 8).map((p: Row) => ({...p, gallery_urls: (p.gallery_urls || []).slice(0,3)})) })) };
+  return { ...catalog, tabs: catalog.tabs.map((tab: Row) => ({ ...tab, rows: tab.rows.slice(0, normKey(tab.tab) === normKey('Hoa Lan') ? 25 : 8).map((p: Row) => ({...p, gallery_urls: (p.gallery_urls || []).slice(0,3)})) })) };
 }
 export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offset = 0): Promise<Row> {
   const catalog = await readGoogleSheetCatalog(env, spreadsheetId);
