@@ -2,6 +2,9 @@
   "name": "t-flora",
   "main": "worker.ts",
   "compatibility_date": "2025-01-01",
+  "vars": {
+    "GOOGLE_SHEETS_SPREADSHEET_ID": "1NIRlTkQcKdPQUC0mmNIlsHLirlO_Nc5mRfGrg9HR8fc"
+  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
