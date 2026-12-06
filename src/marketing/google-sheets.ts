@@ -37,7 +37,11 @@ function normalizeRow(tab: string, rowNumber: number, raw: Row): Row {
   const priceText = originalPriceText;
   const price = parsePrice(originalPriceText);
   const salePrice = parsePrice(salePriceText);
-  const priceValid = price > 0 && (!salePrice || salePrice < price);
+  const isOrchidContact = normKey(tab) === normKey('Hoa Lan');
+  // Hoa Lan intentionally has no listed price; blank original/sale price means "Liên hệ".
+  const priceValid = isOrchidContact
+    ? price === 0 && salePrice === 0
+    : price > 0 && (!salePrice || salePrice < price);
   const gallery = galleryRaw.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 10);
   const product: Row = {
     source_key: `${normKey(tab)}-${normKey(code) || rowNumber}`,
