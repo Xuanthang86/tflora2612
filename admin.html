@@ -3780,9 +3780,13 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       $('#gg-sheets-sync').onclick=async()=>{
         const syncBtn=$('#gg-sheets-sync');
         const id=$('#gg-sheets-id')?.value?.trim()||'';
-        if(!await askConfirm('Đồng bộ dữ liệu sản phẩm từ tất cả tab Google Sheets vào nguồn AI Marketing? Hệ thống sẽ tự loại dòng trùng; chưa sản phẩm nào được tự động công khai.',{title:'Xác nhận đồng bộ Google Sheets',okText:'Đồng bộ ngay'}))return;
         if(syncBtn?.disabled)return;
-        if(syncBtn){syncBtn.disabled=true;syncBtn.dataset.originalText=syncBtn.textContent||'Đồng bộ sản phẩm từ Sheets';syncBtn.textContent='Đang đồng bộ…';}
+        if(syncBtn){syncBtn.disabled=true;syncBtn.dataset.originalText=syncBtn.textContent||'Đồng bộ sản phẩm từ Sheets';}
+        let confirmed=false;
+        try{confirmed=await askConfirm('Đồng bộ dữ liệu sản phẩm từ tất cả tab Google Sheets vào nguồn AI Marketing? Hệ thống sẽ tự loại dòng trùng; chưa sản phẩm nào được tự động công khai.',{title:'Xác nhận đồng bộ Google Sheets',okText:'Đồng bộ ngay'});}
+        catch(x){if(syncBtn)syncBtn.disabled=false;throw x;}
+        if(!confirmed){if(syncBtn)syncBtn.disabled=false;return;}
+        if(syncBtn)syncBtn.textContent='Đang đồng bộ…';
         try{
           let offset=0,total=0,failures=0,duplicates=0,hasMore=true,rounds=0;
           while(hasMore&&rounds<100){
