@@ -85,7 +85,7 @@ export async function generateWeekly22PlanWithGemini(
   const existingProducts = prodRows.results;
   const existingPosts = postRows.results;
   const mediaList = mediaRows.results;
-  const sheetProducts: Row[] = sheetRows.results.map((r) => { try { return { ...JSON.parse(String(r.product_json || '{}')), source_key: r.source_key, source_tab: r.source_tab }; } catch { return {}; } }).filter((r) => r.name);
+  const sheetProducts: Row[] = sheetRows.results.map((r) => { try { return { ...JSON.parse(String(r.product_json || '{}')), source_key: r.source_key, source_tab: r.source_tab }; } catch { return {}; } }).filter((r) => r.name).slice(0, 100);
 
   const ownerMediaMap = new Map<string, Row>();
   for (const m of mediaList) {
@@ -124,7 +124,7 @@ export async function generateWeekly22PlanWithGemini(
     post_categories: postCategories.map((c) => ({ id: c.id, name: c.name, slug: c.slug })),
     existing_products_sample: existingProducts.slice(0, 20).map((p) => ({ code: p.code, name: p.name, slug: p.slug })),
     existing_posts_sample: existingPosts.slice(0, 15).map((p) => ({ title: p.title, slug: p.slug })),
-    google_sheets_catalog: sheetProducts.map((p) => ({ source_key: p.source_key, source_tab: p.source_tab, code: p.code, name: p.name, short_desc: p.short_desc, description: p.description, price: p.price, price_text: p.price_text, image_url: p.image_url, gallery_urls: p.gallery_urls, flower_type: p.flower_type, color: p.color, size: p.size, basket_items: p.basket_items, fruit_types: p.fruit_types, occasion: p.occasion, custom_note: p.custom_note, tags: p.tags })).slice(0, 120),
+    google_sheets_catalog: sheetProducts.map((p) => ({ source_key: p.source_key, source_tab: p.source_tab, code: p.code, name: p.name, short_desc: s(p.short_desc, 500), description: s(p.description, 1500), price: p.price, price_text: p.price_text, image_url: p.image_url, gallery_urls: p.gallery_urls, flower_type: p.flower_type, color: p.color, size: p.size, basket_items: p.basket_items, fruit_types: p.fruit_types, occasion: p.occasion, custom_note: p.custom_note, tags: s(p.tags, 200) })).slice(0, 60),
     real_media_library: mediaList
       .filter((m) => Number(m.is_owner_photo ?? 1) === 1)
       .map((m) => ({
