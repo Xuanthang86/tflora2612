@@ -210,7 +210,7 @@ h3{font-family:'Playfair Display',Georgia,serif;color:var(--ink)}
 /* Compact Product Grid: 5 cols PC, 4 cols Tablet, 2 cols Mobile */
 .grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
 #list .grid{grid-template-columns:repeat(5,minmax(0,1fr))}
-#pd-related .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#pd-related .grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 .card{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;transition:transform .2s cubic-bezier(.16,1,.3,1),box-shadow .2s}
 .card:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(34,42,36,.07)}
 .card .im{aspect-ratio:5/4;background:linear-gradient(135deg,var(--stone),var(--stone-d));position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}
@@ -282,10 +282,10 @@ a.promo-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(34,42,3
 .partners-box.dragging{cursor:grabbing}
 .partners-track{display:flex;align-items:center;width:max-content;padding:0 18px}
 .partners-group{display:inline-flex;align-items:center;gap:18px;padding-right:18px;flex-shrink:0}
-.partner-item{position:relative;display:inline-flex;align-items:center;justify-content:center;width:108px;height:108px;border-radius:50%;padding:8px;background:#ffffff;border:1.5px solid var(--line);box-shadow:0 4px 14px rgba(34,42,36,.07);flex-shrink:0;overflow:hidden;transition:transform .18s,border-color .18s,box-shadow .18s}
+.partner-item{position:relative;display:inline-flex;align-items:center;justify-content:center;width:108px;height:108px;padding:0;background:transparent;border:0;box-shadow:none;flex-shrink:0;overflow:visible;transition:transform .18s}
 a.partner-item{cursor:pointer}
-.partner-item:hover,.partner-item:focus-visible{transform:translateY(-2px) scale(1.04);border-color:var(--leaf);box-shadow:0 8px 20px rgba(37,70,48,.14)}
-.partner-item img{width:100%;height:100%;border-radius:50%;object-fit:contain;pointer-events:none;display:block;background:transparent}
+.partner-item:hover,.partner-item:focus-visible{transform:translateY(-2px) scale(1.06)}
+.partner-item img{width:100%;height:100%;object-fit:contain;pointer-events:none;display:block;background:transparent}
 .pt-tip{position:absolute;z-index:25;pointer-events:none;background:var(--leaf-d);color:#fff;font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:9px;white-space:nowrap;max-width:min(260px,80vw);overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 22px rgba(24,42,30,.24);transform:translate(-50%,-100%);opacity:0;transition:opacity .14s,transform .14s}
 .pt-tip::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--leaf-d)}
 .pt-tip.show{opacity:1;transform:translate(-50%,calc(-100% - 4px))}
@@ -328,6 +328,7 @@ a.partner-item{cursor:pointer}
 .pd-spec-kv b{font-size:13px;color:var(--ink);font-weight:600;line-height:1.35}
 .pd-acts-fixed{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
 .pd-contact-acts{display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 0}
+.pd-care-acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .pd-below{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:24px;align-items:start;margin:4px 0 26px}
 .pd-below h2{margin:0 0 12px;font-size:20px;color:var(--leaf-d)}
 .pd-desc{white-space:pre-line;color:var(--ink);font-size:14.5px;line-height:1.68;text-align:justify;text-justify:inter-word}
@@ -530,7 +531,9 @@ footer{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);
   .sl{aspect-ratio:8/3;min-height:220px}
   .cap{max-width:64%}
   .pd,.pd-below,.split-2,.art-wrap{grid-template-columns:1fr}
-  .partner-item{width:92px;height:92px;padding:7px}
+  .pd-main{width:min(100%,575px);max-height:460px;margin-inline:auto}
+  .gal2{justify-content:center}
+  .partner-item{width:92px;height:92px;padding:0}
   .foot-grid{grid-template-columns:minmax(210px,1fr) minmax(0,1.35fr);gap:10px 16px;align-items:center;text-align:left;justify-items:stretch}
   .foot-brand{justify-content:flex-start;text-align:left}
   .foot-brand img{width:36px;height:36px}
@@ -551,6 +554,9 @@ footer{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);
   .bar nav#nav{order:5;flex:1 0 100%;justify-content:center;gap:4px;border-top:1px solid rgba(255,255,255,.14);padding-top:6px}
   .bar nav a,.nav-dd-btn{padding:6px 9px;font-size:13px}
   .hdr-sugg{min-width:260px;left:auto;right:0}
+}
+@media(max-width:1023px) and (min-width:761px){
+  #pd-related .card:nth-child(n+9){display:none}
 }
 /* Mobile breakpoint: 2 products per row, homepage shows 4 items */
 @media(max-width:760px){
@@ -607,14 +613,25 @@ footer{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);
   .card .in{padding:10px 11px}
   .card .act{flex-direction:row;gap:5px}
   .card .act .btn{padding:6px 5px;font-size:11.5px}
+  .pd-main{width:100%;max-width:100%;margin-inline:auto}
+  .pd-info{padding:16px}
   .pd-specs-mini{grid-template-columns:1fr}
-  .pd-contact-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-  .pd-contact-acts .btn{width:100%;justify-content:center;padding:10px 8px;font-size:13.5px}
-  .pd-contact-acts .btn:last-child:nth-child(odd){grid-column:1/-1}
-  .f .r2,.tools{grid-template-columns:1fr}
+  .pd-acts-fixed,.pd-contact-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .pd-acts-fixed .btn,.pd-contact-acts .btn{width:100%;min-width:0;justify-content:center;padding:10px 8px;font-size:13.5px}
+  .pd-acts-fixed .btn:last-child:nth-child(odd),.pd-contact-acts .btn:last-child:nth-child(odd){grid-column:1/-1}
+  .pd-care-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .pd-care-acts .btn{width:100%;min-width:0;padding:9px 6px;font-size:12.5px;line-height:1.25;white-space:normal;text-align:center;justify-content:center;min-height:42px}
+  .pd-care-acts .btn:only-child{grid-column:1/-1}
+  .f .r2{grid-template-columns:1fr}
+  .tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .tools input,.tools #cat{grid-column:1/-1}
+  .tools select{padding:10px 8px;font-size:13.5px;text-overflow:ellipsis}
+  .cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 16px}
+  .chip{width:100%;display:inline-flex;align-items:center;justify-content:center;text-align:center;padding:9px 8px;font-size:13px;line-height:1.25;white-space:normal;min-height:40px}
+  .chip:last-child:nth-child(odd){grid-column:1/-1}
   .partners-box{padding:14px 0}
   .partners-group{gap:14px;padding-right:14px}
-  .partner-item{width:82px;height:82px;padding:6px}
+  .partner-item{width:82px;height:82px;padding:0}
   footer{padding:16px 0 14px}
   .foot-grid{grid-template-columns:1fr;gap:12px;align-items:stretch;text-align:left;justify-items:stretch}
   .foot-brand-col{display:flex;flex-direction:column;gap:7px;width:100%}
@@ -1596,7 +1613,7 @@ async product(slug,tok){
       <div class="panel soft" ${p.price_mode==='contact'?'id="pd-consult"':''}>
         ${p.price_mode==='contact'
           ?`<h2>Gửi yêu cầu tư vấn mẫu này</h2><p class="tv-desc" style="margin:0 0 14px;color:var(--mut);font-size:13.5px">Nhập thông tin liên hệ, dịp tặng và ngân sách dự kiến — T Flora sẽ gửi mẫu và báo giá nhanh nhất.</p>${consultForm(p.name)}`
-          :`<h2>Giao nhận &amp; Bảo quản</h2><ul class="pd-care-list"><li>Miễn phí giao hàng nội thành cho đơn hàng từ <b>900.000đ</b>.</li><li>Giao nhanh theo khung giờ bạn chọn (Sáng, Trưa, Chiều, Tối) và chụp ảnh gửi duyệt trước khi giao.</li><li>Đặt hoa/quà nơi thoáng mát, tránh ánh nắng trực tiếp và nguồn nhiệt cao để giữ độ tươi lâu.</li></ul><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">${telHref(S.phone)?`<a class="btn" href="${esc(telHref(S.phone))}" target="_top">Hotline: ${esc(S.phone)}</a>`:''}<a class="btn ghost" href="/tu-van?p=${encodeURIComponent(p.name)}">Tư vấn điều chỉnh mẫu</a></div>`}
+          :`<h2>Giao nhận &amp; Bảo quản</h2><ul class="pd-care-list"><li>Miễn phí giao hàng nội thành cho đơn hàng từ <b>900.000đ</b>.</li><li>Giao nhanh theo khung giờ bạn chọn (Sáng, Trưa, Chiều, Tối) và chụp ảnh gửi duyệt trước khi giao.</li><li>Đặt hoa/quà nơi thoáng mát, tránh ánh nắng trực tiếp và nguồn nhiệt cao để giữ độ tươi lâu.</li></ul><div class="pd-care-acts">${telHref(S.phone)?`<a class="btn" href="${esc(telHref(S.phone))}" target="_top">Hotline: ${esc(S.phone)}</a>`:''}<a class="btn ghost" href="/tu-van?p=${encodeURIComponent(p.name)}">Tư vấn điều chỉnh mẫu</a></div>`}
       </div>
     </div>
     <section id="pd-related"></section>`;
@@ -1605,7 +1622,7 @@ async product(slug,tok){
     bindForm('#cf','/api/consultations',o=>o,()=>{if(typeof trackEv==='function')trackEv('consult_submit',{target_id:p.id,target_label:p.name});$('#cf').innerHTML='<div class="msg">Đã nhận yêu cầu. T Flora sẽ liên hệ bạn sớm.</div>'});
     $('#pd-to-consult')?.addEventListener('click',()=>$('#pd-consult')?.scrollIntoView({behavior:'smooth',block:'start'}));
   }
-  api('/api/products?sort=random&exclude='+encodeURIComponent(p.id)+'&prefer_cat='+encodeURIComponent(p.category_id||0)+'&limit=8'+pvQ('&'))
+  api('/api/products?sort=random&exclude='+encodeURIComponent(p.id)+'&prefer_cat='+encodeURIComponent(p.category_id||0)+'&limit=10'+pvQ('&'))
     .then(rel=>{
       if(tok!==navToken)return;
       const host=$('#pd-related');if(!host)return;

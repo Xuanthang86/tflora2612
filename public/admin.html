@@ -364,8 +364,10 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .mkt-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 #a .mkt-tabs button.on{background:var(--leaf-d);color:#fff}
 #a .mkt-prov{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr));gap:10px;margin-bottom:16px}
-#a .mkt-prov-c{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 13px;display:grid;gap:4px;min-width:0}
-#a .mkt-prov-c .row{justify-content:space-between}
+#a .mkt-prov-c{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 13px;display:grid;gap:6px;align-content:start;min-width:0;overflow:hidden}
+#a .mkt-prov-c .row{justify-content:space-between;align-items:flex-start;gap:6px}
+#a .mkt-prov-c .bd,#a .k-card .bd{white-space:normal;line-height:1.35;max-width:100%;overflow-wrap:anywhere;text-align:left}
+#a .mkt-prov-c small{overflow-wrap:anywhere;word-break:break-word}
 #a .mkt-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr));gap:14px;margin-bottom:18px}
 #a .mkt-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:9px;align-content:start;box-shadow:0 2px 8px rgba(34,42,36,.03);min-width:0}
 #a .mkt-card.err{border-color:#e8b3b0;background:#fffafa}
@@ -376,11 +378,14 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .mkt-err{background:#fdecee;border:1px solid #f2b8b5;color:#931b15;padding:7px 10px;border-radius:8px;font-size:12px;line-height:1.4;word-break:break-word}
 #a .mkt-modal-bg{position:fixed;inset:0;z-index:9990;background:rgba(20,29,23,.52);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px}
 #a .mkt-modal-bg.dirty-confirm{z-index:10010}
-#a .mkt-modal{background:var(--surface);border:1px solid var(--line);border-radius:16px;width:min(980px,96vw);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(15,24,18,.34);overflow:hidden}
-#a .mkt-modal-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--stone)}
+#a .mkt-modal{background:var(--surface);border:1px solid var(--line);border-radius:16px;width:min(980px,96vw);max-height:92vh;min-height:0;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(15,24,18,.34);overflow:hidden}
+#a .mkt-modal-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--stone);flex:0 0 auto}
 #a .mkt-modal-hd h3{margin:0;font-family:'Playfair Display',Georgia,serif;font-size:19px;color:var(--leaf-d)}
-#a .mkt-modal-bd{padding:16px 18px;overflow:auto;flex:1;display:grid;gap:14px;align-content:start}
-#a .mkt-modal-ft{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line);background:var(--stone)}
+#a .mkt-modal-hd .mkt-mx,#a .mkt-modal-hd .ac-no,#a .mkt-modal-hd .dc-stay{min-width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:20px;line-height:1}
+#a .mkt-modal-bd{padding:16px 18px;overflow:auto;overscroll-behavior:contain;flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:column;gap:14px}
+#a .mkt-modal-bd>*{flex-shrink:0}
+#a .mkt-modal-bd .tw{flex-shrink:0;overflow-x:auto;overflow-y:visible;margin:0}
+#a .mkt-modal-ft{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line);background:var(--stone);flex:0 0 auto}
 #a .mp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:10px}
 #a .mp-item{border:2px solid var(--line);border-radius:10px;padding:7px;background:#fff;cursor:pointer;display:grid;gap:5px;transition:border-color .15s,background .15s}
 #a .mp-item:hover{border-color:var(--leaf)}
@@ -588,7 +593,11 @@ const fmtDateVN=raw=>{
   return s;
 };
 const fmtDateTimeVN=(raw,withSec=false)=>{
-  const s=String(raw||'').trim();if(!s)return'';
+  let s=String(raw||'').trim();if(!s)return'';
+  if(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)){
+    const ms=Date.parse(s);
+    if(Number.isFinite(ms))s=new Date(ms+7*3600000).toISOString().slice(0,19);
+  }
   const m=/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
   if(!m)return s;
   const tm=m[4]?`${m[4]}:${m[5]}${withSec&&m[6]?':'+m[6]:''} `:'';
@@ -709,11 +718,11 @@ window.addEventListener('beforeunload',e=>{if(formDirty||modalDirty){e.preventDe
 function confirmDiscard(isModal=false){
   if(isModal?!modalDirty:!formDirty)return Promise.resolve(true);
   return new Promise(resolve=>{
-    document.querySelectorAll('.mkt-modal-bg.dirty-confirm').forEach(x=>x.remove());
+    document.querySelectorAll('.mkt-modal-bg.dirty-confirm:not(.ask-confirm)').forEach(x=>x.remove());
     const wrap=document.createElement('div');
     wrap.className='mkt-modal-bg dirty-confirm';
     wrap.innerHTML=`<div class="mkt-modal" role="alertdialog" aria-modal="true" style="width:min(440px,94vw)">
-      <div class="mkt-modal-hd"><h3>Dữ liệu chưa được lưu</h3><button type="button" class="g dc-stay">×</button></div>
+      <div class="mkt-modal-hd"><h3>Dữ liệu chưa được lưu</h3><button type="button" class="g dc-stay" aria-label="Đóng">×</button></div>
       <div class="mkt-modal-bd"><p style="margin:0;line-height:1.55">Bạn đang chỉnh sửa nội dung nhưng chưa lưu. Nếu chuyển đi bây giờ, các thay đổi sẽ bị mất. Bạn có muốn chuyển không?</p></div>
       <div class="mkt-modal-ft"><button type="button" class="g dc-stay">Ở lại chỉnh sửa</button><button type="button" class="dg dc-leave">Chuyển và bỏ thay đổi</button></div>
     </div>`;
@@ -722,6 +731,30 @@ function confirmDiscard(isModal=false){
     wrap.querySelectorAll('.dc-stay').forEach(b=>b.onclick=()=>done(false));
     wrap.querySelector('.dc-leave').onclick=()=>done(true);
     wrap.onclick=e=>{if(e.target===wrap)done(false)};
+  });
+}
+function askConfirm(msg,opts={}){
+  return new Promise(resolve=>{
+    document.querySelectorAll('.mkt-modal-bg.ask-confirm').forEach(x=>x.remove());
+    const wrap=document.createElement('div');
+    wrap.className='mkt-modal-bg dirty-confirm ask-confirm';
+    const title=opts.title||'Xác nhận thao tác';
+    const okLbl=opts.okText||'Xác nhận';
+    const cancelLbl=opts.cancelText||'Hủy';
+    const okCls=opts.danger?'dg':'';
+    wrap.innerHTML=`<div class="mkt-modal" role="alertdialog" aria-modal="true" style="width:min(460px,94vw)">
+      <div class="mkt-modal-hd"><h3>${esc(title)}</h3><button type="button" class="g ac-no" aria-label="Đóng">×</button></div>
+      <div class="mkt-modal-bd"><p style="margin:0;line-height:1.6">${esc(msg)}</p></div>
+      <div class="mkt-modal-ft"><button type="button" class="g ac-no">${esc(cancelLbl)}</button><button type="button" class="${okCls} ac-yes">${esc(okLbl)}</button></div>
+    </div>`;
+    A.appendChild(wrap);
+    const onKey=e=>{if(e.key==='Escape')done(false)};
+    const done=ok=>{document.removeEventListener('keydown',onKey);wrap.remove();resolve(ok)};
+    document.addEventListener('keydown',onKey);
+    wrap.querySelectorAll('.ac-no').forEach(b=>b.onclick=()=>done(false));
+    wrap.querySelector('.ac-yes').onclick=()=>done(true);
+    wrap.onclick=e=>{if(e.target===wrap)done(false)};
+    wrap.querySelector('.ac-yes')?.focus();
   });
 }
 
@@ -1076,7 +1109,7 @@ function openMktModal(title,bodyHtml,footerHtml='',opts={}){
   const wrap=document.createElement('div');
   wrap.className='mkt-modal-bg';
   if(opts.stack)wrap.style.zIndex='9995';
-  wrap.innerHTML=`<div class="mkt-modal" role="dialog" aria-modal="true"><div class="mkt-modal-hd"><h3>${title}</h3><button type="button" class="g mkt-mx">Đóng ×</button></div><div class="mkt-modal-bd">${bodyHtml}</div>${footerHtml?`<div class="mkt-modal-ft">${footerHtml}</div>`:''}</div>`;
+  wrap.innerHTML=`<div class="mkt-modal" role="dialog" aria-modal="true"><div class="mkt-modal-hd"><h3>${title}</h3><button type="button" class="g mkt-mx" aria-label="Đóng">×</button></div><div class="mkt-modal-bd">${bodyHtml}</div>${footerHtml?`<div class="mkt-modal-ft">${footerHtml}</div>`:''}</div>`;
   A.appendChild(wrap);
   const tryClose=async()=>{
     if(opts.checkDirty&&modalDirty){
@@ -1105,7 +1138,7 @@ async function openMediaPicker(opts={}){
       <button type="button" id="mp-go">Lọc</button>
     </div>
     <div id="mp-list" class="mp-grid"><p style="grid-column:1/-1;color:var(--mut)">Đang tải thư viện ảnh...</p></div>`,
-    multi?`<span id="mp-cnt" style="margin-right:auto;font-weight:600;color:var(--leaf-d)">Đã chọn ${selected.size} ảnh</span><button type="button" class="g mkt-mx">Hủy</button><button type="button" id="mp-ok">Dùng ảnh đã chọn</button>`:`<button type="button" class="g mkt-mx">Đóng</button>`,
+    multi?`<span id="mp-cnt" style="margin-right:auto;font-weight:600;color:var(--leaf-d)">Đã chọn ${selected.size} ảnh</span><button type="button" class="g mkt-mx">Hủy</button><button type="button" id="mp-ok">Dùng ảnh đã chọn</button>`:'',
     {stack:!!opts.stack}
   );
   catP.then(catList=>{
@@ -1496,7 +1529,7 @@ async media(editId){
         return;
       }
       if(a==='dl'){
-        if(!confirm('Xóa ảnh này khỏi thư viện?'))return;
+        if(!await askConfirm('Xóa ảnh này khỏi thư viện?',{title:'Xác nhận xóa ảnh',okText:'Xóa ảnh',danger:true}))return;
         try{await call('/api/admin/media/'+g.dataset.id,'DELETE');await load();toast('Đã xóa ảnh khỏi thư viện!')}catch(x){toast(x.message,'err')}
       }
     };
@@ -1560,7 +1593,7 @@ async ban(editId){
       try{await call('/api/admin/x/banners/'+tr.dataset.id,'PATCH',{active:on?1:0});cb.closest('.tf-sw').querySelector('span:last-child').textContent=on?'Đang bật':'Đang ẩn';toast('Đã cập nhật trạng thái banner!')}
       catch(x){cb.checked=!on;toast(x.message,'err')}
     };
-    $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k)return;const tr=e.target.closest('tr');if(!tr)return;if(k==='e'){const item=rows.find(x=>x.id==tr.dataset.id);if(item)openBanEdit(item)}else if(k==='d'&&confirm('Xóa banner này?')){try{await call('/api/admin/x/banners/'+tr.dataset.id,'DELETE');resetDirty();await V.ban();toast('Đã xóa banner thành công!')}catch(x){toast(x.message,'err')}}};
+    $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k)return;const tr=e.target.closest('tr');if(!tr)return;if(k==='e'){const item=rows.find(x=>x.id==tr.dataset.id);if(item)openBanEdit(item)}else if(k==='d'&&(await askConfirm('Xóa banner này?',{title:'Xác nhận xóa banner',okText:'Xóa',danger:true}))){try{await call('/api/admin/x/banners/'+tr.dataset.id,'DELETE');resetDirty();await V.ban();toast('Đã xóa banner thành công!')}catch(x){toast(x.message,'err')}}};
   }
   if(editId){const item=rows.find(x=>x.id==editId);if(item)openBanEdit(item)}
 },
@@ -1619,7 +1652,7 @@ async par(editId){
       try{await call('/api/admin/x/partners/'+tr.dataset.id,'PATCH',{active:on?1:0});cb.closest('.tf-sw').querySelector('span:last-child').textContent=on?'Hiển thị':'Đang ẩn';toast('Đã cập nhật trạng thái đối tác!')}
       catch(x){cb.checked=!on;toast(x.message,'err')}
     };
-    $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k)return;const tr=e.target.closest('tr');if(!tr)return;if(k==='e'){const item=rows.find(x=>x.id==tr.dataset.id);if(item)openParEdit(item)}else if(k==='d'&&confirm('Xóa đơn vị đối tác này?')){try{await call('/api/admin/x/partners/'+tr.dataset.id,'DELETE');resetDirty();await V.par();toast('Đã xóa đối tác!')}catch(x){toast(x.message,'err')}}};
+    $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k)return;const tr=e.target.closest('tr');if(!tr)return;if(k==='e'){const item=rows.find(x=>x.id==tr.dataset.id);if(item)openParEdit(item)}else if(k==='d'&&(await askConfirm('Xóa đơn vị đối tác này?',{title:'Xác nhận xóa đối tác',okText:'Xóa',danger:true}))){try{await call('/api/admin/x/partners/'+tr.dataset.id,'DELETE');resetDirty();await V.par();toast('Đã xóa đối tác!')}catch(x){toast(x.message,'err')}}};
   }
   if(editId){const item=rows.find(x=>x.id==editId);if(item)openParEdit(item)}
 },
@@ -1662,7 +1695,7 @@ async pcat(editId){
       try{await call('/api/admin/x/post-categories/'+tr.dataset.id,'PATCH',{active:on?1:0});invRef('post_cats');cb.closest('.tf-sw').querySelector('span:last-child').textContent=on?'Hiển thị':'Đang ẩn';toast('Đã cập nhật danh mục bài viết!')}
       catch(x){cb.checked=!on;toast(x.message,'err')}
     };
-    $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k)return;const tr=e.target.closest('tr');if(!tr)return;if(k==='e'){const item=rows.find(x=>x.id==tr.dataset.id);if(item)openPcatEdit(item)}else if(k==='d'&&confirm('Xóa danh mục bài viết này?')){try{await call('/api/admin/x/post-categories/'+tr.dataset.id,'DELETE');invRef('post_cats');resetDirty();await V.pcat();toast('Đã xóa danh mục bài viết!')}catch(x){toast(x.message,'err')}}};
+    $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k)return;const tr=e.target.closest('tr');if(!tr)return;if(k==='e'){const item=rows.find(x=>x.id==tr.dataset.id);if(item)openPcatEdit(item)}else if(k==='d'&&(await askConfirm('Xóa danh mục bài viết này?',{title:'Xác nhận xóa danh mục',okText:'Xóa',danger:true}))){try{await call('/api/admin/x/post-categories/'+tr.dataset.id,'DELETE');invRef('post_cats');resetDirty();await V.pcat();toast('Đã xóa danh mục bài viết!')}catch(x){toast(x.message,'err')}}};
   }
   if(editId){const item=rows.find(x=>x.id==editId);if(item)openPcatEdit(item)}
 },
@@ -1956,8 +1989,8 @@ async post(id){
       if(k==='e'){openPostEdit(i)}
       else if(k==='pv'){previewPath='/bai-viet/'+tr.dataset.slug;goTab('prev')}
       else if(k==='rs'){await call('/api/admin/posts/'+i+'/restore','POST');resetDirty();await V.post();toast('Đã khôi phục bài viết!')}
-      else if(k==='hd'){if(confirm('Xóa vĩnh viễn bài viết này? Không thể hoàn tác!')){await call('/api/admin/posts/'+i+'?hard=1','DELETE');resetDirty();await V.post();toast('Đã xóa vĩnh viễn bài viết!')}}
-      else if(k==='d'){if(confirm('Chuyển bài viết vào thùng rác (xóa mềm)?')){await call('/api/admin/posts/'+i,'DELETE');resetDirty();await V.post();toast('Đã chuyển bài viết vào thùng rác!')}}
+      else if(k==='hd'){if(await askConfirm('Xóa vĩnh viễn bài viết này? Không thể hoàn tác!',{title:'Xác nhận xóa vĩnh viễn',okText:'Xóa vĩnh viễn',danger:true})){await call('/api/admin/posts/'+i+'?hard=1','DELETE');resetDirty();await V.post();toast('Đã xóa vĩnh viễn bài viết!')}}
+      else if(k==='d'){if(await askConfirm('Chuyển bài viết vào thùng rác (xóa mềm)?',{title:'Chuyển vào thùng rác',okText:'Chuyển vào thùng rác',danger:true})){await call('/api/admin/posts/'+i,'DELETE');resetDirty();await V.post();toast('Đã chuyển bài viết vào thùng rác!')}}
     }catch(x){toast(x.message,'err')}
   };
   if(id)openPostEdit(id);
@@ -1993,7 +2026,7 @@ async img(id){
     }
   });
   if($('#if'))$('#if').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#io').textContent='Đang tải ảnh lên...';try{await ikUpload(f,{product_id:id,category_id:p.category_id||'',usage_type:'product',alt:$('#ia-alt')?.value?.trim()||p.name,reuseOnDuplicate:true,addLogo:$('#i-logo')?.checked!==false});await V.img(id);toast('Đã gắn ảnh sản phẩm!')}catch(x){$('#io').textContent='';toast(x.message,'err')}};
-  $('#v').onclick=async e=>{const k=e.target.dataset.a,g=e.target.closest('.gi');if(!k||!g)return;try{if(k==='del'){if(!confirm('Xóa ảnh này?'))return;await call('/api/admin/images/'+g.dataset.id,'DELETE');await V.img(id);toast('Đã xóa ảnh!')}else{await call('/api/admin/images/'+g.dataset.id,'PUT',{action:k});await V.img(id);toast('Đã cập nhật ảnh!')}}catch(x){toast(x.message,'err')}};
+  $('#v').onclick=async e=>{const k=e.target.dataset.a,g=e.target.closest('.gi');if(!k||!g)return;try{if(k==='del'){if(!await askConfirm('Xóa ảnh này?',{title:'Xác nhận xóa ảnh',okText:'Xóa',danger:true}))return;await call('/api/admin/images/'+g.dataset.id,'DELETE');await V.img(id);toast('Đã xóa ảnh!')}else{await call('/api/admin/images/'+g.dataset.id,'PUT',{action:k});await V.img(id);toast('Đã cập nhật ảnh!')}}catch(x){toast(x.message,'err')}};
 },
 
 async promo(editId){
@@ -2056,7 +2089,7 @@ async promo(editId){
       const id=e.target.closest('tr').dataset.id;
       try{
         if(a==='e'){const item=ps.find(x=>x.id==id);if(item)openPromoEdit(item)}
-        else if(a==='d'){if(!confirm('Xóa chương trình này?'))return;await call('/api/admin/promotions/'+id,'DELETE');resetDirty();await V.promo();toast('Đã xóa chương trình khuyến mãi!')}
+        else if(a==='d'){if(!await askConfirm('Xóa chương trình khuyến mãi này?',{title:'Xác nhận xóa khuyến mãi',okText:'Xóa',danger:true}))return;await call('/api/admin/promotions/'+id,'DELETE');resetDirty();await V.promo();toast('Đã xóa chương trình khuyến mãi!')}
       }catch(x){toast(x.message,'err')}
     };
   }
@@ -2094,7 +2127,7 @@ async usr(editId){
     const wrap=openMktModal(
       `Chỉnh sửa tài khoản & phân quyền · ${esc(target.email)}`,
       bodyHtml,
-      `<button type="button" class="g mkt-mx">${editable?'Hủy':'Đóng'}</button>${editable?'<button type="button" id="m-u-save">Lưu phân quyền</button>':''}`,
+      editable?'<button type="button" class="g mkt-mx">Hủy</button><button type="button" id="m-u-save">Lưu phân quyền</button>':'',
       {checkDirty:true}
     );
     if(editable){
@@ -2155,10 +2188,10 @@ async usr(editId){
     const id=e.target.closest('tr').dataset.id;
     try{
       if(a==='ed'){const t=us.find(x=>x.id==id);if(t)openUsrEdit(t);return}
-      if(a==='lk'){if(!confirm('Khóa tài khoản này và đăng xuất mọi phiên hiện tại?'))return;await call('/api/admin/users/'+id+'/lock','POST');resetDirty();await V.usr();toast('Đã khóa tài khoản')}
+      if(a==='lk'){if(!await askConfirm('Khóa tài khoản này và đăng xuất mọi phiên hiện tại?',{title:'Xác nhận khóa tài khoản',okText:'Khóa tài khoản',danger:true}))return;await call('/api/admin/users/'+id+'/lock','POST');resetDirty();await V.usr();toast('Đã khóa tài khoản')}
       else if(a==='ul'){await call('/api/admin/users/'+id+'/unlock','POST');resetDirty();await V.usr();toast('Đã mở khóa tài khoản')}
-      else if(a==='rv'){if(!confirm('Đăng xuất mọi phiên đang hoạt động của tài khoản này?'))return;await call('/api/admin/users/'+id+'/revoke-sessions','POST');resetDirty();await V.usr();toast('Đã thu hồi phiên đăng nhập')}
-      else if(a==='dl'){if(!confirm('Xóa tài khoản này?'))return;await call('/api/admin/users/'+id,'DELETE');resetDirty();await V.usr();toast('Đã xóa tài khoản')}
+      else if(a==='rv'){if(!await askConfirm('Đăng xuất mọi phiên đang hoạt động của tài khoản này?',{title:'Xác nhận thu hồi phiên',okText:'Thu hồi phiên',danger:true}))return;await call('/api/admin/users/'+id+'/revoke-sessions','POST');resetDirty();await V.usr();toast('Đã thu hồi phiên đăng nhập')}
+      else if(a==='dl'){if(!await askConfirm('Xóa tài khoản này?',{title:'Xác nhận xóa tài khoản',okText:'Xóa tài khoản',danger:true}))return;await call('/api/admin/users/'+id,'DELETE');resetDirty();await V.usr();toast('Đã xóa tài khoản')}
     }catch(x){toast(x.message,'err')}
   };
   if(editId){const t=us.find(x=>x.id==editId);if(t)openUsrEdit(t)}
@@ -2259,9 +2292,9 @@ async ai(){
     const a=e.target.dataset.a;if(!a)return;
     const id=e.target.closest('tr').dataset.id;
     try{
-      if(a==='rv'){if(!confirm('Thu hồi ngay token này?'))return;await call('/api/admin/ai-tokens/'+id+'/revoke','POST');resetDirty();await V.ai();toast('Đã thu hồi AI Token!')}
+      if(a==='rv'){if(!await askConfirm('Thu hồi ngay token này?',{title:'Xác nhận thu hồi AI Token',okText:'Thu hồi',danger:true}))return;await call('/api/admin/ai-tokens/'+id+'/revoke','POST');resetDirty();await V.ai();toast('Đã thu hồi AI Token!')}
       else if(a==='on'){await call('/api/admin/ai-tokens/'+id,'PUT',{active:true});resetDirty();await V.ai();toast('Đã kích hoạt lại AI Token!')}
-      else if(a==='dl'){if(!confirm('Xóa vĩnh viễn AI Token này?'))return;await call('/api/admin/ai-tokens/'+id,'DELETE');resetDirty();await V.ai();toast('Đã xóa AI Token!')}
+      else if(a==='dl'){if(!await askConfirm('Xóa vĩnh viễn AI Token này?',{title:'Xác nhận xóa AI Token',okText:'Xóa vĩnh viễn',danger:true}))return;await call('/api/admin/ai-tokens/'+id,'DELETE');resetDirty();await V.ai();toast('Đã xóa AI Token!')}
     }catch(x){toast(x.message,'err')}
   };
 },
@@ -2308,7 +2341,7 @@ async logs(subTab='activity'){
   if($('#rs-f'))$('#rs-f').onsubmit=async e=>{
     e.preventDefault();
     const f=$('#rs-file').files[0];if(!f)return;
-    if(!confirm('Khôi phục dữ liệu từ tệp sao lưu? Các bản ghi trùng mã/slug sẽ được cập nhật.'))return;
+    if(!await askConfirm('Khôi phục dữ liệu từ tệp sao lưu? Các bản ghi trùng mã/slug sẽ được cập nhật.',{title:'Xác nhận khôi phục dữ liệu',okText:'Khôi phục ngay'}))return;
     try{
       const parsed=JSON.parse(await f.text());
       const res=await call('/api/admin/restore','POST',parsed);
@@ -2759,8 +2792,8 @@ async prod(editId){
       if(ds.pv){previewPath='/p/'+ds.pv;return goTab('prev')}
       if(ds.e){openProdEdit(ds.e);return}
       if(ds.rs){await call('/api/admin/products/'+ds.rs+'/restore','POST');resetDirty();await V.prod();return toast('Đã khôi phục sản phẩm!')}
-      if(ds.hd&&confirm('Xóa vĩnh viễn sản phẩm này (chỉ áp dụng nếu chưa có đơn hàng)?')){await call('/api/admin/products/'+ds.hd+'?hard=1','DELETE');resetDirty();await V.prod();return toast('Đã xóa vĩnh viễn sản phẩm!')}
-      if(ds.x&&confirm('Chuyển sản phẩm vào thùng rác (xóa mềm)?')){await call('/api/admin/products/'+ds.x,'DELETE');resetDirty();await V.prod();return toast('Đã chuyển sản phẩm vào thùng rác!')}
+      if(ds.hd&&(await askConfirm('Xóa vĩnh viễn sản phẩm này (chỉ áp dụng nếu chưa có đơn hàng)?',{title:'Xác nhận xóa vĩnh viễn',okText:'Xóa vĩnh viễn',danger:true}))){await call('/api/admin/products/'+ds.hd+'?hard=1','DELETE');resetDirty();await V.prod();return toast('Đã xóa vĩnh viễn sản phẩm!')}
+      if(ds.x&&(await askConfirm('Chuyển sản phẩm vào thùng rác (xóa mềm)?',{title:'Chuyển vào thùng rác',okText:'Chuyển vào thùng rác',danger:true}))){await call('/api/admin/products/'+ds.x,'DELETE');resetDirty();await V.prod();return toast('Đã chuyển sản phẩm vào thùng rác!')}
     }catch(x){toast(x.message,'err')}
   };
   if(editId)openProdEdit(editId);
@@ -2784,7 +2817,7 @@ async ord(){
     const tr=e.target.closest('tr');if(!tr)return;
     try{
       if(a==='save'){await call('/api/admin/orders/'+tr.dataset.c,'PUT',{status:tr.querySelector('select').value,admin_note:tr.querySelector('input').value});toast('Đã lưu trạng thái đơn hàng!')}
-      else if(a==='payok'){if(!confirm('Xác nhận đã nhận được tiền chuyển khoản cho đơn hàng '+tr.dataset.c+'?'))return;await call('/api/admin/orders/'+tr.dataset.c,'PUT',{payment_status:'paid'});await V.ord();toast('Đã xác nhận thanh toán chuyển khoản!')}
+      else if(a==='payok'){if(!await askConfirm('Xác nhận đã nhận được tiền chuyển khoản cho đơn hàng '+tr.dataset.c+'?',{title:'Xác nhận thanh toán',okText:'Đã nhận tiền'}))return;await call('/api/admin/orders/'+tr.dataset.c,'PUT',{payment_status:'paid'});await V.ord();toast('Đã xác nhận thanh toán chuyển khoản!')}
     }catch(x){toast(x.message,'err')}
   };
 },
@@ -2843,7 +2876,7 @@ async cat(editId){
         <div class="perm-grid" style="grid-column:1/-1">${(prods||[]).map(p=>`<label class="perm-item"><input type="checkbox" name="pid" value="${p.id}" ${p.category_id==cObj.id?'checked':''}><span><b>${esc(p.code)}</b> · ${esc(p.name)}</span></label>`).join('')}</div>
         <div class="f-act"><button type="submit" class="g">Cập nhật sản phẩm thuộc danh mục</button></div>
       </form>`;
-      const wrap=openMktModal(`Chỉnh sửa danh mục · ${esc(cObj.name)}`,bodyHtml,`<button type="button" class="g mkt-mx">Đóng</button>`,{checkDirty:true});
+      const wrap=openMktModal(`Chỉnh sửa danh mục · ${esc(cObj.name)}`,bodyHtml,'',{checkDirty:true});
       const edFrm=wrap.querySelector('#m-cf-ed'),asgFrm=wrap.querySelector('#m-cf-asg'),fi=wrap.querySelector('#m-cat-fi'),im=wrap.querySelector('#m-cat-im'),coEd=wrap.querySelector('#m-co-ed');
       if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;coEd.textContent='Đang tải ảnh...';try{im.value=await ikUpload(f,{alt:cObj.name,reuseOnDuplicate:true});modalDirty=true;coEd.textContent='';toast('Đã tải ảnh danh mục!')}catch(x){coEd.textContent='';toast(x.message,'err')}};
       edFrm.onsubmit=async e=>{e.preventDefault();const fd=new FormData(edFrm),o=Object.fromEntries(fd);o.visible=fd.has('visible');try{await call('/api/admin/categories/'+cObj.id,'PUT',o);invRef('cat_pub','cat_adm');modalDirty=false;wrap.remove();await V.cat();toast('Đã lưu thay đổi danh mục!')}catch(x){toast(x.message,'err')}};
@@ -2875,7 +2908,7 @@ async cat(editId){
     const id=e.target.closest('tr').dataset.c;
     try{
       if(a==='e'){openCatEdit(id);return}
-      if(a==='d'){if(!confirm('Xóa danh mục này?'))return;await call('/api/admin/categories/'+id,'DELETE');invRef('cat_pub','cat_adm');resetDirty();await V.cat();toast('Đã xóa danh mục!')}
+      if(a==='d'){if(!await askConfirm('Xóa danh mục này?',{title:'Xác nhận xóa danh mục',okText:'Xóa',danger:true}))return;await call('/api/admin/categories/'+id,'DELETE');invRef('cat_pub','cat_adm');resetDirty();await V.cat();toast('Đã xóa danh mục!')}
     }catch(x){toast(x.message,'err')}
   };
   if(editId)openCatEdit(editId);
@@ -3334,7 +3367,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
     };
     $('#v').querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{if(await confirmDiscard())V.mkt('detail',+b.dataset.open,'all')});
     $('#v').querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{
-      if(!confirm('Xóa kế hoạch nháp này?'))return;
+      if(!await askConfirm('Xóa kế hoạch nháp này?',{title:'Xác nhận xóa kế hoạch',okText:'Xóa',danger:true}))return;
       try{await call('/api/admin/marketing/plans/'+b.dataset.del,'DELETE');invRef('mkt_st');resetDirty();toast('Đã xóa kế hoạch');V.mkt('plans')}catch(x){toast(x.message,'err')}
     });
   }
@@ -3436,11 +3469,11 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
     if($('#mk-revs-btn'))$('#mk-revs-btn').onclick=()=>{
       openMktModal('Lịch sử phiên bản duyệt (Snapshots)',revs.length
         ?`<div class="tw" style="margin:0"><table><thead><tr><th>Phiên bản</th><th>Người duyệt</th><th>Thời gian</th><th>Ghi chú</th></tr></thead><tbody>${revs.map(r=>`<tr><td><span class="bd">v${r.version}</span></td><td>${esc(r.approved_by)}</td><td>${esc(r.approved_at)}</td><td>${esc(r.note||'—')}</td></tr>`).join('')}</tbody></table></div>`
-        :'<p>Kế hoạch này chưa có bản lưu duyệt nào.</p>','<button type="button" class="g mkt-mx">Đóng</button>');
+        :'<p>Kế hoạch này chưa có bản lưu duyệt nào.</p>','');
     };
     if($('#mk-gpt-btn'))$('#mk-gpt-btn').onclick=()=>{
       const pr=`Hãy kiểm tra danh sách ảnh thật trong thư viện media (/api/ai/v1/media?owner_only=1) và hoàn thiện chi tiết 22 mục trong Kế hoạch Marketing ID #${plan.id} (Tuần ${plan.week_key||plan.month_key}) thông qua endpoint PATCH /api/ai/v1/marketing/items/{id}. Giữ đúng tiếng Việt tự nhiên cho T Flora, đủ H2/H3 chuẩn SEO cho bài viết, gán ảnh thật của shop, luôn để sản phẩm chế độ giá 'contact' cho tới khi quản trị viên tự xác nhận thông số và duyệt giá, không tạo quảng cáo trả phí.`;
-      const w=openMktModal('Prompt mẫu giao việc cho ChatGPT Actions',`<textarea id="mk-gpt-ta" rows="6" readonly>${esc(pr)}</textarea><small>ChatGPT cần sử dụng AI Token có phạm vi quyền <code>marketing:read</code>, <code>marketing:draft</code>, <code>media:read</code>.</small>`,'<button type="button" class="g mkt-mx">Đóng</button><button type="button" id="mk-gpt-cp">Sao chép Prompt</button>');
+      const w=openMktModal('Prompt mẫu giao việc cho ChatGPT Actions',`<textarea id="mk-gpt-ta" rows="6" readonly>${esc(pr)}</textarea><small>ChatGPT cần sử dụng AI Token có phạm vi quyền <code>marketing:read</code>, <code>marketing:draft</code>, <code>media:read</code>.</small>`,'<button type="button" id="mk-gpt-cp">Sao chép Prompt</button>');
       w.querySelector('#mk-gpt-cp').onclick=async()=>{try{await navigator.clipboard.writeText(pr);toast('Đã sao chép Prompt!')}catch{w.querySelector('#mk-gpt-ta').select();document.execCommand('copy');toast('Đã sao chép Prompt!')}};
     };
     if($('#mk-drv-plan'))$('#mk-drv-plan').onclick=()=>{
@@ -3457,7 +3490,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       const msg=unverifiedProds>0
         ?`Duyệt các nội dung đã sẵn sàng trong tuần ${plan.week_key||plan.month_key}? (${unverifiedProds} sản phẩm chưa xác minh thông số sẽ được giữ lại chờ kiểm tra riêng; giá cố định không tự duyệt hàng loạt.)`
         :`Xác nhận duyệt kế hoạch tuần ${plan.week_key||plan.month_key} và ghi snapshot phiên bản duyệt?`;
-      if(!confirm(msg))return;
+      if(!await askConfirm(msg,{title:'Xác nhận duyệt kế hoạch',okText:'Duyệt kế hoạch'}))return;
       try{
         const r=await call('/api/admin/marketing/plans/'+plan.id+'/approve','POST',{approve_prices:false,note:'Duyệt tập trung từ trang quản trị'});
         invRef('mkt_st');
@@ -3491,11 +3524,11 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         if(ia==='app'){
           const approveBody={};
           if(it.item_type==='product'&&!it.specs_verified){
-            if(!confirm(`Sản phẩm #${it.item_order} chưa tích xác minh thông số (specs_verified). Bạn đã kiểm tra thông số thực tế và muốn xác nhận luôn khi duyệt?`))return;
+            if(!await askConfirm(`Sản phẩm #${it.item_order} chưa tích xác minh thông số (specs_verified). Bạn đã kiểm tra thông số thực tế và muốn xác nhận luôn khi duyệt?`,{title:'Xác nhận thông số sản phẩm',okText:'Xác nhận & Duyệt'}))return;
             approveBody.specs_verified=true;
           }
           if(it.item_type==='product'&&it.price_mode==='fixed'&&!it.price_approved){
-            if(!confirm(`Xác nhận duyệt giá bán cố định ${Number(it.proposed_price||0).toLocaleString('vi-VN')}đ cho sản phẩm này?`))return;
+            if(!await askConfirm(`Xác nhận duyệt giá bán cố định ${Number(it.proposed_price||0).toLocaleString('vi-VN')}đ cho sản phẩm này?`,{title:'Xác nhận duyệt giá bán',okText:'Duyệt giá bán'}))return;
             approveBody.price_approved=true;
           }
           await call('/api/admin/marketing/items/'+it.id+'/approve','POST',approveBody);
@@ -3658,13 +3691,20 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         try{
           const r=await call('/api/admin/google/sheets/preview','POST',{spreadsheet_id:id});
           const rows=(r.tabs||[]).map(t=>`<tr><td><b>${esc(t.tab)}</b></td><td>${Number(t.row_count||0)}</td><td>${esc(t.warning||'Sẵn sàng')}</td></tr>`).join('');
-          const samples=(r.tabs||[]).flatMap(t=>(t.rows||[]).slice(0,3).map(p=>({tab:t.tab,...p})));
-          openMktModal('Xem trước Google Sheets',`<p><b>${esc(r.spreadsheet_title||'Google Sheets')}</b> · ${Number(r.total_products||0)} sản phẩm · ${(r.tabs||[]).length} tab</p><div class="tw"><table><thead><tr><th>Tab</th><th>Sản phẩm</th><th>Trạng thái</th></tr></thead><tbody>${rows}</tbody></table></div><div class="tw"><table><thead><tr><th>Tab</th><th>Mã</th><th>Tên sản phẩm</th><th>Giá gốc</th><th>Giá giảm</th><th>Ảnh</th></tr></thead><tbody>${samples.map(p=>`<tr><td>${esc(p.tab)}</td><td>${esc(p.code||'—')}</td><td>${esc(p.name)}</td><td>${esc(p.price_text||'—')}</td><td>${esc(p.sale_price_text||'—')}</td><td>${p.image_url?'<span class="bd">Có link</span>':'<span class="bd dg">Thiếu</span>'}</td></tr>`).join('')}</tbody></table></div>`,'<button type="button" class="g mkt-mx">Đóng</button>');
+          const samples=(r.tabs||[]).flatMap(t=>(t.rows||[]).map(p=>({tab:t.tab,...p})));
+          const orchidTab=(r.tabs||[]).find(t=>String(t.tab||'').trim()==='Hoa Lan');
+          const orchidRows=samples.filter(p=>p.tab==='Hoa Lan');
+          const orchidBlank=orchidRows.filter(p=>!String(p.price_text||'').trim()&&!String(p.sale_price_text||'').trim()).length;
+          const priceCell=(value,isOrchid)=>isOrchid?(!String(value||'').trim()?'<span class="bd">Để trống ✓</span>':`<span class="bd dg">Có dữ liệu: ${esc(value)}</span>`):(String(value||'').trim()?esc(value):'—');
+          const orchidNotice=orchidTab?`<div class="bulk-note" style="margin:12px 0"><b>Kiểm tra giá danh mục Hoa Lan:</b> Đang hiển thị ${orchidRows.length}/${Number(orchidTab.row_count||0)} sản phẩm. Có ${orchidBlank}/${orchidRows.length} sản phẩm để trống cả giá gốc và giá giảm. ${orchidRows.length===Number(orchidTab.row_count||0)&&orchidBlank===orchidRows.length?'Tất cả dòng Hoa Lan đang đúng quy tắc giá Liên hệ.':'Vui lòng kiểm tra các dòng được đánh dấu trước khi đồng bộ.'}</div>`: '<div class="bulk-note" style="margin:12px 0">Không tìm thấy tab Hoa Lan trong kết quả xem trước.</div>';
+          const orchidDetails=orchidTab?`<h3 style="margin:16px 0 8px">Chi tiết toàn bộ sản phẩm Hoa Lan (${orchidRows.length}/${Number(orchidTab.row_count||0)})</h3><p style="margin:0 0 8px;color:var(--muted)">Đối chiếu từng mã sản phẩm và hai cột giá gốc/giá giảm. Giá trống được hiển thị rõ là “Để trống ✓”; nếu có dữ liệu sẽ đánh dấu cảnh báo.</p><div class="tw"><table><thead><tr><th>Dòng</th><th>Mã sản phẩm</th><th>Tên sản phẩm</th><th>Giá gốc</th><th>Giá giảm</th><th>Ảnh</th></tr></thead><tbody>${orchidRows.map(p=>`<tr><td>${Number(p.source_row||0)}</td><td><b>${esc(p.code||'—')}</b></td><td>${esc(p.name)}</td><td>${priceCell(p.price_text,true)}</td><td>${priceCell(p.sale_price_text,true)}</td><td>${p.image_url?'<span class="bd">Có link</span>':'<span class="bd dg">Thiếu</span>'}</td></tr>`).join('')||'<tr><td colspan="6">Không có sản phẩm trong tab Hoa Lan.</td></tr>'}</tbody></table></div>`:'';
+          const otherSamples=samples.filter(p=>p.tab!=='Hoa Lan');
+          openMktModal('Xem trước Google Sheets',`<p><b>${esc(r.spreadsheet_title||'Google Sheets')}</b> · ${Number(r.total_products||0)} sản phẩm · ${(r.tabs||[]).length} tab</p><div class="tw"><table><thead><tr><th>Tab</th><th>Sản phẩm</th><th>Trạng thái</th></tr></thead><tbody>${rows}</tbody></table></div>${orchidNotice}${orchidDetails}<h3 style="margin:16px 0 8px">Sản phẩm xem nhanh ở các danh mục khác</h3><div class="tw"><table><thead><tr><th>Tab</th><th>Mã</th><th>Tên sản phẩm</th><th>Giá gốc</th><th>Giá giảm</th><th>Ảnh</th></tr></thead><tbody>${otherSamples.map(p=>`<tr><td>${esc(p.tab)}</td><td>${esc(p.code||'—')}</td><td>${esc(p.name)}</td><td>${priceCell(p.price_text,false)}</td><td>${priceCell(p.sale_price_text,false)}</td><td>${p.image_url?'<span class="bd">Có link</span>':'<span class="bd dg">Thiếu</span>'}</td></tr>`).join('')||'<tr><td colspan="6">Không có dữ liệu xem nhanh.</td></tr>'}</tbody></table></div>`,'');
         }catch(x){toast(x.message,'err')}
       };
       $('#gg-sheets-sync').onclick=async()=>{
         const id=$('#gg-sheets-id')?.value?.trim()||'';
-        if(!confirm('Đồng bộ dữ liệu sản phẩm từ tất cả tab Google Sheets vào nguồn AI Marketing? Chưa sản phẩm nào được tự động công khai.'))return;
+        if(!await askConfirm('Đồng bộ dữ liệu sản phẩm từ tất cả tab Google Sheets vào nguồn AI Marketing? Chưa sản phẩm nào được tự động công khai.',{title:'Xác nhận đồng bộ Google Sheets',okText:'Đồng bộ ngay'}))return;
         try{
           let offset=0,total=0,failures=0,hasMore=true,rounds=0;
           while(hasMore&&rounds<100){
@@ -3677,7 +3717,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         }catch(x){toast(x.message,'err')}
       };
       $('#gg-disc-btn').onclick=async()=>{
-        if(!confirm('Ngắt kết nối Google trên hệ thống? (Không xóa Secrets phía server.)'))return;
+        if(!await askConfirm('Ngắt kết nối Google trên hệ thống? (Không xóa Secrets phía server.)',{title:'Xác nhận ngắt kết nối',okText:'Ngắt kết nối',danger:true}))return;
         try{await call('/api/admin/google/disconnect','POST',{});invRef('mkt_st');resetDirty();toast('Đã ngắt kết nối Google');V.mkt('google')}catch(x){toast(x.message,'err')}
       };
       $('#gg-pick-drv').onclick=async()=>{
@@ -3686,7 +3726,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
           if(!r.ok)return toast(r.error||'Không tải được danh sách thư mục Drive','err');
           const mw=openMktModal('Chọn thư mục Google Drive',r.folders?.length
             ?`<div class="tw" style="margin:0"><table><thead><tr><th>Tên thư mục</th><th>ID</th><th class="col-act">Thao tác</th></tr></thead><tbody>${r.folders.map(f=>`<tr><td>${esc(f.name)}</td><td><code>${esc(f.id)}</code></td><td class="col-act"><button type="button" data-fid="${esc(f.id)}">Chọn</button></td></tr>`).join('')}</tbody></table></div>`
-            :'<p>Không tìm thấy thư mục nào trong phạm vi quyền Drive hiện tại.</p>','<button type="button" class="g mkt-mx">Đóng</button>');
+            :'<p>Không tìm thấy thư mục nào trong phạm vi quyền Drive hiện tại.</p>','');
           mw.querySelectorAll('[data-fid]').forEach(btn=>btn.onclick=()=>{
             $('#gg-drv-id').value=btn.dataset.fid;
             formDirty=true;
