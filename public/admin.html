@@ -179,9 +179,25 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 @media(max-width:1180px){#a .f-post-meta{grid-template-columns:repeat(2,minmax(0,1fr))}#a .f-post-meta .vn-dt-wrap{flex-wrap:wrap}#a .f-promo-top{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){#a .f-2col,#a .f-3col{grid-template-columns:1fr}}
 @media(max-width:640px){#a .f-post-meta,#a .f-promo-top,#a .f-promo-dates{grid-template-columns:1fr}}
+#a #gg-cfg-f{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(360px,1.55fr);align-items:start}
+#a #gg-cfg-f .gg-f-sheets{grid-column:3;grid-row:1/span 2;align-self:stretch;align-content:start;gap:6px}
+#a #gg-cfg-f .gg-f-sheets small{font-weight:500;line-height:1.55;color:var(--mut)}
+@media(max-width:1100px){#a #gg-cfg-f{grid-template-columns:repeat(2,minmax(0,1fr))}#a #gg-cfg-f .gg-f-sheets{grid-column:1/-1;grid-row:auto}}
+@media(max-width:760px){#a #gg-cfg-f{grid-template-columns:1fr}}
 #a .flt-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--surface);padding:12px 14px;border-radius:12px;border:1px solid var(--line);margin-bottom:14px;min-width:0;max-width:100%}
 #a .flt-bar input,#a .flt-bar select{width:auto;min-width:150px;flex:1 1 150px;max-width:100%}
 #a .flt-bar button{flex-shrink:0}
+#a .adm-pg-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--surface);padding:10px 14px;border-radius:12px;border:1px solid var(--line);margin-bottom:14px;font-size:13.5px;color:var(--mut)}
+#a .adm-pg-info b{color:var(--ink);font-variant-numeric:tabular-nums}
+#a .adm-pg-ctrl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#a .adm-pg-sz{display:inline-flex;flex-direction:row;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:600;color:#455249;white-space:nowrap}
+#a .adm-pg-sz select{width:auto;min-width:165px;padding:7px 10px;font-size:13px}
+#a .adm-pager{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin:4px 0 18px}
+#a .adm-pager.compact{margin:0}
+#a .adm-pager button{min-width:34px;height:34px;padding:0 10px;font-size:13px;font-variant-numeric:tabular-nums}
+#a .adm-pager button.on{background:var(--leaf);color:#fff;border-color:var(--leaf)}
+#a .adm-pager button:disabled{opacity:.45;cursor:default;pointer-events:none}
+#a .adm-pg-dots{padding:0 4px;color:var(--mut);font-weight:700;user-select:none}
 #a .sec-box{grid-column:1/-1;padding:14px;border-radius:12px;background:var(--stone);border:1px solid var(--line);display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));min-width:0}
 #a .sec-box h4{grid-column:1/-1;margin:0;font-size:13.5px;color:var(--leaf-d)}
 
@@ -525,7 +541,7 @@ const CS={new:'Mới tiếp nhận',contacting:'Đang liên hệ',advised:'Đã 
 const PST={selling:'Đang bán',hidden:'Đang ẩn',out_of_stock:'Hết hàng'};
 const opt=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}" ${k==v?'selected':''}>${t}</option>`).join('');
 
-let me,cats=[],previewPath='/',prodFilter={q:'',cat:'',status:'',deleted:''},postFilter={q:'',status:'',deleted:''},dashFilter={mode:'days',days:30,year:new Date(Date.now()+7*3600000).getUTCFullYear(),from:'',to:'',showCustom:false},lastAiRaw='';
+let me,cats=[],previewPath='/',prodFilter={q:'',cat:'',status:'',deleted:'',page:1,limit:20},postFilter={q:'',status:'',deleted:''},dashFilter={mode:'days',days:30,year:new Date(Date.now()+7*3600000).getUTCFullYear(),from:'',to:'',showCustom:false},lastAiRaw='';
 const CUS=window.CUSTOMER_URL||'/',norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();
 const acctInitial=u=>{const t=String(u?.name||u?.email||'A').trim();return(Array.from(t)[0]||'A').toLocaleUpperCase('vi-VN')};
 const RULES=[['Ít nhất 10 ký tự',p=>p.length>=10],['Có chữ in hoa',p=>/[A-Z]/.test(p)],['Có chữ in thường',p=>/[a-z]/.test(p)],['Có chữ số',p=>/\d/.test(p)],['Có ký tự đặc biệt',p=>/[^A-Za-z0-9]/.test(p)]];
@@ -2637,7 +2653,10 @@ async dash(optArg){
 async prod(editId){
   const vt=++viewTok;
   resetDirty();
-  const qp=new URLSearchParams({limit:'100',paginated:'1'});
+  const allowedLimits=[10,20,50,75,100];
+  const curLim=allowedLimits.includes(Number(prodFilter.limit))?Number(prodFilter.limit):20;
+  let curPage=Math.max(1,parseInt(prodFilter.page||'1',10)||1);
+  const qp=new URLSearchParams({limit:String(curLim),page:String(curPage),paginated:'1'});
   if(prodFilter.q)qp.set('q',prodFilter.q);
   if(prodFilter.cat)qp.set('category_id',prodFilter.cat);
   if(prodFilter.status)qp.set('status',prodFilter.status);
@@ -2649,6 +2668,12 @@ async prod(editId){
   if(vt!==viewTok)return;
   cats=cList;
   const ps=resList.items||resList||[];
+  const total=Number(resList.total??ps.length);
+  const totalPages=Math.max(1,Math.ceil(total/curLim));
+  if(total>0&&ps.length===0&&curPage>totalPages){
+    prodFilter.page=totalPages;
+    return V.prod(editId);
+  }
   const canCreate=can('products.create'),canUpdate=can('products.update'),canDelete=can('products.delete'),canUp=can('media.upload');
 
   const prodFormHtml=(p={},isModal=false)=>{
@@ -2758,7 +2783,39 @@ async prod(editId){
     <button type="button" id="f-go">Lọc</button>
   </div>`;
 
-  $('#v').innerHTML=`${pageHd('Quản lý sản phẩm','Thêm, sửa sản phẩm, thuộc tính hoa/giỏ trái cây, SEO, tồn kho và xóa mềm.')}`+BULK+(canCreate?prodFormHtml({},false):'')+flt+`<div class="tw"><table><thead><tr><th>Ảnh</th><th class="col-title-wide">Mã / Tên</th><th>Giá</th><th>Kho / Trạng thái</th><th class="col-act">Thao tác</th></tr></thead><tbody>${ps.map(x=>`<tr data-id="${x.id}">
+  const buildPagerHtml=(compact=false)=>{
+    if(totalPages<=1)return'';
+    const nums=[];
+    const add=p=>{if(p>=1&&p<=totalPages&&!nums.includes(p))nums.push(p)};
+    add(1);add(totalPages);
+    for(let p=curPage-1;p<=curPage+1;p++)add(p);
+    nums.sort((a,b)=>a-b);
+    const seq=[];
+    for(let i=0;i<nums.length;i++){
+      if(i>0){
+        if(nums[i]-nums[i-1]===2)seq.push(nums[i-1]+1);
+        else if(nums[i]-nums[i-1]>2)seq.push('...');
+      }
+      seq.push(nums[i]);
+    }
+    return`<div class="adm-pager${compact?' compact':''}" role="navigation" aria-label="Chuyển trang sản phẩm">
+      <button type="button" class="g" data-pg="${curPage-1}" ${curPage<=1?'disabled':''}>‹ Trước</button>
+      ${seq.map(item=>item==='...'?'<span class="adm-pg-dots">…</span>':`<button type="button" class="g${item===curPage?' on':''}" data-pg="${item}">${item}</button>`).join('')}
+      <button type="button" class="g" data-pg="${curPage+1}" ${curPage>=totalPages?'disabled':''}>Sau ›</button>
+    </div>`;
+  };
+  const startIdx=total===0?0:(curPage-1)*curLim+1;
+  const endIdx=Math.min(total,(curPage-1)*curLim+ps.length);
+  const pgTopBar=`<div class="adm-pg-bar">
+    <div class="adm-pg-info">${total?`Hiển thị <b>${startIdx}–${endIdx}</b> / <b>${total}</b> sản phẩm · Trang <b>${curPage}/${totalPages}</b>`:'<b>0</b> sản phẩm phù hợp'}</div>
+    <div class="adm-pg-ctrl">
+      <label class="adm-pg-sz"><span>Số dòng/trang:</span><select id="f-lim" aria-label="Số sản phẩm mỗi trang">${allowedLimits.map(v=>`<option value="${v}" ${v===curLim?'selected':''}>${v} sản phẩm / trang${v===20?' (Mặc định)':''}</option>`).join('')}</select></label>
+      ${buildPagerHtml(true)}
+    </div>
+  </div>`;
+  const pgBotBar=totalPages>1?buildPagerHtml(false):'';
+
+  $('#v').innerHTML=`${pageHd('Quản lý sản phẩm','Thêm, sửa sản phẩm, thuộc tính hoa/giỏ trái cây, SEO, tồn kho và xóa mềm.')}`+BULK+(canCreate?prodFormHtml({},false):'')+flt+pgTopBar+`<div class="tw"><table><thead><tr><th>Ảnh</th><th class="col-title-wide">Mã / Tên</th><th>Giá</th><th>Kho / Trạng thái</th><th class="col-act">Thao tác</th></tr></thead><tbody>${ps.map(x=>`<tr data-id="${x.id}">
     <td>${x.image?`<img src="${esc(x.image)}" alt="" style="width:54px;aspect-ratio:5/4;object-fit:cover;border-radius:6px;background:#f4efe8">`:'—'}</td>
     <td class="col-title-wide"><b>${esc(x.code)}</b> · ${esc(x.name)}${x.seo_title?'<br><small>SEO ✓</small>':''}</td>
     <td>${x.price_mode==='fixed'?(x.sale_price>0&&x.sale_price<x.price?`<b>${x.sale_price.toLocaleString('vi-VN')}đ</b><br><s style="color:var(--mut);font-size:12px">${x.price.toLocaleString('vi-VN')}đ</s>`:`<b>${x.price.toLocaleString('vi-VN')}đ</b>`):'<span class="bd mut">Liên hệ</span>'}</td>
@@ -2771,14 +2828,22 @@ async prod(editId){
           <button class="g" data-pv="${esc(x.slug)}">Xem trước</button>
           ${canDelete?`<button class="g" data-x="${x.id}">Xóa</button>`:''}`}
     </div></td>
-  </tr>`).join('')||'<tr><td colspan="5">Chưa có sản phẩm phù hợp.</td></tr>'}</tbody></table></div>`;
+  </tr>`).join('')||'<tr><td colspan="5">Chưa có sản phẩm phù hợp.</td></tr>'}</tbody></table></div>`+pgBotBar;
 
   if($('#bf'))$('#bf').onchange=async e=>{const f=e.target.files[0],o=$('#bo');if(!f)return;o.textContent='Đang đọc file...';if(!window.XLSX)await loadXlsx().catch(()=>null);if(!window.XLSX){o.textContent='';toast('Không tải được thư viện đọc Excel. Hãy kiểm tra kết nối mạng.','err');return}try{const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(r=>{const x={};for(const k in r)if(HM[norm(k)])x[HM[norm(k)]]=r[k];if(x.image)x.image=normImgClient(x.image);return x});if(!rows.length)throw new Error('File không có dữ liệu');const d=await call('/api/admin/products/bulk','POST',{rows});o.innerHTML=d.errors.length?'<span class="e">'+d.errors.map(esc).join('<br>')+'</span>':'';toast(`Đã thêm ${d.created}/${rows.length} sản phẩm!`,d.errors.length&&!d.created?'err':'ok');if(d.created)setTimeout(()=>V.prod(),1600)}catch(x){o.textContent='';toast(x.message,'err')}};
   if(canCreate&&$('#pf'))bindProdForm($('#pf').parentElement,{},false,null);
 
-  const applyFilter=async()=>{if(!(await confirmDiscard()))return;prodFilter={q:$('#f-q').value.trim(),cat:$('#f-cat').value,status:$('#f-st').value,deleted:$('#f-del').checked?'1':''};V.prod()};
+  const applyFilter=async()=>{if(!(await confirmDiscard()))return;prodFilter={q:$('#f-q').value.trim(),cat:$('#f-cat').value,status:$('#f-st').value,deleted:$('#f-del').checked?'1':'',page:1,limit:curLim};V.prod()};
   $('#f-go').onclick=applyFilter;
   $('#f-del').onchange=applyFilter;
+  $('#f-q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();applyFilter()}};
+  $('#f-lim').onchange=async e=>{
+    const nextLim=Number(e.target.value)||20;
+    if(!(await confirmDiscard())){e.target.value=String(curLim);return}
+    prodFilter.limit=allowedLimits.includes(nextLim)?nextLim:20;
+    prodFilter.page=1;
+    await V.prod();
+  };
   $('#v').onchange=async e=>{
     const cb=e.target;if(cb.dataset.sw!=='prod')return;
     const tr=cb.closest('tr'),on=cb.checked;
@@ -2786,6 +2851,16 @@ async prod(editId){
     catch(x){cb.checked=!on;toast(x.message,'err')}
   };
   $('#v').onclick=async e=>{
+    const pgBtn=e.target.closest('[data-pg]');
+    if(pgBtn&&!pgBtn.disabled){
+      const nextPg=Number(pgBtn.dataset.pg);
+      if(!nextPg||nextPg===curPage||nextPg<1||nextPg>totalPages)return;
+      if(!(await confirmDiscard()))return;
+      prodFilter.page=nextPg;
+      await V.prod();
+      document.querySelector('.flt-bar')?.scrollIntoView({behavior:'smooth',block:'nearest'});
+      return;
+    }
     const ds=e.target.dataset;
     try{
       if(ds.i){if(await confirmDiscard())V.img(ds.i);return}
@@ -3641,7 +3716,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       <label>GA4 Property ID (chỉ số ID)<input name="ga4_property_id" value="${esc(c.ga4_property_id||'')}" placeholder="123456789" ${canGoogleEdit?'':'disabled'}></label>
       <label>Search Console Site URL<input name="gsc_site_url" value="${esc(c.gsc_site_url||'')}" placeholder="https://tflora.xuanthang.io.vn/" ${canGoogleEdit?'':'disabled'}></label>
       <label>Google Drive Folder ID${canGoogleEdit?`<div class="row"><input name="drive_folder_id" id="gg-drv-id" value="${esc(c.drive_folder_id||'')}" style="flex:1" placeholder="1AbC..."><button type="button" class="g" id="gg-pick-drv">Chọn thư mục</button></div>`:`<input value="${esc(c.drive_folder_id||'')}" disabled>`}</label>
-      <label>Google Sheets ID (bảng tính nguồn sản phẩm)<input name="sheets_spreadsheet_id" id="gg-sheets-id" value="${esc(c.sheets_spreadsheet_id||'')}" placeholder="1NIRlTkQcKdPQUC0mmNIlsHLirlO_Nc5mRfGrg9HR8fc" ${canGoogleEdit?'':'disabled'}><small>Chỉ cần ID, không cần công khai bảng tính. Mỗi tab là một danh mục và tên tab phải trùng tên danh mục website. Dùng các cột Giá gốc và Giá giảm (có thể để trống nếu không giảm); hệ thống tự đồng bộ lại Sheet trước khi tạo kế hoạch tuần.</small></label>
+      <label class="gg-f-sheets">Google Sheets ID (bảng tính nguồn sản phẩm)<input name="sheets_spreadsheet_id" id="gg-sheets-id" value="${esc(c.sheets_spreadsheet_id||'')}" placeholder="1NIRlTkQcKdPQUC0mmNIlsHLirlO_Nc5mRfGrg9HR8fc" ${canGoogleEdit?'':'disabled'}><small>Chỉ cần ID, không cần công khai bảng tính. Mỗi tab là một danh mục và tên tab phải trùng tên danh mục website. Dùng các cột Giá gốc và Giá giảm (có thể để trống nếu không giảm); hệ thống tự đồng bộ lại Sheet trước khi tạo kế hoạch tuần.</small></label>
       <label>Gemini AI Model<select name="gemini_model" ${canGoogleEdit?'':'disabled'}><option value="gemini-4-hydrogen" ${c.gemini_model==='gemini-4-hydrogen'?'selected':''}>gemini-4-hydrogen</option><option value="gemini-2.5-flash" ${c.gemini_model==='gemini-2.5-flash'?'selected':''}>gemini-2.5-flash</option><option value="gemini-2.5-flash-lite" ${c.gemini_model==='gemini-2.5-flash-lite'?'selected':''}>gemini-2.5-flash-lite</option></select></label>
       <div class="f-act">
         ${canGoogleEdit?'<button type="submit">Lưu cấu hình không bí mật</button>':''}
