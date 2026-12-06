@@ -167,13 +167,17 @@ async function insertMarketingItemsBatch(
     const isProd = type === 'product';
     const sourcePrice = n(payloadObj.source_price);
     const sourceSalePrice = n(payloadObj.source_sale_price);
-    const sheetApproved = isProd && payloadObj.source_sheet_approved === true && sourcePrice > 0 &&
-      (!sourceSalePrice || (sourceSalePrice > 0 && sourceSalePrice < sourcePrice)) &&
+    const sourceTab = String(payloadObj.source_tab || '').trim().toLowerCase();
+    const isOrchidContact = sourceTab === 'hoa lan' && sourcePrice === 0 && sourceSalePrice === 0;
+    const validSourcePrice = isOrchidContact
+      ? true
+      : sourcePrice > 0 && (!sourceSalePrice || sourceSalePrice < sourcePrice);
+    const sheetApproved = isProd && payloadObj.source_sheet_approved === true && validSourcePrice &&
       !!img && !!(it.category_id ? n(it.category_id) : 0);
-    // Only validated owner-approved Sheet rows may carry fixed prices into the weekly approval flow.
+    // Only validated owner-approved Sheet rows may enter the weekly approval flow.
     const safeSpecsVerified = isProd ? (sheetApproved ? 1 : 0) : it.specs_verified ? 1 : 0;
-    const safePriceMode = sheetApproved ? 'fixed' : 'contact';
-    const safePrice = sheetApproved ? sourcePrice : 0;
+    const safePriceMode = sheetApproved ? (isOrchidContact ? 'contact' : 'fixed') : 'contact';
+    const safePrice = sheetApproved && !isOrchidContact ? sourcePrice : 0;
     const safePriceApproved = sheetApproved ? 1 : 0;
 
     return db
@@ -359,7 +363,10 @@ export async function publishApprovedItem(
       const stockQty = n(payload.stock_qty);
       const originalPrice = n(item.proposed_price);
       const salePrice = n(payload.source_sale_price);
-      if (item.price_mode !== 'fixed' || Number(item.price_approved || 0) !== 1 || originalPrice <= 0 || (salePrice > 0 && salePrice >= originalPrice)) {
+      const sourceTab = String(payload.source_tab || '').trim().toLowerCase();
+      const isOrchidContact = item.price_mode === 'contact' && payload.source_sheet_approved === true &&
+        sourceTab === 'hoa lan' && originalPrice === 0 && salePrice === 0;
+      if (!isOrchidContact && (item.price_mode !== 'fixed' || Number(item.price_approved || 0) !== 1 || originalPrice <= 0 || (salePrice > 0 && salePrice >= originalPrice))) {
         await markItemFailed(db, Number(plan.id), item, actorLabel, 'item.price_check', 'SHEET_PRICE_INVALID', 'Giá gốc/giá giảm trong nguồn Google Sheets không hợp lệ; sản phẩm không được xuất bản.', false);
         return { ok: false, status: 'failed', error_code: 'SHEET_PRICE_INVALID', error: 'Giá sản phẩm trong Google Sheets không hợp lệ.' };
       }
@@ -371,9 +378,9 @@ export async function publishApprovedItem(
         image: mainImg,
         short_desc: payload.short_desc || '',
         description: payload.description || payload.short_desc || item.title,
-        price_mode: 'fixed',
-        price: originalPrice,
-        sale_price: salePrice,
+        price_mode: isOrchidContact ? 'contact' : 'fixed',
+        price: isOrchidContact ? 0 : originalPrice,
+        sale_price: isOrchidContact ? 0 : salePrice,
         visible: 1,
         featured: 0,
         is_new: 1,
