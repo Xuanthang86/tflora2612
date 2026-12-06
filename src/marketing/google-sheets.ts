@@ -354,8 +354,14 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offse
   const hasMore = nextOffset < totalProducts;
   if (!hasMore) {
     await env.DB.prepare(
-      "UPDATE marketing_sheet_products SET status='inactive' WHERE source_spreadsheet_id=? AND status='active' AND datetime(synced_at)<datetime(?)"
-    ).bind(session.spreadsheet_id, session.started_at).run();
+      `UPDATE marketing_sheet_products
+       SET status='inactive'
+       WHERE source_spreadsheet_id=? AND status='active'
+         AND NOT EXISTS (
+           SELECT 1 FROM marketing_sheet_sync_rows snapshot
+           WHERE snapshot.session_id=? AND snapshot.source_key=marketing_sheet_products.source_key
+         )`
+    ).bind(session.spreadsheet_id, sessionId).run();
     await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_last_sync_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP")
       .bind(nowVN()).run();
     await env.DB.prepare('DELETE FROM marketing_sheet_sync_rows WHERE session_id=?').bind(sessionId).run();
