@@ -2,7 +2,6 @@ import type { Env, Row } from '../types';
 import { shaBytes, s } from '../utils';
 import { getEffectiveGoogleConfig, getGoogleAccessToken } from './google';
 
-const SPREADSHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
 const MAX_ROWS_PER_TAB = 500;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -35,7 +34,7 @@ function normalizeRow(tab: string, rowNumber: number, raw: Row): Row {
   const price = parsePrice(priceText);
   const gallery = galleryRaw.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 10);
   const product: Row = {
-    source_key: code || `${normKey(tab)}-${rowNumber}`,
+    source_key: `${normKey(tab)}-${normKey(code) || rowNumber}`,
     source_tab: tab,
     source_row: rowNumber,
     code,
@@ -73,7 +72,7 @@ async function getToken(env: Env) {
   return { cfg, accessToken: token.access_token };
 }
 export async function readGoogleSheetCatalog(env: Env, spreadsheetIdOverride = ''): Promise<Row> {
-  const { cfg, accessToken } = await getToken(env);
+  const { accessToken } = await getToken(env);
   const config = await env.DB.prepare("SELECT v FROM marketing_config WHERE k='google_sheets_spreadsheet_id'").first<{v:string}>();
   const spreadsheetId = s(spreadsheetIdOverride, 150) || s(config?.v, 150);
   if (!spreadsheetId || !/^[A-Za-z0-9_-]{20,}$/.test(spreadsheetId)) throw new Error('Google Sheets ID chưa được cấu hình hoặc không hợp lệ.');
