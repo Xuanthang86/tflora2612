@@ -71,6 +71,27 @@ function computeNextRetryAt(retryCount: number): string {
   return d.toISOString().slice(0, 16).replace('T', ' ');
 }
 
+async function syncGoogleSheetCatalogFully(env: Env): Promise<Row> {
+  let offset = 0;
+  let totalSynced = 0;
+  let imageFailures = 0;
+  let rounds = 0;
+  while (rounds < 50) {
+    const result = await syncGoogleSheetCatalog(env, '', offset);
+    if (!result.ok) throw new Error(String(result.error || 'Google Sheets synchronization failed.'));
+    totalSynced += Number(result.synced || 0);
+    imageFailures += Number(result.image_failures || 0);
+    if (!result.has_more) {
+      return { ok: true, total_synced: totalSynced, image_failures: imageFailures, rounds: rounds + 1, total_products: Number(result.total_products || totalSynced) };
+    }
+    const nextOffset = Number(result.next_offset);
+    if (!Number.isFinite(nextOffset) || nextOffset <= offset) throw new Error('Google Sheets pagination cursor did not advance; synchronization stopped safely.');
+    offset = nextOffset;
+    rounds++;
+  }
+  throw new Error('Google Sheets catalog exceeds the automatic synchronization limit of 1,000 products. No weekly plan was generated; split the catalog or synchronize it in smaller batches.');
+}
+
 async function verifyImageReachable(
   env: Env,
   imgUrl: string,
@@ -570,6 +591,9 @@ export async function runMarketingCron(
       } else if (!env.GEMINI_API_KEY) {
         summary.weekly_plan_action = 'skipped:GEMINI_API_KEY_not_configured';
       } else {
+        const sheetSync = await syncGoogleSheetCatalogFully(env);
+        summary.google_sheets_sync = sheetSync;
+        await logMarketing(db, 0, 0, actor, 'cron.google_sheets_sync', 'ok', `Synced ${sheetSync.total_synced} products in ${sheetSync.rounds} batches; image_failures=${sheetSync.image_failures}`);
         const gen = await generateWeekly22PlanWithGemini(env, weekInfo);
         if (gen.ok && gen.items?.length === 22) {
           const res = await db
@@ -831,7 +855,7 @@ export async function handleMarketingRoutes(
       try {
         const spreadsheetId = s(b.spreadsheet_id, 150);
         if (spreadsheetId) await setMarketingConfigValues(db, { google_sheets_spreadsheet_id: spreadsheetId, google_disconnected: '0' });
-        const result = await syncGoogleSheetCatalog(env, spreadsheetId);
+        const result = await syncGoogleSheetCatalog(env, spreadsheetId, Math.max(0, n(b.offset)));
         await record(0, 0, 'google.sheets.sync', `synced=${result.synced || 0}, image_failures=${result.image_failures || 0}`, result.image_failures ? 'warn' : 'ok');
         return J(result);
       } catch (err) {
@@ -1043,6 +1067,15 @@ export async function handleMarketingRoutes(
       }
     }
 
+    let sheetSync: Row;
+    try {
+      sheetSync = await syncGoogleSheetCatalogFully(env);
+      await logMarketing(db, Number(existing?.id || 0), 0, actorLabel, 'plan.google_sheets_sync', 'ok', `Synced ${sheetSync.total_synced} products in ${sheetSync.rounds} batches; image_failures=${sheetSync.image_failures}`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      await logMarketing(db, Number(existing?.id || 0), 0, actorLabel, 'plan.google_sheets_sync', 'error', message);
+      return J({ error: message, code: 'SHEET_SYNC_FAILED' }, 502);
+    }
     const gen = await generateWeekly22PlanWithGemini(env, weekInfo, s(b.focus_note, 400));
     if (!gen.ok || !gen.items?.length) {
       await logMarketing(db, existing?.id || 0, 0, actorLabel, 'plan.generate_gemini', 'error', gen.error || 'Gemini failed');
