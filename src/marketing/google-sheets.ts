@@ -172,7 +172,7 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offse
   const catalog = await readGoogleSheetCatalog(env, spreadsheetId);
   const { accessToken } = await getToken(env);
   const allRows = (catalog.tabs as Row[]).flatMap((tab) => (tab.rows as Row[])
-    .filter((item) => !/^(inactive|hidden|ngung|ngừng|0|false|tam ngung|tạm ngừng)$/i.test(String(item.status)))
+    .filter((item) => !/^(inactive|hidden|ngung|ngừng|0|false|tam ngung|tạm ngừng|hết hàng|het hang|out of stock|sold out)$/i.test(String(item.status)))
     .map((item) => ({ ...item, source_tab: tab.tab })));
   const startAt = Math.max(0, Math.floor(Number(offset) || 0));
   const batch = allRows.slice(startAt, startAt + 30);
