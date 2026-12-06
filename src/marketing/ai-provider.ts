@@ -94,7 +94,7 @@ export async function generateWeekly22PlanWithGemini(
       const salePrice = Number(r.sale_price || 0);
       const isOrchidContact = norm(String(r.source_tab || '')) === norm('Hoa Lan');
       const validPrice = isOrchidContact
-        ? originalPrice === 0 && salePrice === 0
+        ? originalPrice === 0 && salePrice === 0 && !s(r.price_text, 120) && !s(r.sale_price_text, 120)
         : originalPrice > 0 && r.price_valid !== false && (!salePrice || salePrice < originalPrice);
       return !!r.name && validPrice && !!s(r.image_url, 1500) && hasDescription && hasSpecs;
     })
@@ -315,7 +315,7 @@ export async function generateWeekly22PlanWithGemini(
         const salePrice = Number(source.sale_price || 0);
         const isOrchidContact = norm(String(source.source_tab || '')) === norm('Hoa Lan');
         const validPrice = isOrchidContact
-          ? originalPrice === 0 && salePrice === 0
+          ? originalPrice === 0 && salePrice === 0 && !s(source.price_text, 120) && !s(source.sale_price_text, 120)
           : Number.isSafeInteger(originalPrice) && originalPrice > 0 && (!salePrice || salePrice < originalPrice);
         if (!validPrice) {
           return { ok: false, provider: 'gemini', model, code: 'SHEET_PRODUCT_DATA_INVALID', error: isOrchidContact
