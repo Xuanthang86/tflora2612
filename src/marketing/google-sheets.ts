@@ -105,6 +105,28 @@ export async function readGoogleSheetCatalog(env: Env, spreadsheetIdOverride = '
   return { spreadsheet_id: spreadsheetId, spreadsheet_title: metadata.properties?.title || '', tabs: output, total_products: output.reduce((sum, tab) => sum + tab.row_count, 0), auth_method: (await getEffectiveGoogleConfig(env)).auth_method };
 }
 
+async function fetchPublicImage(original: string): Promise<Response> {
+  let target = new URL(original);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const host = target.hostname.toLowerCase();
+    const isIpLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(':');
+    if (target.protocol !== 'https:' || !host || target.username || target.password || isIpLiteral ||
+      /^(localhost|.*\.(local|internal))$/i.test(host) ||
+      /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(host)) {
+      throw new Error('URL ảnh không phải địa chỉ HTTPS công khai hợp lệ.');
+    }
+    const response = await fetch(target.toString(), { signal: AbortSignal.timeout(20000), redirect: 'manual' });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location || attempt === 3) throw new Error('URL ảnh chuyển hướng quá nhiều lần hoặc thiếu Location.');
+      target = new URL(location, target);
+      continue;
+    }
+    return response;
+  }
+  throw new Error('Không thể tải ảnh sau khi kiểm tra chuyển hướng.');
+}
+
 async function resolveImage(env: Env, rawUrl: string, token: string, sourceKey: string): Promise<{url:string;warning:string}> {
   const original = s(rawUrl, 1500);
   if (!original) return { url: '', warning: 'Chưa có ảnh sản phẩm.' };
@@ -113,16 +135,9 @@ async function resolveImage(env: Env, rawUrl: string, token: string, sourceKey: 
   let mime = '';
   try {
     const fileId = driveFileId(original);
-    if (!fileId) {
-      const parsed = new URL(original);
-      if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password || /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|.*\.(local|internal))$/i.test(parsed.hostname)) {
-        return { url: '', warning: 'URL ảnh không phải địa chỉ HTTPS công khai hợp lệ.' };
-      }
-    }
     const response = fileId
       ? await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) })
-      : await fetch(original, { signal: AbortSignal.timeout(20000), redirect: 'manual' });
-    if (!fileId && response.status >= 300 && response.status < 400) return { url: '', warning: 'URL ảnh chuyển hướng; hãy dùng liên kết ảnh trực tiếp hoặc liên kết Google Drive.' };
+      : await fetchPublicImage(original);
     mime = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
     if (!response.ok || !mime.startsWith('image/')) return { url: '', warning: `Không tải được ảnh hoặc URL không phải ảnh (HTTP ${response.status}).` };
     const buf = await response.arrayBuffer();
