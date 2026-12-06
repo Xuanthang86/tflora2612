@@ -31,8 +31,12 @@ function normalizeRow(tab: string, rowNumber: number, raw: Row): Row {
   const code = cell(raw, ['Mã sản phẩm','Mã SP','SKU','Code','Product code']);
   const image = cell(raw, ['Hình ảnh chính','Ảnh chính','Hình ảnh','Ảnh','Image','Image URL','Link ảnh','Photo']);
   const galleryRaw = cell(raw, ['Ảnh bổ sung','Thư viện ảnh','Gallery','Gallery URLs','Các ảnh khác']);
-  const priceText = cell(raw, ['Giá bán','Giá','Giá niêm yết','Price','Selling price']);
-  const price = parsePrice(priceText);
+  const originalPriceText = cell(raw, ['Giá gốc','Giá niêm yết','Giá trước giảm','Giá chưa giảm','Original price','Regular price','List price']) || cell(raw, ['Giá bán','Giá','Price','Selling price']);
+  const salePriceText = cell(raw, ['Giá giảm','Giá khuyến mãi','Giá ưu đãi','Giá sau giảm','Sale price','Discounted price']);
+  const priceText = originalPriceText;
+  const price = parsePrice(originalPriceText);
+  const salePrice = parsePrice(salePriceText);
+  const priceValid = price > 0 && (!salePrice || salePrice < price);
   const gallery = galleryRaw.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 10);
   const product: Row = {
     source_key: `${normKey(tab)}-${normKey(code) || rowNumber}`,
@@ -44,6 +48,9 @@ function normalizeRow(tab: string, rowNumber: number, raw: Row): Row {
     description: cell(raw, ['Mô tả chi tiết','Chi tiết','Nội dung','Description','Content']),
     price,
     price_text: priceText,
+    sale_price: salePrice,
+    sale_price_text: salePriceText,
+    price_valid: priceValid,
     image_url: image,
     gallery_urls: gallery,
     flower_type: cell(raw, ['Loại hoa','Thành phần hoa','Flower type']),
@@ -177,9 +184,9 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offse
     .filter((item) => !/^(inactive|hidden|ngung|ngừng|0|false|tam ngung|tạm ngừng|hết hàng|het hang|out of stock|sold out)$/i.test(String(item.status)))
     .map((item) => ({ ...item, source_tab: tab.tab })));
   const startAt = Math.max(0, Math.floor(Number(offset) || 0));
-  const batch = allRows.slice(startAt, startAt + 30);
+  const batch = allRows.slice(startAt, startAt + 20);
   if (startAt === 0) {
-    await env.DB.prepare("UPDATE marketing_sheet_products SET status='inactive' WHERE source_spreadsheet_id=?").bind(catalog.spreadsheet_id).run();
+    await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_sync_started_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(new Date().toISOString()).run();
   }
   let synced = 0, skipped = 0, imageFailures = 0;
   for (const item of batch) {
@@ -222,9 +229,15 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offse
     ).bind(item.source_key, catalog.spreadsheet_id, item.source_tab, item.source_row, item.code, item.name, item.source_tab, item.price, item.price_text, imageUrl, JSON.stringify(record.gallery_urls), JSON.stringify(record), rawHash, 'active').run();
     synced++;
   }
-  await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_last_sync_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(new Date().toISOString()).run();
   const nextOffset = startAt + batch.length;
   const hasMore = nextOffset < allRows.length;
+  if (!hasMore) {
+    const started = await env.DB.prepare("SELECT v FROM marketing_config WHERE k='google_sheets_sync_started_at'").first<{v:string}>();
+    if (started?.v) {
+      await env.DB.prepare("UPDATE marketing_sheet_products SET status='inactive' WHERE source_spreadsheet_id=? AND status='active' AND datetime(synced_at)<datetime(?)").bind(catalog.spreadsheet_id, started.v).run();
+    }
+    await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_last_sync_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(new Date().toISOString()).run();
+  }
   return {
     ok: true,
     spreadsheet_title: catalog.spreadsheet_title,
