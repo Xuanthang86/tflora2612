@@ -150,7 +150,7 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = ''): Prom
   const catalog = await readGoogleSheetCatalog(env, spreadsheetId);
   const { accessToken } = await getToken(env);
   let synced = 0, skipped = 0, imageFailures = 0;
-  const syncedKeys: string[] = [];
+  const syncRunAt = new Date().toISOString().slice(0,19).replace('T',' ');
   for (const tab of catalog.tabs as Row[]) {
     for (const item of tab.rows as Row[]) {
       if (synced >= 100) break;
@@ -180,7 +180,7 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = ''): Prom
   }
   const limitReached = catalog.total_products > synced + skipped;
   if (!limitReached) {
-    await env.DB.prepare("UPDATE marketing_sheet_products SET status='inactive' WHERE source_spreadsheet_id=? AND status='active' AND source_key NOT IN (SELECT source_key FROM marketing_sheet_products WHERE source_spreadsheet_id=? AND status='active' AND synced_at >= datetime('now','-2 minutes'))").bind(catalog.spreadsheet_id, catalog.spreadsheet_id).run();
+    await env.DB.prepare("UPDATE marketing_sheet_products SET status='inactive' WHERE source_spreadsheet_id=? AND status='active' AND synced_at<>?").bind(catalog.spreadsheet_id, syncRunAt).run();
   }
   await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_last_sync_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(new Date().toISOString()).run();
   return { ok: true, spreadsheet_title: catalog.spreadsheet_title, limit_reached: limitReached, tabs: catalog.tabs.map((t: Row) => ({ tab: t.tab, row_count: t.row_count, warning: t.warning })), total_products: catalog.total_products, synced, skipped, image_failures: imageFailures, message: 'Dữ liệu đã đồng bộ vào nguồn sản phẩm AI Marketing; chưa có sản phẩm nào được tự động công khai.' };
