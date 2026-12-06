@@ -161,12 +161,20 @@ async function insertMarketingItemsBatch(
     const img = normImg(it.image_url);
     const galJson = typeof it.gallery_json === 'string' ? it.gallery_json : cleanImgArr(it.gallery_urls || it.gallery || (img ? [img] : []));
     const payloadStr = typeof it.payload_json === 'string' ? it.payload_json : JSON.stringify(it.payload || {});
+    let payloadObj: Row = {};
+    try { payloadObj = JSON.parse(payloadStr || '{}') as Row; } catch { payloadObj = {}; }
     const idemp = `${planId}:${weekKey || 'manual'}:${type}:${order}`;
     const isProd = type === 'product';
-    // Safety guardrail: new product drafts NEVER start verified or fixed-price approved
-    const safeSpecsVerified = isProd ? 0 : it.specs_verified ? 1 : 0;
-    const safePriceMode = isProd ? 'contact' : 'contact';
-    const safePrice = isProd ? 0 : 0;
+    const sourcePrice = n(payloadObj.source_price);
+    const sourceSalePrice = n(payloadObj.source_sale_price);
+    const sheetApproved = isProd && payloadObj.source_sheet_approved === true && sourcePrice > 0 &&
+      (!sourceSalePrice || (sourceSalePrice > 0 && sourceSalePrice < sourcePrice)) &&
+      !!img && !!(it.category_id ? n(it.category_id) : 0);
+    // Only validated owner-approved Sheet rows may carry fixed prices into the weekly approval flow.
+    const safeSpecsVerified = isProd ? (sheetApproved ? 1 : 0) : it.specs_verified ? 1 : 0;
+    const safePriceMode = sheetApproved ? 'fixed' : 'contact';
+    const safePrice = sheetApproved ? sourcePrice : 0;
+    const safePriceApproved = sheetApproved ? 1 : 0;
 
     return db
       .prepare(
@@ -176,7 +184,7 @@ async function insertMarketingItemsBatch(
           primary_keyword,secondary_keywords,seo_title,seo_desc,
           image_url,gallery_json,payload_json,status,revision_no,approved_revision,
           scheduled_at,idempotency_key,updated_by
-        ) VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?,1,0,?,?,?)`
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0,?,?,?)`
       )
       .bind(
         planId,
@@ -189,6 +197,7 @@ async function insertMarketingItemsBatch(
         it.post_category_id ? n(it.post_category_id) : null,
         safePrice,
         safePriceMode,
+        safePriceApproved,
         safeSpecsVerified,
         s(it.verified_notes, 500),
         s(it.primary_keyword, 120),
@@ -341,9 +350,19 @@ export async function publishApprovedItem(
         String(payload.code_hint || `MK${item.id}`),
         String(item.slug || item.title)
       );
-      const cats = (await db.prepare('SELECT id FROM categories WHERE visible=1 ORDER BY sort,id LIMIT 1').all<Row>()).results;
-      const catId = item.category_id || cats[0]?.id || null;
+      const catId = n(item.category_id);
+      const matchedCategory = catId ? await db.prepare('SELECT id FROM categories WHERE id=? AND visible=1').bind(catId).first<{id:number}>() : null;
+      if (!matchedCategory) {
+        await markItemFailed(db, Number(plan.id), item, actorLabel, 'item.category_check', 'CATEGORY_UNMAPPED', 'Không tìm thấy danh mục website khớp chính xác với tab Google Sheets; hệ thống không tự đưa sản phẩm vào danh mục mặc định.', false);
+        return { ok: false, status: 'failed', error_code: 'CATEGORY_UNMAPPED', error: 'Danh mục sản phẩm chưa được ánh xạ chính xác.' };
+      }
       const stockQty = n(payload.stock_qty);
+      const originalPrice = n(item.proposed_price);
+      const salePrice = n(payload.source_sale_price);
+      if (item.price_mode !== 'fixed' || Number(item.price_approved || 0) !== 1 || originalPrice <= 0 || (salePrice > 0 && salePrice >= originalPrice)) {
+        await markItemFailed(db, Number(plan.id), item, actorLabel, 'item.price_check', 'SHEET_PRICE_INVALID', 'Giá gốc/giá giảm trong nguồn Google Sheets không hợp lệ; sản phẩm không được xuất bản.', false);
+        return { ok: false, status: 'failed', error_code: 'SHEET_PRICE_INVALID', error: 'Giá sản phẩm trong Google Sheets không hợp lệ.' };
+      }
       const prodObj = cleanProduct({
         code,
         slug,
@@ -352,9 +371,9 @@ export async function publishApprovedItem(
         image: mainImg,
         short_desc: payload.short_desc || '',
         description: payload.description || payload.short_desc || item.title,
-        price_mode: item.price_mode === 'fixed' && item.price_approved && n(item.proposed_price) > 0 ? 'fixed' : 'contact',
-        price: item.price_mode === 'fixed' && item.price_approved ? n(item.proposed_price) : 0,
-        sale_price: 0,
+        price_mode: 'fixed',
+        price: originalPrice,
+        sale_price: salePrice,
         visible: 1,
         featured: 0,
         is_new: 1,
@@ -639,11 +658,15 @@ export async function runMarketingCron(
                AND mi.approved_revision = mi.revision_no
                AND mp.approved_version > 0
                AND (mi.item_type != 'product' OR (mi.specs_verified = 1 AND (mi.price_mode != 'fixed' OR (mi.price_approved = 1 AND mi.proposed_price > 0))))
-               AND (COALESCE(mi.scheduled_at,'')='' OR REPLACE(mi.scheduled_at,'T',' ')<=?)
+               AND (
+                 COALESCE(mi.scheduled_at,'')=''
+                 OR REPLACE(mi.scheduled_at,'T',' ')<=?
+                 OR (mi.item_type='fanpage' AND REPLACE(mi.scheduled_at,'T',' ')>? AND REPLACE(mi.scheduled_at,'T',' ')<=?)
+               )
              ORDER BY mi.id
              LIMIT 30`
           )
-          .bind(MAX_PUBLISH_RETRIES, startedAt, startedAt)
+          .bind(MAX_PUBLISH_RETRIES, startedAt, startedAt, startedAt, new Date(Date.now() + 29 * 86400000 + 7 * 3600000).toISOString().slice(0, 16).replace('T', ' '))
           .all<Row>()
       ).results;
 
