@@ -4,6 +4,18 @@ Website bán hàng chuẩn SEO, hệ thống Admin RBAC phân cấp vai trò và
 
 ---
 
+## Google Sheets – nguồn dữ liệu sản phẩm T Flora
+
+- Trong Admin → Trung tâm AI Marketing → Google, nhập Spreadsheet ID vào mục Google Sheets.
+- Bật Google Sheets API và Drive API trong Google Cloud Project.
+- Dùng OAuth2 Refresh Token đã được cấp scope `spreadsheets.readonly` và `drive.readonly`, hoặc Service Account. Với Service Account, chia sẻ riêng bảng tính và các tệp/thư mục ảnh cho email Service Account ở quyền Viewer; không cần bật chia sẻ công khai.
+- Mỗi tab là một danh mục sản phẩm; hàng đầu tiên là tiêu đề cột. Hệ thống nhận các tiêu đề tương đương như Mã sản phẩm, Tên sản phẩm, Giá bán, Mô tả ngắn, Mô tả chi tiết, Hình ảnh chính, Ảnh bổ sung, Loại hoa, Màu sắc, Kích thước, Thành phần giỏ, Loại trái cây, Dịp sử dụng, Ghi chú, Từ khóa và Trạng thái.
+- Dùng nút “Đọc thử Google Sheets” để kiểm tra tab/cột/dữ liệu, sau đó “Đồng bộ sản phẩm từ Sheets”. Ảnh Google Drive riêng tư được tải qua quyền Google và chuyển sang ImageKit; ảnh URL công khai cũng được kiểm tra trước khi lưu.
+- Mỗi lần đồng bộ chạy theo lô 30 dòng; sản phẩm bị ẩn/ngừng hoặc bị xóa khỏi nguồn sẽ không còn được AI dùng sau lần đồng bộ hoàn tất.
+- AI Marketing sử dụng dữ liệu đã đồng bộ để tạo bản nháp sản phẩm, bài website, bài kinh nghiệm và Fanpage. Với sản phẩm lấy từ Sheets, AI chỉ chọn 5 dòng nguồn riêng biệt; không đủ 5 sản phẩm hợp lệ thì từ chối tạo kế hoạch sản phẩm. Giá nguồn vẫn cần chủ shop xác minh và duyệt riêng; không tự công khai.
+- Ảnh phải là URL ảnh trực tiếp hoặc liên kết Google Drive có quyền Viewer. Ảnh chèn trong ô bằng công thức `IMAGE()` hoặc ảnh nổi (over-grid image) không được Sheets Values API trả về như một URL; hãy thêm cột URL ảnh vào bảng tính.
+- Không đưa Google Client Secret, Refresh Token hoặc Service Account JSON vào bảng tính, mã nguồn hay trình duyệt. Chỉ lưu chúng trong Cloudflare Worker Secrets.
+
 ## 1. Cấu trúc mã nguồn
 
 ```text
@@ -20,12 +32,13 @@ Website bán hàng chuẩn SEO, hệ thống Admin RBAC phân cấp vai trò và
 │       ├── helpers.ts         # ISO week/month, skeleton 22 mục, chọn ảnh chủ shop 4 tầng, cổng an toàn sản phẩm
 │       ├── ai-provider.ts     # Tích hợp Gemini API (@google/genai/web, model cấu hình từ GEMINI_MODEL / marketing_config)
 │       ├── google.ts          # Google OAuth2 Refresh Token / Service Account RS256 JWT, GA4, Search Console & Drive Export (non-PII)
+│       ├── google-sheets.ts   # Đọc bảng tính riêng tư nhiều tab, chuẩn hóa sản phẩm, chuyển ảnh Drive sang ImageKit
 │       ├── social.ts          # Meta Graph API v21.0 (chỉ bài tự nhiên Organic, chặn Ads, đồng bộ lịch) & Windsor.ai
 │       ├── reports.ts         # Tổng hợp báo cáo cuối tháng chuẩn hóa (D1 thực tế + GA4, Search Console, FB Insights, 1 lần AI/tháng)
 │       └── routes.ts          # Router /marketing/*, /admin/google/*, D1 lease lock & runMarketingCron
 ├── index.html                 # Giao diện khách hàng (SPA + hydration trên SSR)
 ├── admin.html                 # Trang quản trị, Thư viện ảnh, API Token AI & Trung tâm AI Marketing (6 tab)
-├── migrations/                # Các file migration SQL tuần tự cho Cloudflare D1 (0001_init.sql → 0015_marketing_hardening.sql)
+├── migrations/                # Các file migration SQL tuần tự cho Cloudflare D1 (0001_init.sql → 0016_google_sheets_catalog.sql)
 ├── .github/workflows/         # GitHub Actions scheduler duy nhất: marketing-automation.yml
 ├── prepare-cf.mjs             # Script đồng bộ public/ khi build Cloudflare Workers
 └── wrangler.jsonc             # Cấu hình Cloudflare Workers & D1 (không bật CF Cron trùng lặp)
