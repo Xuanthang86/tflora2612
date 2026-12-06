@@ -31,8 +31,8 @@ function normalizeRow(tab: string, rowNumber: number, raw: Row): Row {
   const code = cell(raw, ['Mã sản phẩm','Mã SP','SKU','Code','Product code']);
   const image = cell(raw, ['Hình ảnh chính','Ảnh chính','Hình ảnh','Ảnh','Image','Image URL','Link ảnh','Photo']);
   const galleryRaw = cell(raw, ['Ảnh bổ sung','Thư viện ảnh','Gallery','Gallery URLs','Các ảnh khác']);
-  const originalPriceText = cell(raw, ['Giá gốc','Giá niêm yết','Giá trước giảm','Giá chưa giảm','Original price','Regular price','List price']) || cell(raw, ['Giá bán','Giá','Price','Selling price']);
-  const salePriceText = cell(raw, ['Giá giảm','Giá khuyến mãi','Giá ưu đãi','Giá sau giảm','Sale price','Discounted price']);
+  const originalPriceText = cell(raw, ['Giá gốc','Giá gạch ngang','Giá niêm yết','Giá trước giảm','Giá chưa giảm','Giá trước khuyến mãi','Original price','Regular price','List price']) || cell(raw, ['Giá bán','Giá','Price','Selling price']);
+  const salePriceText = cell(raw, ['Giá giảm','Giá khuyến mãi','Giá ưu đãi','Giá sau giảm','Giá bán sau giảm','Giá bán khuyến mãi','Giá sau khuyến mãi','Sale price','Discounted price']);
   const priceText = originalPriceText;
   const price = parsePrice(originalPriceText);
   const salePrice = parsePrice(salePriceText);
