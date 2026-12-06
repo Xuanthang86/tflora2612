@@ -36,6 +36,7 @@ const NON_SECRET_CONFIG_KEYS = [
   'ga4_property_id',
   'gsc_site_url',
   'google_drive_folder_id',
+  'google_sheets_spreadsheet_id',
   'gemini_model',
   'google_disconnected',
   'google_last_checked_at',
@@ -180,7 +181,7 @@ async function signServiceAccountJwt(sa: { client_email: string; private_key: st
 export async function getGoogleAccessToken(
   env: Env,
   cfg: EffectiveGoogleConfig,
-  service: 'ga4' | 'gsc' | 'drive'
+  service: 'ga4' | 'gsc' | 'drive' | 'sheets'
 ): Promise<GoogleTokenResult> {
   if (cfg.disconnected) {
     return {
@@ -249,6 +250,7 @@ export async function getGoogleAccessToken(
       'https://www.googleapis.com/auth/webmasters.readonly',
       'https://www.googleapis.com/auth/drive.file',
       'https://www.googleapis.com/auth/drive.metadata.readonly',
+      'https://www.googleapis.com/auth/spreadsheets.readonly',
     ];
     const cacheKey = `sa:${sa.client_email}`;
     const cached = TOKEN_CACHE.get(cacheKey);
