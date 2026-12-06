@@ -643,7 +643,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const vnCreated = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
 
     if (Math.random() < 0.01) {
-      const oldCutoff = new Date(Date.now() + 7 * 3600000 - 180 * 86400000).toISOString().slice(0, 10) + ' 00:00:00';
+      const oldCutoff = new Date(Date.now() + 7 * 3600000 - 730 * 86400000).toISOString().slice(0, 10) + ' 00:00:00';
       await db.prepare('DELETE FROM analytics_events WHERE created_at<?').bind(oldCutoff).run().catch(() => {});
     }
 
@@ -825,15 +825,104 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
 
   if (p === '/api/admin/analytics' && m === 'GET') {
     await auth(req, env);
-    const rawDays = n(u.searchParams.get('days'));
-    const days = rawDays === 7 || rawDays === 90 ? rawDays : 30;
+    const parseIsoDay = (raw: string): { y: number; m: number; d: number; ms: number; iso: string } | null => {
+      const mIso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+      if (!mIso) return null;
+      const y = Number(mIso[1]), mo = Number(mIso[2]), d = Number(mIso[3]);
+      if (mo < 1 || mo > 12 || d < 1 || d > 31 || y < 2000 || y > 2100) return null;
+      const ms = Date.UTC(y, mo - 1, d);
+      const dt = new Date(ms);
+      if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+      return { y, m: mo, d, ms, iso: `${String(y).padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` };
+    };
+    const addDaysIso = (iso: string, delta: number): string => {
+      const parsed = parseIsoDay(iso);
+      if (!parsed) return iso;
+      return new Date(parsed.ms + delta * 86400000).toISOString().slice(0, 10);
+    };
+    const fmtVnShort = (iso: string): string => {
+      const parts = iso.split('-');
+      return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : iso;
+    };
+
     const vnNowMs = Date.now() + 7 * 3600000;
     const todayDate = new Date(vnNowMs).toISOString().slice(0, 10);
-    const sinceDate = new Date(vnNowMs - (days - 1) * 86400000).toISOString().slice(0, 10);
-    const prevSinceDate = new Date(vnNowMs - (days * 2 - 1) * 86400000).toISOString().slice(0, 10);
+    const curYear = Number(todayDate.slice(0, 4));
+    const rawMode = s(u.searchParams.get('mode'), 16).toLowerCase();
+    const rawFrom = s(u.searchParams.get('from'), 20);
+    const rawTo = s(u.searchParams.get('to'), 20);
+    const rawYearParam = s(u.searchParams.get('year'), 10);
+    const rawDays = n(u.searchParams.get('days'));
+
+    const mode: 'days' | 'year' | 'custom' =
+      rawMode === 'custom' || (!rawMode && (rawFrom !== '' || rawTo !== ''))
+        ? 'custom'
+        : rawMode === 'year' || (!rawMode && rawYearParam !== '')
+          ? 'year'
+          : 'days';
+
+    let days = 30;
+    let selectedYear: number | null = null;
+    let sinceDate = '';
+    let untilDate = '';
+    let prevSinceDate = '';
+    let prevUntilDate = '';
+    let spanDays = 30;
+    let periodLabel = '30 ngày';
+
+    if (mode === 'custom') {
+      const fromParsed = parseIsoDay(rawFrom);
+      const toParsed = parseIsoDay(rawTo);
+      if (!fromParsed || !toParsed) {
+        return bad('Vui lòng chọn ngày bắt đầu và ngày kết thúc hợp lệ.', 400);
+      }
+      if (fromParsed.ms > toParsed.ms) {
+        return bad('Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.', 400);
+      }
+      spanDays = Math.round((toParsed.ms - fromParsed.ms) / 86400000) + 1;
+      if (spanDays > 731) {
+        return bad('Khoảng ngày tùy chọn tối đa 731 ngày (2 năm).', 400);
+      }
+      sinceDate = fromParsed.iso;
+      untilDate = toParsed.iso;
+      prevUntilDate = addDaysIso(sinceDate, -1);
+      prevSinceDate = addDaysIso(sinceDate, -spanDays);
+      periodLabel = sinceDate === untilDate ? fmtVnShort(sinceDate) : `${fmtVnShort(sinceDate)} – ${fmtVnShort(untilDate)}`;
+    } else if (mode === 'year') {
+      const yr = rawYearParam ? Math.trunc(Number(rawYearParam)) : curYear;
+      if (!Number.isFinite(yr) || yr < 2020 || yr > curYear) {
+        return bad(`Năm phân tích phải nằm trong khoảng 2020 đến ${curYear}.`, 400);
+      }
+      selectedYear = yr;
+      sinceDate = `${yr}-01-01`;
+      untilDate = yr === curYear ? todayDate : `${yr}-12-31`;
+      const pSince = parseIsoDay(sinceDate)!;
+      const pUntil = parseIsoDay(untilDate)!;
+      spanDays = Math.round((pUntil.ms - pSince.ms) / 86400000) + 1;
+      prevSinceDate = `${yr - 1}-01-01`;
+      prevUntilDate = addDaysIso(prevSinceDate, spanDays - 1);
+      periodLabel = `năm ${yr}`;
+    } else {
+      days = rawDays === 7 || rawDays === 90 ? rawDays : 30;
+      sinceDate = addDaysIso(todayDate, -(days - 1));
+      untilDate = todayDate;
+      spanDays = days;
+      prevSinceDate = addDaysIso(sinceDate, -days);
+      prevUntilDate = addDaysIso(sinceDate, -1);
+      periodLabel = `${days} ngày`;
+    }
+
+    const endNextDate = addDaysIso(untilDate, 1);
+    const tomorrowDate = addDaysIso(todayDate, 1);
     const sinceStamp = `${sinceDate} 00:00:00`;
+    const endNextStamp = `${endNextDate} 00:00:00`;
     const prevSinceStamp = `${prevSinceDate} 00:00:00`;
+    const prevEndNextStamp = `${addDaysIso(prevUntilDate, 1)} 00:00:00`;
     const todayStamp = `${todayDate} 00:00:00`;
+    const tomorrowStamp = `${tomorrowDate} 00:00:00`;
+
+    const granularity: 'day' | 'month' = mode === 'year' || spanDays > 95 ? 'month' : 'day';
+    const bucketLen = granularity === 'month' ? 7 : 10;
 
     const [
       curTraffic,
@@ -844,8 +933,8 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       orderPeriod,
       perfRows,
       apiHealth,
-      dailyEvents,
-      dailyOrders,
+      seriesEvents,
+      seriesOrders,
       topPages,
       topProducts,
       topCategories,
@@ -853,70 +942,71 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       sources,
       devices,
       seoHealth,
+      minYearRow,
     ] = await Promise.all([
       db
         .prepare(
-          "SELECT COUNT(*) pageviews, COUNT(DISTINCT visitor_id) visitors, COUNT(DISTINCT session_id) sessions FROM analytics_events WHERE event_type='pageview' AND created_at>=?"
+          "SELECT COUNT(*) pageviews, COUNT(DISTINCT visitor_id) visitors, COUNT(DISTINCT session_id) sessions FROM analytics_events WHERE event_type='pageview' AND created_at>=? AND created_at<?"
         )
-        .bind(sinceStamp)
+        .bind(sinceStamp, endNextStamp)
         .first<Row>(),
       db
         .prepare(
           "SELECT COUNT(*) pageviews, COUNT(DISTINCT visitor_id) visitors, COUNT(DISTINCT session_id) sessions FROM analytics_events WHERE event_type='pageview' AND created_at>=? AND created_at<?"
         )
-        .bind(prevSinceStamp, sinceStamp)
+        .bind(prevSinceStamp, prevEndNextStamp)
         .first<Row>(),
       db
         .prepare(
-          "SELECT COUNT(*) pageviews, COUNT(DISTINCT visitor_id) visitors FROM analytics_events WHERE event_type='pageview' AND created_at>=?"
+          "SELECT COUNT(*) pageviews, COUNT(DISTINCT visitor_id) visitors FROM analytics_events WHERE event_type='pageview' AND created_at>=? AND created_at<?"
         )
-        .bind(todayStamp)
+        .bind(todayStamp, tomorrowStamp)
         .first<Row>(),
       db
         .prepare(
-          "SELECT COUNT(*) total_sessions, COALESCE(SUM(CASE WHEN pv=1 THEN 1 ELSE 0 END),0) single_sessions FROM (SELECT session_id, COUNT(*) pv FROM analytics_events WHERE event_type='pageview' AND created_at>=? GROUP BY session_id)"
+          "SELECT COUNT(*) total_sessions, COALESCE(SUM(CASE WHEN pv=1 THEN 1 ELSE 0 END),0) single_sessions FROM (SELECT session_id, COUNT(*) pv FROM analytics_events WHERE event_type='pageview' AND created_at>=? AND created_at<? GROUP BY session_id)"
         )
-        .bind(sinceStamp)
+        .bind(sinceStamp, endNextStamp)
         .first<Row>(),
       db
-        .prepare('SELECT event_type, COUNT(*) c FROM analytics_events WHERE created_at>=? GROUP BY event_type')
-        .bind(sinceStamp)
+        .prepare('SELECT event_type, COUNT(*) c FROM analytics_events WHERE created_at>=? AND created_at<? GROUP BY event_type')
+        .bind(sinceStamp, endNextStamp)
         .all<Row>(),
       db
         .prepare(
-          "SELECT COUNT(*) total_orders, COALESCE(SUM(CASE WHEN status='done' THEN 1 ELSE 0 END),0) done_orders, COALESCE(SUM(CASE WHEN status!='cancelled' THEN total ELSE 0 END),0) gross_revenue, COALESCE(SUM(CASE WHEN status='done' THEN total ELSE 0 END),0) done_revenue, (SELECT COUNT(*) FROM consultations WHERE created_at>=?) consults FROM orders WHERE created_at>=?"
+          "SELECT COUNT(*) total_orders, COALESCE(SUM(CASE WHEN status='done' THEN 1 ELSE 0 END),0) done_orders, COALESCE(SUM(CASE WHEN status!='cancelled' THEN total ELSE 0 END),0) gross_revenue, COALESCE(SUM(CASE WHEN status='done' THEN total ELSE 0 END),0) done_revenue, (SELECT COUNT(*) FROM consultations WHERE created_at>=? AND created_at<?) consults FROM orders WHERE created_at>=? AND created_at<?"
         )
-        .bind(sinceDate, sinceDate)
+        .bind(sinceDate, endNextDate, sinceDate, endNextDate)
         .first<Row>(),
       db
         .prepare(
-          'SELECT load_ms, ttfb_ms FROM analytics_events WHERE created_at>=? AND (load_ms IS NOT NULL OR ttfb_ms IS NOT NULL) ORDER BY id DESC LIMIT 1000'
+          'SELECT load_ms, ttfb_ms FROM analytics_events WHERE created_at>=? AND created_at<? AND (load_ms IS NOT NULL OR ttfb_ms IS NOT NULL) ORDER BY id DESC LIMIT 1000'
         )
-        .bind(sinceStamp)
+        .bind(sinceStamp, endNextStamp)
         .all<Row>(),
       db
         .prepare(
-          'SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN status_code>=200 AND status_code<400 THEN 1 ELSE 0 END),0) ok_2xx, COALESCE(SUM(CASE WHEN status_code>=400 AND status_code<500 THEN 1 ELSE 0 END),0) err_4xx, COALESCE(SUM(CASE WHEN status_code>=500 THEN 1 ELSE 0 END),0) err_5xx FROM api_logs WHERE created_at>=?'
+          'SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN status_code>=200 AND status_code<400 THEN 1 ELSE 0 END),0) ok_2xx, COALESCE(SUM(CASE WHEN status_code>=400 AND status_code<500 THEN 1 ELSE 0 END),0) err_4xx, COALESCE(SUM(CASE WHEN status_code>=500 THEN 1 ELSE 0 END),0) err_5xx FROM api_logs WHERE created_at>=? AND created_at<?'
         )
-        .bind(sinceDate)
+        .bind(sinceDate, endNextDate)
         .first<Row>(),
       db
         .prepare(
-          "SELECT substr(created_at,1,10) d, COUNT(*) pageviews, COUNT(DISTINCT visitor_id) visitors FROM analytics_events WHERE event_type='pageview' AND created_at>=? GROUP BY substr(created_at,1,10) ORDER BY d"
+          `SELECT substr(created_at,1,${bucketLen}) d, COUNT(*) pageviews, COUNT(DISTINCT visitor_id) visitors FROM analytics_events WHERE event_type='pageview' AND created_at>=? AND created_at<? GROUP BY substr(created_at,1,${bucketLen}) ORDER BY d`
         )
-        .bind(sinceStamp)
+        .bind(sinceStamp, endNextStamp)
         .all<Row>(),
       db
         .prepare(
-          "SELECT substr(created_at,1,10) d, COUNT(*) orders, COALESCE(SUM(CASE WHEN status!='cancelled' THEN total ELSE 0 END),0) revenue FROM orders WHERE created_at>=? GROUP BY substr(created_at,1,10) ORDER BY d"
+          `SELECT substr(created_at,1,${bucketLen}) d, COUNT(*) orders, COALESCE(SUM(CASE WHEN status!='cancelled' THEN total ELSE 0 END),0) revenue FROM orders WHERE created_at>=? AND created_at<? GROUP BY substr(created_at,1,${bucketLen}) ORDER BY d`
         )
-        .bind(sinceDate)
+        .bind(sinceDate, endNextDate)
         .all<Row>(),
       db
         .prepare(
-          "SELECT path, route_group, COUNT(*) views, COUNT(DISTINCT visitor_id) visitors FROM analytics_events WHERE event_type='pageview' AND created_at>=? GROUP BY path, route_group ORDER BY views DESC LIMIT 8"
+          "SELECT path, route_group, COUNT(*) views, COUNT(DISTINCT visitor_id) visitors FROM analytics_events WHERE event_type='pageview' AND created_at>=? AND created_at<? GROUP BY path, route_group ORDER BY views DESC LIMIT 8"
         )
-        .bind(sinceStamp)
+        .bind(sinceStamp, endNextStamp)
         .all<Row>(),
       db
         .prepare(
@@ -926,25 +1016,25 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
                   COALESCE(NULLIF(p.slug,''), ae.target_slug) slug,
                   COUNT(*) views,
                   COUNT(DISTINCT ae.visitor_id) visitors,
-                  COALESCE((SELECT SUM(oi.qty) FROM order_items oi JOIN orders o ON o.code=oi.order_code WHERE oi.product_id=ae.target_id AND o.status!='cancelled' AND o.created_at>=?),0) sold
+                  COALESCE((SELECT SUM(oi.qty) FROM order_items oi JOIN orders o ON o.code=oi.order_code WHERE oi.product_id=ae.target_id AND o.status!='cancelled' AND o.created_at>=? AND o.created_at<?),0) sold
            FROM analytics_events ae
            LEFT JOIN products p ON p.id=ae.target_id
-           WHERE ae.event_type='view_product' AND ae.created_at>=?
+           WHERE ae.event_type='view_product' AND ae.created_at>=? AND ae.created_at<?
            GROUP BY ae.target_id, ae.target_slug
            ORDER BY views DESC LIMIT 8`
         )
-        .bind(sinceDate, sinceStamp)
+        .bind(sinceDate, endNextDate, sinceStamp, endNextStamp)
         .all<Row>(),
       db
         .prepare(
           `SELECT c.id, c.name, c.slug, COUNT(*) views
            FROM analytics_events ae
            JOIN categories c ON (c.id=ae.target_id OR c.slug=ae.target_slug)
-           WHERE ae.event_type='pageview' AND ae.route_group='category' AND ae.created_at>=?
+           WHERE ae.event_type='pageview' AND ae.route_group='category' AND ae.created_at>=? AND ae.created_at<?
            GROUP BY c.id, c.name, c.slug
            ORDER BY views DESC LIMIT 8`
         )
-        .bind(sinceStamp)
+        .bind(sinceStamp, endNextStamp)
         .all<Row>(),
       db
         .prepare(
@@ -954,23 +1044,23 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
                   ROUND(AVG(COALESCE(search_results,0)),1) avg_results,
                   COALESCE(SUM(CASE WHEN COALESCE(search_results,0)=0 THEN 1 ELSE 0 END),0) zero_hits
            FROM analytics_events
-           WHERE event_type='search' AND TRIM(target_label)!='' AND created_at>=?
+           WHERE event_type='search' AND TRIM(target_label)!='' AND created_at>=? AND created_at<?
            GROUP BY LOWER(TRIM(target_label))
            ORDER BY searches DESC LIMIT 10`
         )
-        .bind(sinceStamp)
+        .bind(sinceStamp, endNextStamp)
         .all<Row>(),
       db
         .prepare(
-          "SELECT source_channel label, COUNT(DISTINCT session_id) sessions, COUNT(*) views FROM analytics_events WHERE event_type='pageview' AND created_at>=? GROUP BY source_channel ORDER BY sessions DESC"
+          "SELECT source_channel label, COUNT(DISTINCT session_id) sessions, COUNT(*) views FROM analytics_events WHERE event_type='pageview' AND created_at>=? AND created_at<? GROUP BY source_channel ORDER BY sessions DESC"
         )
-        .bind(sinceStamp)
+        .bind(sinceStamp, endNextStamp)
         .all<Row>(),
       db
         .prepare(
-          "SELECT device_type label, COUNT(DISTINCT session_id) sessions, COUNT(*) views FROM analytics_events WHERE event_type='pageview' AND created_at>=? GROUP BY device_type ORDER BY sessions DESC"
+          "SELECT device_type label, COUNT(DISTINCT session_id) sessions, COUNT(*) views FROM analytics_events WHERE event_type='pageview' AND created_at>=? AND created_at<? GROUP BY device_type ORDER BY sessions DESC"
         )
-        .bind(sinceStamp)
+        .bind(sinceStamp, endNextStamp)
         .all<Row>(),
       db
         .prepare(
@@ -983,6 +1073,16 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
              (SELECT COUNT(*) FROM posts WHERE status='published' AND COALESCE(deleted_at,'')='') post_pub,
              (SELECT COUNT(*) FROM posts WHERE status='draft' AND COALESCE(deleted_at,'')='') post_draft`
         )
+        .first<Row>(),
+      db
+        .prepare(
+          `SELECT MIN(y) min_y FROM (
+             SELECT CAST(substr(created_at,1,4) AS INTEGER) y FROM orders WHERE length(created_at)>=4
+             UNION ALL
+             SELECT CAST(substr(created_at,1,4) AS INTEGER) y FROM analytics_events WHERE length(created_at)>=4
+           ) WHERE y>=2020 AND y<=?`
+        )
+        .bind(curYear)
         .first<Row>(),
     ]);
 
@@ -1013,21 +1113,49 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const p95Load = loads.length ? loads[Math.min(loads.length - 1, Math.floor(loads.length * 0.95))] : 0;
     const avgTtfb = ttfbs.length ? Math.round(ttfbs.reduce((a, b) => a + b, 0) / ttfbs.length) : 0;
 
-    const evDayMap = new Map(dailyEvents.results.map((r) => [String(r.d), r]));
-    const ordDayMap = new Map(dailyOrders.results.map((r) => [String(r.d), r]));
+    const evBucketMap = new Map(seriesEvents.results.map((r) => [String(r.d), r]));
+    const ordBucketMap = new Map(seriesOrders.results.map((r) => [String(r.d), r]));
     const series: Row[] = [];
-    for (let i = days - 1; i >= 0; i--) {
-      const ds = new Date(vnNowMs - i * 86400000).toISOString().slice(0, 10);
-      const evD = evDayMap.get(ds);
-      const orD = ordDayMap.get(ds);
-      series.push({
-        date: ds,
-        pageviews: Number(evD?.pageviews || 0),
-        visitors: Number(evD?.visitors || 0),
-        orders: Number(orD?.orders || 0),
-        revenue: Number(orD?.revenue || 0),
-      });
+    if (granularity === 'month') {
+      let curY = Number(sinceDate.slice(0, 4));
+      let curM = Number(sinceDate.slice(5, 7));
+      const endY = Number(untilDate.slice(0, 4));
+      const endM = Number(untilDate.slice(5, 7));
+      while (curY < endY || (curY === endY && curM <= endM)) {
+        const msKey = `${String(curY).padStart(4, '0')}-${String(curM).padStart(2, '0')}`;
+        const evM = evBucketMap.get(msKey);
+        const orM = ordBucketMap.get(msKey);
+        series.push({
+          date: msKey,
+          pageviews: Number(evM?.pageviews || 0),
+          visitors: Number(evM?.visitors || 0),
+          orders: Number(orM?.orders || 0),
+          revenue: Number(orM?.revenue || 0),
+        });
+        curM += 1;
+        if (curM > 12) {
+          curM = 1;
+          curY += 1;
+        }
+      }
+    } else {
+      for (let i = 0; i < spanDays; i++) {
+        const ds = addDaysIso(sinceDate, i);
+        const evD = evBucketMap.get(ds);
+        const orD = ordBucketMap.get(ds);
+        series.push({
+          date: ds,
+          pageviews: Number(evD?.pageviews || 0),
+          visitors: Number(evD?.visitors || 0),
+          orders: Number(orD?.orders || 0),
+          revenue: Number(orD?.revenue || 0),
+        });
+      }
     }
+
+    const earliestYear = Math.min(curYear - 1, Math.max(2020, Number(minYearRow?.min_y || curYear)));
+    const availableYears: number[] = [];
+    for (let y = curYear; y >= earliestYear; y--) availableYears.push(y);
 
     const totalDevSess = devices.results.reduce((a, r) => a + Number(r.sessions || 0), 0);
     const mobileSess = Number(devices.results.find((r) => r.label === 'mobile')?.sessions || 0);
@@ -1099,14 +1227,25 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     if (err5 > 0) {
       insights.push({
         level: 'warn',
-        title: `Phát hiện ${err5} phản hồi lỗi hệ thống (5xx) trong ${days} ngày`,
+        title: `Phát hiện ${err5} phản hồi lỗi hệ thống (5xx) trong ${periodLabel}`,
         detail: 'Kiểm tra mục Nhật ký hoạt động để rà soát và xử lý dứt điểm lỗi máy chủ/tích hợp.',
       });
     }
 
     return J({
-      days,
-      range: { since: sinceDate, today: todayDate },
+      days: spanDays,
+      range: {
+        mode,
+        days: mode === 'days' ? days : null,
+        year: selectedYear,
+        since: sinceDate,
+        until: untilDate,
+        today: todayDate,
+        span_days: spanDays,
+        granularity,
+        label: periodLabel,
+        available_years: availableYears,
+      },
       traffic: {
         pageviews: pvCount,
         visitors: visCount,
