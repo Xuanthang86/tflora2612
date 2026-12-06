@@ -10,7 +10,7 @@ export interface AiGenerateResult {
   ok: boolean;
   provider: 'gemini';
   model: string;
-  code?: 'GEMINI_NOT_CONFIGURED' | 'GEMINI_QUOTA_EXCEEDED' | 'GEMINI_VALIDATION_ERROR' | 'GEMINI_ERROR' | 'SHEET_CATALOG_INSUFFICIENT' | 'SHEET_CATALOG_VALIDATION_ERROR';
+  code?: 'GEMINI_NOT_CONFIGURED' | 'GEMINI_QUOTA_EXCEEDED' | 'GEMINI_VALIDATION_ERROR' | 'GEMINI_ERROR' | 'SHEET_CATALOG_INSUFFICIENT' | 'SHEET_CATALOG_VALIDATION_ERROR' | 'SHEET_CATEGORY_MISMATCH' | 'SHEET_PRODUCT_DATA_INVALID';
   error?: string;
   plan_summary?: string;
   items?: Row[];
@@ -124,7 +124,7 @@ export async function generateWeekly22PlanWithGemini(
     post_categories: postCategories.map((c) => ({ id: c.id, name: c.name, slug: c.slug })),
     existing_products_sample: existingProducts.slice(0, 20).map((p) => ({ code: p.code, name: p.name, slug: p.slug })),
     existing_posts_sample: existingPosts.slice(0, 15).map((p) => ({ title: p.title, slug: p.slug })),
-    google_sheets_catalog: sheetProducts.map((p) => ({ source_key: p.source_key, source_tab: p.source_tab, code: p.code, name: p.name, short_desc: s(p.short_desc, 500), description: s(p.description, 1500), price: p.price, price_text: p.price_text, image_url: p.image_url, gallery_urls: p.gallery_urls, flower_type: p.flower_type, color: p.color, size: p.size, basket_items: p.basket_items, fruit_types: p.fruit_types, occasion: p.occasion, custom_note: p.custom_note, tags: s(p.tags, 200) })).slice(0, 60),
+    google_sheets_catalog: sheetProducts.map((p) => ({ source_key: p.source_key, source_tab: p.source_tab, code: p.code, name: p.name, short_desc: s(p.short_desc, 500), description: s(p.description, 1500), price: p.price, price_text: p.price_text, sale_price: p.sale_price, sale_price_text: p.sale_price_text, price_valid: p.price_valid, image_url: p.image_url, gallery_urls: p.gallery_urls, flower_type: p.flower_type, color: p.color, size: p.size, basket_items: p.basket_items, fruit_types: p.fruit_types, occasion: p.occasion, custom_note: p.custom_note, tags: s(p.tags, 200) })).slice(0, 60),
     real_media_library: mediaList
       .filter((m) => Number(m.is_owner_photo ?? 1) === 1)
       .map((m) => ({
@@ -254,12 +254,12 @@ export async function generateWeekly22PlanWithGemini(
           'Bắt buộc tạo ĐÚNG 22 mục khác nhau: 5 products, 5 website_posts, 5 care_guides, 7 fanpage_posts.',
           'NGUYÊN TẮC TRUNG THỰC & AN TOÀN:',
           '1. CHỈ sử dụng URL hình ảnh có trong real_media_library (ưu tiên khớp category_id/usage_type). Tuyệt đối KHÔNG tự bịa URL bên ngoài.',
-          '2. Với 5 sản phẩm: KHÔNG bịa giá cố định, KHÔNG bịa chứng nhận hữu cơ/nhập khẩu sai sự thật. Chỉ gợi ý khoảng giá tham khảo trong price_range và ghi chú cần chủ shop xác nhận.',
+          '2. Với 5 sản phẩm: chỉ sử dụng đúng giá gốc và giá giảm đã được chủ shop nhập trong Google Sheets. Không tự sửa giá, không bịa chứng nhận hữu cơ/nhập khẩu hoặc thông số không có trong nguồn.',
           '3. Bài viết website & bài kinh nghiệm phải dài tối thiểu 250 ký tự, có Markdown H2 (## ), H3 (### ), danh sách gạch đầu dòng, đầy đủ seo_title, seo_desc, image_alt và ít nhất 1 liên kết nội bộ tới /san-pham, /tu-van hoặc /p/<slug> có thật.',
           '4. 7 bài Fanpage phải khác biệt hoàn toàn về tiêu đề & nội dung caption, đa dạng pillar (sales, story, care_tip, engagement), tuyệt đối KHÔNG nhắc đến chạy quảng cáo trả phí / Facebook Ads / Boost post.',
           '5. Không tạo trùng tên hoặc trùng slug với existing_products_sample và existing_posts_sample.',
           '6. GOOGLE_SHEETS_CATALOG là nguồn dữ liệu sản phẩm do chủ cửa hàng cung cấp. Ưu tiên lấy đúng tên, mã, mô tả, thành phần, màu sắc, kích thước, giá tham khảo và ảnh từ nguồn này; không tự bịa thông số. Chỉ dùng dữ liệu sheet cho các nội dung liên quan, không tự suy diễn thành phần hoặc giá.',
-          '7. Với sản phẩm được chọn từ Google Sheets, code_hint PHẢI bằng chính xác mã sản phẩm (code), nếu không có mã thì dùng source_key. Chỉ chọn đúng 5 dòng khác nhau từ nguồn; dùng đúng ảnh image_url/gallery_urls. Giá trong Sheet chỉ là giá nguồn để chủ shop đối chiếu, không tự xác nhận hoặc công khai giá cố định.',
+          '7. Với sản phẩm được chọn từ Google Sheets, code_hint PHẢI bằng chính xác mã sản phẩm (code), nếu không có mã thì dùng source_key. Chỉ chọn đúng 5 dòng khác nhau từ nguồn; dùng đúng ảnh image_url/gallery_urls và danh mục khớp chính xác tên tab. Giá gốc và giá giảm trong Sheet đã được chủ shop duyệt, phải giữ nguyên và sử dụng để xuất bản sau khi duyệt toàn bộ kế hoạch tuần.',
         ].join('\n'),
         responseMimeType: 'application/json',
         responseSchema: schema,
@@ -282,10 +282,9 @@ export async function generateWeekly22PlanWithGemini(
       };
     }
 
-    if (sheetProducts.length > 0) {
-      if (sheetProducts.length < 5) {
-        return { ok: false, provider: 'gemini', model, code: 'SHEET_CATALOG_INSUFFICIENT', error: `Google Sheets chỉ có ${sheetProducts.length} sản phẩm hợp lệ; cần ít nhất 5 sản phẩm để lập kế hoạch tuần mà không tự bịa sản phẩm.` };
-      }
+    if (sheetProducts.length < 5) {
+      return { ok: false, provider: 'gemini', model, code: 'SHEET_CATALOG_INSUFFICIENT', error: `Google Sheets hiện có ${sheetProducts.length} sản phẩm đã đồng bộ; cần ít nhất 5 sản phẩm hợp lệ để lập kế hoạch tuần. Hệ thống không tự tạo sản phẩm giả.` };
+    }
       const selectedSources = products.map((pr: Row) => sheetProducts.find((p) =>
         (pr.code_hint && (String(p.code || '') === String(pr.code_hint) || String(p.source_key || '') === String(pr.code_hint))) ||
         norm(p.name) === norm(pr.title)
@@ -293,6 +292,25 @@ export async function generateWeekly22PlanWithGemini(
       const uniqueSources = new Set(selectedSources.map((p: any) => String(p.source_key)));
       if (selectedSources.length !== 5 || uniqueSources.size !== 5) {
         return { ok: false, provider: 'gemini', model, code: 'SHEET_CATALOG_VALIDATION_ERROR', error: 'AI không ghép được chính xác 5 sản phẩm khác nhau từ Google Sheets. Hệ thống từ chối tạo sản phẩm ngoài nguồn dữ liệu.' };
+      }
+      for (const source of selectedSources as Row[]) {
+        const hasDescription = !!(s(source.short_desc, 500) || s(source.description, 8000));
+        const hasSpecs = ['flower_type', 'color', 'size', 'basket_items', 'fruit_types', 'occasion'].some((key) => !!s(source[key], 300));
+        const originalPrice = Number(source.price || 0);
+        const salePrice = Number(source.sale_price || 0);
+        if (!originalPrice || !Number.isSafeInteger(originalPrice) || originalPrice <= 0 || (salePrice > 0 && salePrice >= originalPrice)) {
+          return { ok: false, provider: 'gemini', model, code: 'SHEET_PRODUCT_DATA_INVALID', error: `Sản phẩm "${source.name}" trong tab "${source.source_tab}" thiếu giá gốc hợp lệ hoặc giá giảm không thấp hơn giá gốc. Hãy sửa dữ liệu Google Sheets.` };
+        }
+        if (!s(source.image_url, 1500)) {
+          return { ok: false, provider: 'gemini', model, code: 'SHEET_PRODUCT_DATA_INVALID', error: `Sản phẩm "${source.name}" trong tab "${source.source_tab}" chưa có ảnh hợp lệ đã đồng bộ. Hãy kiểm tra URL ảnh và quyền Google Drive/ImageKit.` };
+        }
+        if (!hasDescription || !hasSpecs) {
+          return { ok: false, provider: 'gemini', model, code: 'SHEET_PRODUCT_DATA_INVALID', error: `Sản phẩm "${source.name}" trong tab "${source.source_tab}" thiếu mô tả hoặc thông số cơ bản. Hãy bổ sung mô tả và ít nhất một trường loại hoa/màu sắc/kích thước/thành phần/dịp sử dụng.` };
+        }
+        const categoryMatch = categories.find((cat) => norm(cat.name) === norm(source.source_tab));
+        if (!categoryMatch) {
+          return { ok: false, provider: 'gemini', model, code: 'SHEET_CATEGORY_MISMATCH', error: `Tên tab "${source.source_tab}" chưa trùng khớp tên danh mục website. Hãy thống nhất tên tab Google Sheets và tên danh mục website trước khi tạo kế hoạch.` };
+        }
       }
     }
 
@@ -375,7 +393,7 @@ export async function generateWeekly22PlanWithGemini(
 
     products.forEach((pr: Row, idx: number) => {
       const source = sheetProducts.find((p) => (pr.code_hint && (String(p.code || '') === String(pr.code_hint) || String(p.source_key || '') === String(pr.code_hint))) || norm(p.name) === norm(pr.title)) || null;
-      const matchedCategory = source ? categories.find((cat) => norm(cat.name) === norm(source.source_tab) || norm(cat.slug) === norm(source.source_tab)) : null;
+      const matchedCategory = source ? categories.find((cat) => norm(cat.name) === norm(source.source_tab)) : null;
       const cid = source ? (matchedCategory?.id ? Number(matchedCategory.id) : null) : (catIds.has(Number(pr.category_id)) ? Number(pr.category_id) : defaultCatId);
       const cover = source ? (source.image_url ? pickVerifiedMedia(source.image_url, 'product', cid, idx) : { url: '', warning: 'Google Sheets chưa cung cấp ảnh chính hợp lệ.', alt: '' }) : pickVerifiedMedia(pr.primary_image_url, 'product', cid, idx);
       const sourceGallery = source && Array.isArray(source.gallery_urls) ? source.gallery_urls : [];
@@ -385,7 +403,7 @@ export async function generateWeekly22PlanWithGemini(
       const title = s(source?.name || pr.title, 200);
       const slug = makeUniqueSlug(s(pr.slug) || title, existingProdSlugs);
 
-      // Products ALWAYS default to 'contact', proposed_price = 0, specs_verified = 0, price_approved = 0
+      // Sheet data is owner-approved; publishing still waits for the single weekly plan approval.
       items.push({
         item_order: order++,
         item_type: 'product',
@@ -393,10 +411,10 @@ export async function generateWeekly22PlanWithGemini(
         slug,
         category_id: cid,
         post_category_id: null,
-        proposed_price: 0,
-        price_mode: 'contact',
-        specs_verified: 0,
-        verified_notes: source ? `Dữ liệu gốc từ Google Sheets tab ${source.source_tab}, dòng ${source.source_row}. Giá nguồn: ${source.price_text || source.price || 'chưa có'}; chủ shop phải xác minh thông số và duyệt giá trước khi xuất bản. ${cover.warning}` : (cover.warning || s(pr.verified_notes, 350) || 'Thông số & khoảng giá do AI đề xuất — chủ shop cần kiểm tra thông số thật và xác nhận giá trước khi xuất bản.'),
+        proposed_price: Number(source?.price || 0),
+        price_mode: source ? 'fixed' : 'contact',
+        specs_verified: source ? 1 : 0,
+        verified_notes: source ? `Dữ liệu, giá và thông số lấy từ Google Sheets tab ${source.source_tab}, dòng ${source.source_row}; được chủ shop duyệt tại nguồn.` : (cover.warning || s(pr.verified_notes, 350) || 'Sản phẩm không có nguồn Google Sheets đã xác thực.'),
         primary_keyword: s(pr.primary_keyword, 120),
         secondary_keywords: s(pr.secondary_keywords, 300),
         seo_title: s(pr.seo_title, 120) || `${title} – T Flora`,
@@ -414,11 +432,14 @@ export async function generateWeekly22PlanWithGemini(
           basket_items: s(source ? source.basket_items : pr.basket_items, 300),
           fruit_types: s(source ? source.fruit_types : pr.fruit_types, 300),
           occasion: s(source ? source.occasion : pr.occasion, 200),
-          price_range: source ? s(source.price_text || (source.price ? String(source.price) : ''), 120) : s(pr.price_range, 120),
+          price_range: source ? (source.sale_price ? `${source.price_text} (giá gốc) - ${source.sale_price_text} (giá giảm)` : source.price_text) : s(pr.price_range, 120),
           source_key: s(source?.source_key, 150),
           source_tab: s(source?.source_tab, 120),
+          source_sheet_approved: !!source,
           source_price: Number(source?.price || 0),
           source_price_text: s(source?.price_text, 120),
+          source_sale_price: Number(source?.sale_price || 0),
+          source_sale_price_text: s(source?.sale_price_text, 120),
           custom_note: s(source?.custom_note || pr.custom_note, 300),
           stock_qty: 0,
           image_alt: cover.alt || title,
