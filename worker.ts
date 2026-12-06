@@ -67,7 +67,13 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
   }
 
   if (m === 'GET' && p === '/api/categories') {
-    return J((await db.prepare('SELECT id,name,slug,parent_id,description,image FROM categories WHERE visible=1 ORDER BY sort,id').all()).results);
+    return J(
+      (
+        await db
+          .prepare('SELECT id,name,slug,parent_id,description,image,seo_title,seo_desc,seo_content,seo_keywords FROM categories WHERE visible=1 ORDER BY sort,id')
+          .all()
+      ).results
+    );
   }
 
   if (m === 'GET' && p === '/api/home') {
@@ -83,14 +89,21 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const E = 'COALESCE(NULLIF(sale_price,0),price)';
     const defaultOrd = 'is_new DESC,(SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,id DESC';
 
-    const bestIds = await getBestSellerIdSet(db, 12);
-    const markBest = (row: Row): Row => ({ ...row, is_best: bestIds.has(Number(row.id)) ? 1 : 0 });
+    const bestIds = await getBestSellerIdSet(db, 2);
+    const markBest = (row: Row): Row => {
+      const isBest = bestIds.has(Number(row.id)) ? 1 : 0;
+      return { ...row, is_best: isBest, is_new: isBest ? 0 : row.is_new };
+    };
 
     if (q.get('grouped') === '1' && !q.get('cat') && !q.get('q') && !q.get('mode') && !q.get('sort') && !q.get('slug') && !q.get('id')) {
       const perCat = Math.max(1, Math.min(24, n(q.get('per_cat')) || 5));
       const rowsPerPage = Math.max(1, Math.min(12, n(q.get('rows')) || 3));
       const pg = Math.max(1, n(q.get('page')) || 1);
-      const cats = (await db.prepare('SELECT id,name,slug,parent_id,description,image FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>()).results;
+      const cats = (
+        await db
+          .prepare('SELECT id,name,slug,parent_id,description,image,seo_title,seo_desc,seo_content,seo_keywords FROM categories WHERE visible=1 ORDER BY sort,id')
+          .all<Row>()
+      ).results;
       const allProds = (
         await db
           .prepare(
@@ -138,6 +151,9 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     if (q.get('cat')) {
       w.push('category_id=?');
       a.push(n(q.get('cat')));
+    } else if (q.get('cat_slug')) {
+      w.push('category_id=(SELECT id FROM categories WHERE slug=? AND visible=1 LIMIT 1)');
+      a.push(s(q.get('cat_slug'), 120));
     }
     if (q.get('id')) {
       w.push('id=?');
@@ -180,7 +196,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       price_asc: `price_mode DESC,${E} ASC`,
       price_desc: `${E} DESC`,
       featured: 'featured DESC,id DESC',
-      best: '(SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,featured DESC,id DESC',
+      best: '(SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,is_new ASC,featured DESC,id DESC',
     };
     const pg = Math.max(1, n(q.get('page')) || 1);
     const lim = Math.min(100, n(q.get('limit')) || 15);
@@ -221,6 +237,71 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       const curPage = Math.min(pg, totalPages);
       const offset = (curPage - 1) * lim;
       const items = ordered.slice(offset, offset + lim).map(markBest);
+      const startIdx = items.length ? offset + 1 : 0;
+      const endIdx = offset + items.length;
+      return J({
+        items,
+        total,
+        page: curPage,
+        limit: lim,
+        total_pages: totalPages,
+        start_index: startIdx,
+        end_index: endIdx,
+        more: offset + items.length < total,
+      });
+    }
+
+    if (q.get('sort') === 'best' && !q.get('cat') && !q.get('cat_slug')) {
+      const whereBestSql = [...w, 'EXISTS (SELECT 1 FROM categories c WHERE c.id=products.category_id AND c.visible=1)'].join(' AND ');
+      const allBestRows = (
+        await db
+          .prepare(
+            `SELECT products.*,
+                    (SELECT c.slug FROM categories c WHERE c.id=products.category_id) _cat_slug,
+                    (SELECT c.sort FROM categories c WHERE c.id=products.category_id) _cat_sort,
+                    (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) _sold
+             FROM products
+             WHERE ${whereBestSql}
+             ORDER BY _sold DESC, is_new ASC, featured DESC, id DESC`
+          )
+          .bind(...a)
+          .all<Row>()
+      ).results;
+      const buckets = new Map<string, Row[]>();
+      const catMeta = new Map<string, { sort: number; id: number }>();
+      for (const row of allBestRows) {
+        const { _cat_slug: _cs, _cat_sort: _csort, _sold: _s, ...item } = row;
+        const k = String(_cs || item.category_id || '0');
+        if (!buckets.has(k)) {
+          buckets.set(k, []);
+          catMeta.set(k, { sort: Number(_csort || 0), id: Number(item.category_id || 0) });
+        }
+        buckets.get(k)!.push(item);
+      }
+      const catCycle = [...buckets.keys()].sort((ka, kb) => {
+        const ma = catMeta.get(ka) || { sort: 0, id: 0 };
+        const mb = catMeta.get(kb) || { sort: 0, id: 0 };
+        return ma.sort - mb.sort || ma.id - mb.id;
+      });
+      const interleaved: Row[] = [];
+      let round = 0;
+      let added = true;
+      while (added) {
+        added = false;
+        for (const k of catCycle) {
+          const list = buckets.get(k) || [];
+          if (round < list.length) {
+            interleaved.push(list[round]);
+            added = true;
+          }
+        }
+        round++;
+      }
+      const total = interleaved.length;
+      const totalPages = Math.max(1, Math.ceil(total / lim));
+      const curPage = Math.min(pg, totalPages);
+      const offset = (curPage - 1) * lim;
+      const items = interleaved.slice(offset, offset + lim).map(markBest);
       const startIdx = items.length ? offset + 1 : 0;
       const endIdx = offset + items.length;
       return J({
@@ -482,6 +563,115 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     return r ? J(r) : bad('Không tìm thấy bài viết', 404);
   }
 
+  if (m === 'POST' && p === '/api/track') {
+    const b = (await req.json().catch(() => null)) as Row | null;
+    if (!b || typeof b !== 'object') return J({ ok: true, skipped: true });
+    const ALLOWED_EV = new Set([
+      'pageview',
+      'view_product',
+      'search',
+      'add_cart',
+      'checkout_start',
+      'order_done',
+      'consult_submit',
+      'perf',
+    ]);
+    const evType = s(b.event_type, 24);
+    if (!ALLOWED_EV.has(evType)) return bad('Loại sự kiện không hợp lệ', 400);
+    const sid = s(b.session_id, 64).replace(/[^a-zA-Z0-9_-]/g, '');
+    const vid = s(b.visitor_id, 64).replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!sid || !vid) return J({ ok: true, skipped: true });
+
+    const nowMs = Date.now();
+    const rateRow = await db
+      .prepare('SELECT COUNT(*) c FROM rate WHERE k=? AND t>?')
+      .bind('trk:' + ip, nowMs - 60_000)
+      .first<{ c: number }>();
+    if ((rateRow?.c || 0) >= 120) return J({ ok: true, skipped: true });
+    await db.prepare('INSERT INTO rate(k,t) VALUES(?,?)').bind('trk:' + ip, nowMs).run();
+
+    const rawPath = s(b.path, 200) || '/';
+    if (rawPath.includes('preview=1') || rawPath.startsWith('/admin')) return J({ ok: true, skipped: true });
+
+    const ALLOW_GROUPS = new Set([
+      'home',
+      'products',
+      'category',
+      'product',
+      'posts',
+      'post',
+      'cart',
+      'consult',
+      'lookup',
+      'policy',
+    ]);
+    const routeGroup = ALLOW_GROUPS.has(String(b.route_group)) ? String(b.route_group) : 'home';
+    const targetId = b.target_id !== undefined && b.target_id !== null && n(b.target_id) > 0 ? n(b.target_id) : null;
+    const targetSlug = s(b.target_slug, 120);
+    const targetLabel = s(b.target_label, 160);
+    const searchResults =
+      evType === 'search' && b.search_results !== undefined && b.search_results !== null
+        ? Math.min(5000, Math.max(0, Math.floor(Number(b.search_results) || 0)))
+        : null;
+    const rawRefHost = s(b.referrer_host, 120).toLowerCase();
+    const utmSource = s(b.utm_source, 60).toLowerCase();
+    const hint = `${utmSource} ${rawRefHost}`.trim();
+    let sourceChannel = 'Direct';
+    if (hint) {
+      if (hint.includes('zalo')) sourceChannel = 'Zalo';
+      else if (hint.includes('facebook') || hint.includes('fb.') || hint.includes('fbclid') || hint.includes('messenger') || hint.includes('instagram')) {
+        sourceChannel = 'Facebook';
+      } else if (hint.includes('tiktok')) sourceChannel = 'TikTok';
+      else if (hint.includes('google') || hint.includes('bing') || hint.includes('coccoc') || hint.includes('yahoo')) {
+        sourceChannel = 'Google / Search';
+      } else if (rawRefHost && rawRefHost === u.host.toLowerCase()) {
+        sourceChannel = 'Direct';
+      } else if (rawRefHost) {
+        sourceChannel = 'Referral';
+      }
+    }
+    const devRaw = s(b.device_type, 16);
+    const deviceType = devRaw === 'mobile' || devRaw === 'tablet' ? devRaw : 'desktop';
+    const loadMs =
+      b.load_ms !== undefined && b.load_ms !== null && Number(b.load_ms) > 0
+        ? Math.min(60000, Math.round(Number(b.load_ms)))
+        : null;
+    const ttfbMs =
+      b.ttfb_ms !== undefined && b.ttfb_ms !== null && Number(b.ttfb_ms) > 0
+        ? Math.min(30000, Math.round(Number(b.ttfb_ms)))
+        : null;
+    const vnCreated = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
+
+    if (Math.random() < 0.01) {
+      const oldCutoff = new Date(Date.now() + 7 * 3600000 - 180 * 86400000).toISOString().slice(0, 10) + ' 00:00:00';
+      await db.prepare('DELETE FROM analytics_events WHERE created_at<?').bind(oldCutoff).run().catch(() => {});
+    }
+
+    await db
+      .prepare(
+        'INSERT INTO analytics_events(session_id,visitor_id,event_type,path,route_group,target_id,target_slug,target_label,search_results,referrer_host,source_channel,device_type,load_ms,ttfb_ms,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+      )
+      .bind(
+        sid,
+        vid,
+        evType,
+        rawPath,
+        routeGroup,
+        targetId,
+        targetSlug,
+        targetLabel,
+        searchResults,
+        rawRefHost,
+        sourceChannel,
+        deviceType,
+        loadMs,
+        ttfbMs,
+        vnCreated
+      )
+      .run();
+    return J({ ok: true }, 201);
+  }
+
   // =========================================================================
   // 2. AI INTEGRATION API & OPENAPI 3.1
   // =========================================================================
@@ -630,6 +820,348 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       consult_new: Number(consultRow?.c || 0),
       revenue: Number(ordStats?.revenue || 0),
       role: u2.role,
+    });
+  }
+
+  if (p === '/api/admin/analytics' && m === 'GET') {
+    await auth(req, env);
+    const rawDays = n(u.searchParams.get('days'));
+    const days = rawDays === 7 || rawDays === 90 ? rawDays : 30;
+    const vnNowMs = Date.now() + 7 * 3600000;
+    const todayDate = new Date(vnNowMs).toISOString().slice(0, 10);
+    const sinceDate = new Date(vnNowMs - (days - 1) * 86400000).toISOString().slice(0, 10);
+    const prevSinceDate = new Date(vnNowMs - (days * 2 - 1) * 86400000).toISOString().slice(0, 10);
+    const sinceStamp = `${sinceDate} 00:00:00`;
+    const prevSinceStamp = `${prevSinceDate} 00:00:00`;
+    const todayStamp = `${todayDate} 00:00:00`;
+
+    const [
+      curTraffic,
+      prevTraffic,
+      todayTraffic,
+      sessCounts,
+      funnelRows,
+      orderPeriod,
+      perfRows,
+      apiHealth,
+      dailyEvents,
+      dailyOrders,
+      topPages,
+      topProducts,
+      topCategories,
+      topSearches,
+      sources,
+      devices,
+      seoHealth,
+    ] = await Promise.all([
+      db
+        .prepare(
+          "SELECT COUNT(*) pageviews, COUNT(DISTINCT visitor_id) visitors, COUNT(DISTINCT session_id) sessions FROM analytics_events WHERE event_type='pageview' AND created_at>=?"
+        )
+        .bind(sinceStamp)
+        .first<Row>(),
+      db
+        .prepare(
+          "SELECT COUNT(*) pageviews, COUNT(DISTINCT visitor_id) visitors, COUNT(DISTINCT session_id) sessions FROM analytics_events WHERE event_type='pageview' AND created_at>=? AND created_at<?"
+        )
+        .bind(prevSinceStamp, sinceStamp)
+        .first<Row>(),
+      db
+        .prepare(
+          "SELECT COUNT(*) pageviews, COUNT(DISTINCT visitor_id) visitors FROM analytics_events WHERE event_type='pageview' AND created_at>=?"
+        )
+        .bind(todayStamp)
+        .first<Row>(),
+      db
+        .prepare(
+          "SELECT COUNT(*) total_sessions, COALESCE(SUM(CASE WHEN pv=1 THEN 1 ELSE 0 END),0) single_sessions FROM (SELECT session_id, COUNT(*) pv FROM analytics_events WHERE event_type='pageview' AND created_at>=? GROUP BY session_id)"
+        )
+        .bind(sinceStamp)
+        .first<Row>(),
+      db
+        .prepare('SELECT event_type, COUNT(*) c FROM analytics_events WHERE created_at>=? GROUP BY event_type')
+        .bind(sinceStamp)
+        .all<Row>(),
+      db
+        .prepare(
+          "SELECT COUNT(*) total_orders, COALESCE(SUM(CASE WHEN status='done' THEN 1 ELSE 0 END),0) done_orders, COALESCE(SUM(CASE WHEN status!='cancelled' THEN total ELSE 0 END),0) gross_revenue, COALESCE(SUM(CASE WHEN status='done' THEN total ELSE 0 END),0) done_revenue, (SELECT COUNT(*) FROM consultations WHERE created_at>=?) consults FROM orders WHERE created_at>=?"
+        )
+        .bind(sinceDate, sinceDate)
+        .first<Row>(),
+      db
+        .prepare(
+          'SELECT load_ms, ttfb_ms FROM analytics_events WHERE created_at>=? AND (load_ms IS NOT NULL OR ttfb_ms IS NOT NULL) ORDER BY id DESC LIMIT 1000'
+        )
+        .bind(sinceStamp)
+        .all<Row>(),
+      db
+        .prepare(
+          'SELECT COUNT(*) total, COALESCE(SUM(CASE WHEN status_code>=200 AND status_code<400 THEN 1 ELSE 0 END),0) ok_2xx, COALESCE(SUM(CASE WHEN status_code>=400 AND status_code<500 THEN 1 ELSE 0 END),0) err_4xx, COALESCE(SUM(CASE WHEN status_code>=500 THEN 1 ELSE 0 END),0) err_5xx FROM api_logs WHERE created_at>=?'
+        )
+        .bind(sinceDate)
+        .first<Row>(),
+      db
+        .prepare(
+          "SELECT substr(created_at,1,10) d, COUNT(*) pageviews, COUNT(DISTINCT visitor_id) visitors FROM analytics_events WHERE event_type='pageview' AND created_at>=? GROUP BY substr(created_at,1,10) ORDER BY d"
+        )
+        .bind(sinceStamp)
+        .all<Row>(),
+      db
+        .prepare(
+          "SELECT substr(created_at,1,10) d, COUNT(*) orders, COALESCE(SUM(CASE WHEN status!='cancelled' THEN total ELSE 0 END),0) revenue FROM orders WHERE created_at>=? GROUP BY substr(created_at,1,10) ORDER BY d"
+        )
+        .bind(sinceDate)
+        .all<Row>(),
+      db
+        .prepare(
+          "SELECT path, route_group, COUNT(*) views, COUNT(DISTINCT visitor_id) visitors FROM analytics_events WHERE event_type='pageview' AND created_at>=? GROUP BY path, route_group ORDER BY views DESC LIMIT 8"
+        )
+        .bind(sinceStamp)
+        .all<Row>(),
+      db
+        .prepare(
+          `SELECT ae.target_id id,
+                  COALESCE(NULLIF(p.name,''), ae.target_label, ae.target_slug) name,
+                  COALESCE(NULLIF(p.code,''), '') code,
+                  COALESCE(NULLIF(p.slug,''), ae.target_slug) slug,
+                  COUNT(*) views,
+                  COUNT(DISTINCT ae.visitor_id) visitors,
+                  COALESCE((SELECT SUM(oi.qty) FROM order_items oi JOIN orders o ON o.code=oi.order_code WHERE oi.product_id=ae.target_id AND o.status!='cancelled' AND o.created_at>=?),0) sold
+           FROM analytics_events ae
+           LEFT JOIN products p ON p.id=ae.target_id
+           WHERE ae.event_type='view_product' AND ae.created_at>=?
+           GROUP BY ae.target_id, ae.target_slug
+           ORDER BY views DESC LIMIT 8`
+        )
+        .bind(sinceDate, sinceStamp)
+        .all<Row>(),
+      db
+        .prepare(
+          `SELECT c.id, c.name, c.slug, COUNT(*) views
+           FROM analytics_events ae
+           JOIN categories c ON (c.id=ae.target_id OR c.slug=ae.target_slug)
+           WHERE ae.event_type='pageview' AND ae.route_group='category' AND ae.created_at>=?
+           GROUP BY c.id, c.name, c.slug
+           ORDER BY views DESC LIMIT 8`
+        )
+        .bind(sinceStamp)
+        .all<Row>(),
+      db
+        .prepare(
+          `SELECT LOWER(TRIM(target_label)) keyword,
+                  MAX(target_label) display_keyword,
+                  COUNT(*) searches,
+                  ROUND(AVG(COALESCE(search_results,0)),1) avg_results,
+                  COALESCE(SUM(CASE WHEN COALESCE(search_results,0)=0 THEN 1 ELSE 0 END),0) zero_hits
+           FROM analytics_events
+           WHERE event_type='search' AND TRIM(target_label)!='' AND created_at>=?
+           GROUP BY LOWER(TRIM(target_label))
+           ORDER BY searches DESC LIMIT 10`
+        )
+        .bind(sinceStamp)
+        .all<Row>(),
+      db
+        .prepare(
+          "SELECT source_channel label, COUNT(DISTINCT session_id) sessions, COUNT(*) views FROM analytics_events WHERE event_type='pageview' AND created_at>=? GROUP BY source_channel ORDER BY sessions DESC"
+        )
+        .bind(sinceStamp)
+        .all<Row>(),
+      db
+        .prepare(
+          "SELECT device_type label, COUNT(DISTINCT session_id) sessions, COUNT(*) views FROM analytics_events WHERE event_type='pageview' AND created_at>=? GROUP BY device_type ORDER BY sessions DESC"
+        )
+        .bind(sinceStamp)
+        .all<Row>(),
+      db
+        .prepare(
+          `SELECT
+             (SELECT COUNT(*) FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='') prod_visible,
+             (SELECT COUNT(*) FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='' AND COALESCE(seo_title,'')!='' AND COALESCE(seo_desc,'')!='') prod_seo_ok,
+             (SELECT COUNT(*) FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='' AND COALESCE(image,'')='') prod_no_img,
+             (SELECT COUNT(*) FROM categories WHERE visible=1) cat_visible,
+             (SELECT COUNT(*) FROM categories WHERE visible=1 AND COALESCE(seo_content,'')!='') cat_seo_ok,
+             (SELECT COUNT(*) FROM posts WHERE status='published' AND COALESCE(deleted_at,'')='') post_pub,
+             (SELECT COUNT(*) FROM posts WHERE status='draft' AND COALESCE(deleted_at,'')='') post_draft`
+        )
+        .first<Row>(),
+    ]);
+
+    const pvCount = Number(curTraffic?.pageviews || 0);
+    const visCount = Number(curTraffic?.visitors || 0);
+    const sessCount = Number(curTraffic?.sessions || 0);
+    const prevPv = Number(prevTraffic?.pageviews || 0);
+    const prevVis = Number(prevTraffic?.visitors || 0);
+
+    const totalSessForBounce = Number(sessCounts?.total_sessions || 0);
+    const singleSess = Number(sessCounts?.single_sessions || 0);
+    const bounceRate = totalSessForBounce > 0 ? Math.round((singleSess * 1000) / totalSessForBounce) / 10 : 0;
+    const avgPagesPerSession = sessCount > 0 ? Math.round((pvCount * 10) / sessCount) / 10 : 0;
+
+    const evMap = Object.fromEntries(funnelRows.results.map((r) => [String(r.event_type), Number(r.c || 0)]));
+    const realOrders = Number(orderPeriod?.total_orders || 0);
+    const realConsults = Number(orderPeriod?.consults || 0);
+    const doneOrders = Number(orderPeriod?.done_orders || 0);
+    const grossRevenue = Number(orderPeriod?.gross_revenue || 0);
+    const doneRevenue = Number(orderPeriod?.done_revenue || 0);
+    const aov = realOrders > 0 ? Math.round(grossRevenue / realOrders) : 0;
+    const orderConvRate = sessCount > 0 ? Math.round((realOrders * 1000) / sessCount) / 10 : 0;
+    const leadConvRate = sessCount > 0 ? Math.round(((realOrders + realConsults) * 1000) / sessCount) / 10 : 0;
+
+    const loads = perfRows.results.map((r) => Number(r.load_ms || 0)).filter((x) => x > 0).sort((a, b) => a - b);
+    const ttfbs = perfRows.results.map((r) => Number(r.ttfb_ms || 0)).filter((x) => x > 0).sort((a, b) => a - b);
+    const avgLoad = loads.length ? Math.round(loads.reduce((a, b) => a + b, 0) / loads.length) : 0;
+    const p95Load = loads.length ? loads[Math.min(loads.length - 1, Math.floor(loads.length * 0.95))] : 0;
+    const avgTtfb = ttfbs.length ? Math.round(ttfbs.reduce((a, b) => a + b, 0) / ttfbs.length) : 0;
+
+    const evDayMap = new Map(dailyEvents.results.map((r) => [String(r.d), r]));
+    const ordDayMap = new Map(dailyOrders.results.map((r) => [String(r.d), r]));
+    const series: Row[] = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const ds = new Date(vnNowMs - i * 86400000).toISOString().slice(0, 10);
+      const evD = evDayMap.get(ds);
+      const orD = ordDayMap.get(ds);
+      series.push({
+        date: ds,
+        pageviews: Number(evD?.pageviews || 0),
+        visitors: Number(evD?.visitors || 0),
+        orders: Number(orD?.orders || 0),
+        revenue: Number(orD?.revenue || 0),
+      });
+    }
+
+    const totalDevSess = devices.results.reduce((a, r) => a + Number(r.sessions || 0), 0);
+    const mobileSess = Number(devices.results.find((r) => r.label === 'mobile')?.sessions || 0);
+    const mobileShare = totalDevSess > 0 ? Math.round((mobileSess * 100) / totalDevSess) : 0;
+
+    const insights: { level: 'good' | 'warn' | 'tip'; title: string; detail: string }[] = [];
+    if (pvCount === 0) {
+      insights.push({
+        level: 'tip',
+        title: 'Dữ liệu truy cập đang bắt đầu thu thập',
+        detail: 'Hệ thống vừa kích hoạt bộ đo lường lượt xem, tìm kiếm và tốc độ tải thực tế từ trang khách hàng. Số liệu sẽ tự động cập nhật theo thời gian thực khi có khách ghé thăm.',
+      });
+    } else {
+      if (prevPv > 0) {
+        const pct = Math.round(((pvCount - prevPv) / prevPv) * 100);
+        insights.push({
+          level: pct >= 0 ? 'good' : 'warn',
+          title: pct >= 0 ? `Lưu lượng tăng ${pct}% so với kỳ trước` : `Lưu lượng giảm ${Math.abs(pct)}% so với kỳ trước`,
+          detail: `Kỳ này ghi nhận ${pvCount.toLocaleString('vi-VN')} lượt xem (${visCount.toLocaleString('vi-VN')} khách), kỳ trước ${prevPv.toLocaleString('vi-VN')} lượt xem.`,
+        });
+      }
+      if (bounceRate > 65 && totalSessForBounce >= 5) {
+        insights.push({
+          level: 'warn',
+          title: `Tỷ lệ thoát hiện ở mức ${bounceRate}%`,
+          detail: 'Khách thường xem 1 trang rồi rời đi. Nên gắn nút kêu gọi hành động (CTA) rõ hơn trên banner đầu trang và liên kết sản phẩm liên quan trong bài viết.',
+        });
+      }
+      if (avgLoad > 2500) {
+        insights.push({
+          level: 'warn',
+          title: `Tốc độ tải trang TB ${avgLoad}ms cần tối ưu`,
+          detail: 'Khuyến nghị nén ảnh banner/sản phẩm dưới 250KB hoặc sử dụng CDN ImageKit với kích thước vừa khung hiển thị.',
+        });
+      } else if (avgLoad > 0) {
+        insights.push({
+          level: 'good',
+          title: `Tốc độ tải trang tốt (${avgLoad}ms TB · TTFB ${avgTtfb}ms)`,
+          detail: 'Trải nghiệm phản hồi nhanh giúp giữ chân khách truy cập và hỗ trợ xếp hạng SEO tự nhiên.',
+        });
+      }
+      if (mobileShare >= 60) {
+        insights.push({
+          level: 'tip',
+          title: `${mobileShare}% phiên truy cập đến từ Điện thoại`,
+          detail: 'Đa số khách đặt hoa trên di động — nên ưu tiên ảnh dọc/5:4 rõ nét, tiêu đề ngắn gọn và nút Zalo/Gọi nhanh nổi bật.',
+        });
+      }
+    }
+
+    const zeroKw = topSearches.results.filter((x) => Number(x.zero_hits || 0) > 0);
+    if (zeroKw.length) {
+      insights.push({
+        level: 'warn',
+        title: `Có ${zeroKw.length} từ khóa tìm kiếm chưa ra sản phẩm`,
+        detail: `Khách đang tìm "${zeroKw.slice(0, 3).map((x) => x.display_keyword).join('", "')}" nhưng chưa có kết quả khớp — cân nhắc bổ sung sản phẩm hoặc cập nhật từ khóa tên/slug.`,
+      });
+    }
+    const missedSeoProds = Math.max(0, Number(seoHealth?.prod_visible || 0) - Number(seoHealth?.prod_seo_ok || 0));
+    const missedSeoCats = Math.max(0, Number(seoHealth?.cat_visible || 0) - Number(seoHealth?.cat_seo_ok || 0));
+    if (missedSeoProds > 0 || missedSeoCats > 0) {
+      insights.push({
+        level: 'tip',
+        title: 'Cơ hội tăng truy cập tự nhiên (SEO)',
+        detail: `Còn ${missedSeoProds} sản phẩm đang bán chưa điền đủ SEO Title/Description và ${missedSeoCats} danh mục chưa có bài viết SEO đầu trang.`,
+      });
+    }
+    const err5 = Number(apiHealth?.err_5xx || 0);
+    if (err5 > 0) {
+      insights.push({
+        level: 'warn',
+        title: `Phát hiện ${err5} phản hồi lỗi hệ thống (5xx) trong ${days} ngày`,
+        detail: 'Kiểm tra mục Nhật ký hoạt động để rà soát và xử lý dứt điểm lỗi máy chủ/tích hợp.',
+      });
+    }
+
+    return J({
+      days,
+      range: { since: sinceDate, today: todayDate },
+      traffic: {
+        pageviews: pvCount,
+        visitors: visCount,
+        sessions: sessCount,
+        prev_pageviews: prevPv,
+        prev_visitors: prevVis,
+        today_pageviews: Number(todayTraffic?.pageviews || 0),
+        today_visitors: Number(todayTraffic?.visitors || 0),
+        bounce_rate: bounceRate,
+        avg_pages_per_session: avgPagesPerSession,
+      },
+      business: {
+        orders: realOrders,
+        done_orders: doneOrders,
+        consultations: realConsults,
+        gross_revenue: grossRevenue,
+        done_revenue: doneRevenue,
+        aov,
+        order_conv_rate: orderConvRate,
+        lead_conv_rate: leadConvRate,
+      },
+      funnel: {
+        pageviews: pvCount,
+        product_views: Number(evMap.view_product || 0),
+        add_carts: Number(evMap.add_cart || 0),
+        orders: realOrders,
+        consults: realConsults,
+      },
+      performance: {
+        avg_load_ms: avgLoad,
+        p95_load_ms: p95Load,
+        avg_ttfb_ms: avgTtfb,
+        samples: loads.length,
+        api_total: Number(apiHealth?.total || 0),
+        api_ok: Number(apiHealth?.ok_2xx || 0),
+        api_4xx: Number(apiHealth?.err_4xx || 0),
+        api_5xx: err5,
+      },
+      series,
+      top_pages: topPages.results,
+      top_products: topProducts.results,
+      top_categories: topCategories.results,
+      top_searches: topSearches.results,
+      sources: sources.results,
+      devices: devices.results,
+      seo_health: {
+        prod_visible: Number(seoHealth?.prod_visible || 0),
+        prod_seo_ok: Number(seoHealth?.prod_seo_ok || 0),
+        prod_no_img: Number(seoHealth?.prod_no_img || 0),
+        cat_visible: Number(seoHealth?.cat_visible || 0),
+        cat_seo_ok: Number(seoHealth?.cat_seo_ok || 0),
+        post_pub: Number(seoHealth?.post_pub || 0),
+        post_draft: Number(seoHealth?.post_draft || 0),
+      },
+      insights,
     });
   }
 
@@ -872,6 +1404,12 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         const iv = normImg(b[k], crKind === 'banners' || crKind === 'partners');
         if (!isImgUrl(iv)) throw bad('Ảnh phải là đường dẫn https, /assets/ hoặc tải từ thiết bị');
         return iv;
+      }
+      if (k === 'link' && crKind === 'partners') {
+        const rawL = s(b[k], 500);
+        if (!rawL) return '';
+        if (/^(?:javascript|data|vbscript):/i.test(rawL)) throw bad('Đường dẫn website đối tác không hợp lệ');
+        return /^https?:\/\//i.test(rawL) ? rawL : rawL.startsWith('//') ? 'https:' + rawL : 'https://' + rawL.replace(/^\/+/, '');
       }
       return s(b[k], 500);
     });
@@ -1280,7 +1818,7 @@ export default {
     try {
       if (p === '/sitemap.xml') return await sitemap(env, u);
       if (p === '/robots.txt') return robotsTxt(u);
-      if (/^\/($|san-pham\/?$|p\/|bai-viet|tu-van\/?$|gio-hang\/?$|tra-cuu\/?$|chinh-sach\/)/.test(p)) return await page(req, env, u);
+      if (/^\/($|san-pham\/?$|danh-muc\/|p\/|bai-viet|tu-van\/?$|gio-hang\/?$|tra-cuu\/?$|chinh-sach\/)/.test(p)) return await page(req, env, u);
       if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
       return await route(req, env, u, p);
     } catch (e) {

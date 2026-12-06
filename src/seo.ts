@@ -1,8 +1,40 @@
 import type { Env, Row } from './types';
-import { extSocialUrl, getHomePayload, isAdminPreview, nowVN } from './utils';
+import { extSocialUrl, getHomePayload, isAdminPreview, nowVN, sanitizePostContent } from './utils';
 
 const E = (t: unknown) =>
   String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+
+const seoTitleWithBrand = (raw: unknown, brand: string) => {
+  const t = String(raw ?? '').trim();
+  if (!t) return brand;
+  const low = t.toLowerCase();
+  const bLow = brand.toLowerCase();
+  if (low.includes(bLow)) return t;
+  return `${t} – ${brand}`;
+};
+
+const seoMdHtml = (raw: unknown) => {
+  const txt = String(raw ?? '').replace(/\\r\\n|\\n|\r\n/g, '\n').trim();
+  if (!txt) return '';
+  if (/<(?:h[1-6]|p|div|ul|ol|li|blockquote|b|strong|i|em|u|span|figure|img|a|br)\b/i.test(txt)) {
+    return sanitizePostContent(txt);
+  }
+  const inl = (s: string) =>
+    s
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)/g, '<a href="$2">$1</a>')
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  return txt
+    .split(/\n{2,}/)
+    .map((block) => {
+      const b = block.trim();
+      if (!b) return '';
+      if (b.startsWith('## ')) return `<h2>${inl(E(b.slice(3)))}</h2>`;
+      if (b.startsWith('### ')) return `<h3>${inl(E(b.slice(4)))}</h3>`;
+      if (/^- /.test(b)) return `<ul>${b.split('\n').map((x) => `<li>${inl(E(x.replace(/^- /, '')))}</li>`).join('')}</ul>`;
+      return `<p>${inl(E(b)).replace(/\n/g, '<br>')}</p>`;
+    })
+    .join('');
+};
 
 const crumb = (a: [string, string][]) => ({
   '@context': 'https://schema.org',
@@ -27,6 +59,11 @@ const POLICY_TITLES: Record<string, string> = {
   terms: 'Điều khoản sử dụng',
 };
 
+const DEFAULT_HOME_DESC =
+  'T Flora chuyên hoa tươi nhập khẩu, hoa Tulip, Lan Hồ Điệp, hoa khai trương, hoa sinh nhật và giỏ quà trái cây cao cấp. Giao hoả tốc đúng hẹn, tặng thiệp.';
+const DEFAULT_KEYWORDS =
+  'T Flora, hoa tươi, giỏ quà trái cây, hoa sinh nhật, hoa khai trương, hoa tulip, lan hồ điệp, hoa cưới, hoa tốt nghiệp, đặt hoa giao nhanh';
+
 export async function seoData(req: Request, env: Env, u: URL) {
   const db = env.DB;
   const cfVisitor = req.headers.get('cf-visitor') || '';
@@ -43,15 +80,17 @@ export async function seoData(req: Request, env: Env, u: URL) {
     const home = await getHomePayload(db, false);
     const st = home.settings;
     const brand = st.brand || 'T Flora';
-    const desc = st.tagline || 'Hoa tươi, giỏ quà trái cây và quà tặng thiết kế theo yêu cầu.';
+    const desc = DEFAULT_HOME_DESC;
     const sameAs = [extSocialUrl(st.facebook, 'fb'), extSocialUrl(st.tiktok, 'tiktok')].filter(Boolean);
+    const cats = (home.categories || []) as Row[];
     const ps = (home.prod_links || []) as Row[];
     const po = (home.posts || []) as Row[];
     return {
       brand,
-      title: `${brand} – hoa tươi và giỏ quà trái cây`,
+      title: `${brand} – Hoa Tươi & Giỏ Quà Trái Cây Giao Hoả Tốc`,
       desc,
-      canonical: o + u.pathname,
+      keywords: DEFAULT_KEYWORDS,
+      canonical: o + '/',
       type: 'website',
       image: defaultImg,
       ld: [
@@ -62,6 +101,8 @@ export async function seoData(req: Request, env: Env, u: URL) {
           url: o,
           logo: defaultLogoMark,
           image: o + '/assets/images/banner_fresh_flowers_1796178283083.jpg',
+          description: desc,
+          priceRange: '$$',
           telephone: st.phone || undefined,
           email: st.email || undefined,
           address: st.address ? { '@type': 'PostalAddress', streetAddress: st.address, addressCountry: 'VN' } : undefined,
@@ -79,8 +120,25 @@ export async function seoData(req: Request, env: Env, u: URL) {
             'query-input': 'required name=search_term_string',
           },
         },
+        ...(cats.length
+          ? [
+              {
+                '@context': 'https://schema.org',
+                '@type': 'ItemList',
+                name: `Danh mục sản phẩm ${brand}`,
+                itemListElement: cats.map((c, idx) => ({
+                  '@type': 'ListItem',
+                  position: idx + 1,
+                  name: c.name,
+                  url: `${o}/danh-muc/${c.slug}`,
+                })),
+              },
+            ]
+          : []),
       ] as unknown[],
-      body: `<h1>${E(brand)} – hoa tươi và giỏ quà trái cây</h1><ul>${ps
+      body: `<h1>${E(brand)} – Hoa tươi và giỏ quà trái cây, chọn kỹ từng sản phẩm</h1><p>${E(desc)}</p><ul>${cats
+        .map((c) => `<li><a href="/danh-muc/${E(c.slug)}">${E(c.name)}</a> – ${E(c.description || '')}</li>`)
+        .join('')}</ul><ul>${ps
         .map((x) => `<li><a href="/p/${E(x.slug)}">${E(x.name)}</a></li>`)
         .join('')}</ul><ul>${po
         .map((x) => `<li><a href="/bai-viet/${E(x.slug)}">${E(x.title)}</a></li>`)
@@ -100,7 +158,9 @@ export async function seoData(req: Request, env: Env, u: URL) {
     db.prepare('SELECT k,v FROM settings').all<Row>(),
     pv
       ? Promise.resolve({ results: [] as Row[] })
-      : db.prepare('SELECT id,name,slug,parent_id,description,image FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
+      : db
+          .prepare('SELECT id,name,slug,parent_id,description,image,seo_title,seo_desc,seo_content,seo_keywords FROM categories WHERE visible=1 ORDER BY sort,id')
+          .all<Row>(),
     pv
       ? Promise.resolve({ results: [] as Row[] })
       : db.prepare("SELECT name FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 12").all<Row>(),
@@ -110,8 +170,9 @@ export async function seoData(req: Request, env: Env, u: URL) {
 
   const d: Row = {
     brand,
-    title: `${brand} – hoa tươi và giỏ quà trái cây`,
-    desc: st.tagline || 'Hoa tươi, giỏ quà trái cây và quà tặng thiết kế theo yêu cầu.',
+    title: `${brand} – Hoa Tươi & Giỏ Quà Trái Cây Giao Hoả Tốc`,
+    desc: DEFAULT_HOME_DESC,
+    keywords: DEFAULT_KEYWORDS,
     canonical: o + u.pathname,
     type: 'website',
     image: defaultImg,
@@ -131,7 +192,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
   if (P[0] === 'p' && P[1]) {
     const r = await db
       .prepare(
-        `SELECT p.*,c.name category_name,c.id category_row_id FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.slug=? AND COALESCE(p.deleted_at,'')='' ${pv ? '' : 'AND p.visible=1'}`
+        `SELECT p.*,c.name category_name,c.slug category_slug,c.id category_row_id FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.slug=? AND COALESCE(p.deleted_at,'')='' ${pv ? '' : 'AND p.visible=1'}`
       )
       .bind(P[1])
       .first<Row>();
@@ -149,8 +210,9 @@ export async function seoData(req: Request, env: Env, u: URL) {
       .filter(Boolean);
     const imgUrl = absUrl(o, r.image) || gallery[0] || defaultImg;
     const allImages = Array.from(new Set([imgUrl, ...gallery].filter(Boolean)));
-    d.title = `${r.seo_title || r.name} – ${brand}`;
+    d.title = seoTitleWithBrand(r.seo_title || r.name, brand);
     d.desc = r.seo_desc || r.short_desc || String(r.description || '').slice(0, 155) || d.desc;
+    d.keywords = `${r.name}, ${r.code}, ${r.category_name || 'hoa tươi'}, ${brand}`;
     d.image = imgUrl;
 
     const crumbs: [string, string][] = [
@@ -158,7 +220,10 @@ export async function seoData(req: Request, env: Env, u: URL) {
       ['Sản phẩm', o + '/san-pham'],
     ];
     if (r.category_name && r.category_row_id) {
-      crumbs.push([r.category_name, `${o}/san-pham?cat=${r.category_row_id}`]);
+      crumbs.push([
+        r.category_name,
+        r.category_slug ? `${o}/danh-muc/${r.category_slug}` : `${o}/san-pham?cat=${r.category_row_id}`,
+      ]);
     }
     crumbs.push([r.name, d.canonical]);
 
@@ -248,7 +313,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
       },
       crumb(crumbs)
     );
-    d.body = `<h1>${E(r.title)}</h1><p>${E(r.excerpt || d.desc)}</p>`;
+    d.body = `<h1>${E(r.title)}</h1><p>${E(r.excerpt || d.desc)}</p>${seoMdHtml(r.content)}`;
     return d;
   }
 
@@ -299,47 +364,112 @@ export async function seoData(req: Request, env: Env, u: URL) {
     return d;
   }
 
+  const buildCategorySeo = async (cat: Row) => {
+    const catCanonical = `${o}/danh-muc/${cat.slug}`;
+    d.canonical = catCanonical;
+    d.title = seoTitleWithBrand(cat.seo_title || cat.name, brand);
+    d.desc = cat.seo_desc || cat.description || `Khám phá bộ sưu tập ${cat.name} đẹp, chọn kỹ từng nhành tại ${brand}. Giao nhanh đúng hẹn, tặng kèm thiệp.`;
+    d.keywords = cat.seo_keywords || `${cat.name}, ${brand}, đặt ${cat.name.toLowerCase()} giao nhanh`;
+    if (cat.image && !String(cat.image).startsWith('data:')) d.image = absUrl(o, cat.image) || d.image;
+    const ps = (
+      await db
+        .prepare("SELECT name,slug,image FROM products WHERE category_id=? AND visible=1 AND COALESCE(deleted_at,'')='' ORDER BY is_new DESC, featured DESC, id DESC LIMIT 15")
+        .bind(cat.id)
+        .all<Row>()
+    ).results;
+    d.ld.push(
+      {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: cat.name,
+        description: d.desc,
+        url: catCanonical,
+        image: d.image || undefined,
+      },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        mainEntityOfPage: catCanonical,
+        headline: d.title,
+        description: d.desc,
+        image: d.image || undefined,
+        articleSection: cat.name,
+        keywords: d.keywords || undefined,
+        author: { '@type': 'Organization', name: brand },
+        publisher: {
+          '@type': 'Organization',
+          name: brand,
+          logo: { '@type': 'ImageObject', url: defaultLogoMark },
+        },
+      },
+      ...(ps.length
+        ? [
+            {
+              '@context': 'https://schema.org',
+              '@type': 'ItemList',
+              name: `Sản phẩm ${cat.name} tại ${brand}`,
+              itemListElement: ps.map((x, idx) => ({
+                '@type': 'ListItem',
+                position: idx + 1,
+                name: x.name,
+                url: `${o}/p/${x.slug}`,
+                ...(x.image && !String(x.image).startsWith('data:') ? { image: absUrl(o, x.image) } : {}),
+              })),
+            },
+          ]
+        : []),
+      crumb([
+        ['Trang chủ', o + '/'],
+        ['Sản phẩm', o + '/san-pham'],
+        [cat.name, catCanonical],
+      ])
+    );
+    const articleHtml = seoMdHtml(cat.seo_content || cat.description);
+    d.body = `<article><h1>${E(cat.name)}</h1>${d.image ? `<img src="${E(d.image)}" alt="${E(cat.name)}">` : ''}${articleHtml || `<p>${E(d.desc)}</p>`}</article><ul>${ps
+      .map((x) => `<li><a href="/p/${E(x.slug)}">${E(x.name)}</a></li>`)
+      .join('')}</ul>`;
+    return d;
+  };
+
+  if (P[0] === 'danh-muc' && P[1]) {
+    const cat = await db.prepare('SELECT * FROM categories WHERE slug=? AND visible=1').bind(P[1]).first<Row>();
+    if (!cat) {
+      d.status = 404;
+      d.noindex = true;
+      d.title = `Không tìm thấy danh mục – ${brand}`;
+      return d;
+    }
+    return buildCategorySeo(cat);
+  }
+
   if (P[0] === 'san-pham') {
     const catId = Number(u.searchParams.get('cat') || 0);
     if (catId > 0) {
       const cat = await db.prepare('SELECT * FROM categories WHERE id=? AND visible=1').bind(catId).first<Row>();
-      if (cat) {
-        d.canonical = `${o}/san-pham?cat=${cat.id}`;
-        d.title = `${cat.seo_title || cat.name} – ${brand}`;
-        d.desc = cat.seo_desc || cat.description || `Khám phá các mẫu ${cat.name} tại ${brand}.`;
-        if (cat.image && !String(cat.image).startsWith('data:')) d.image = absUrl(o, cat.image) || d.image;
-        d.ld.push(
-          { '@context': 'https://schema.org', '@type': 'CollectionPage', name: cat.name, description: d.desc, url: d.canonical },
-          crumb([
-            ['Trang chủ', o + '/'],
-            ['Sản phẩm', o + '/san-pham'],
-            [cat.name, d.canonical],
-          ])
-        );
-        const ps = (
-          await db
-            .prepare("SELECT name,slug FROM products WHERE category_id=? AND visible=1 AND COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 12")
-            .bind(cat.id)
-            .all<Row>()
-        ).results;
-        d.body = `<h1>${E(cat.name)}</h1><p>${E(d.desc)}</p><ul>${ps
-          .map((x) => `<li><a href="/p/${E(x.slug)}">${E(x.name)}</a></li>`)
-          .join('')}</ul>`;
-        return d;
-      }
+      if (cat) return buildCategorySeo(cat);
     }
-    d.title = `Sản phẩm – ${brand}`;
+    const qTerm = String(u.searchParams.get('q') || '').trim();
+    if (qTerm) {
+      d.noindex = true;
+      d.title = `Tìm "${qTerm}" – Sản phẩm ${brand}`;
+      d.desc = `Kết quả tìm kiếm cho "${qTerm}" tại ${brand} cùng hướng dẫn danh mục sản phẩm phù hợp.`;
+    } else {
+      d.title = `Tất Cả Sản Phẩm Hoa Tươi & Giỏ Quà – ${brand}`;
+      d.desc = DEFAULT_HOME_DESC;
+    }
     d.ld.push(
-      { '@context': 'https://schema.org', '@type': 'CollectionPage', name: `Sản phẩm – ${brand}`, description: d.desc, url: d.canonical },
+      { '@context': 'https://schema.org', '@type': 'CollectionPage', name: d.title, description: d.desc, url: d.canonical },
       crumb([
         ['Trang chủ', o + '/'],
         ['Sản phẩm', d.canonical],
       ])
     );
     const ps = (
-      await db.prepare("SELECT name,slug FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 12").all<Row>()
+      await db.prepare("SELECT name,slug FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 15").all<Row>()
     ).results;
-    d.body = `<h1>Sản phẩm – ${E(brand)}</h1><ul>${ps.map((x) => `<li><a href="/p/${E(x.slug)}">${E(x.name)}</a></li>`).join('')}</ul>`;
+    d.body = `<h1>${E(d.title)}</h1><ul>${catsRes.results
+      .map((c) => `<li><a href="/danh-muc/${E(c.slug)}">${E(c.name)}</a></li>`)
+      .join('')}</ul><ul>${ps.map((x) => `<li><a href="/p/${E(x.slug)}">${E(x.name)}</a></li>`).join('')}</ul>`;
     return d;
   }
 
@@ -440,6 +570,7 @@ export async function page(req: Request, env: Env, u: URL) {
   const metaHead = [
     `<link rel="canonical" href="${E(d.canonical)}">`,
     `<meta name="robots" content="${robots}">`,
+    ...(d.keywords ? [`<meta name="keywords" content="${E(d.keywords)}">`] : []),
     `<meta property="og:site_name" content="${E(d.brand)}">`,
     `<meta property="og:locale" content="vi_VN">`,
     `<meta property="og:title" content="${E(d.title)}">`,
@@ -509,16 +640,23 @@ export async function sitemap(env: Env, u: URL) {
   const db = env.DB;
   const now = nowVN();
   const [ps, po, cats, postCats] = await Promise.all([
-    db.prepare("SELECT slug,created_at FROM products WHERE visible=1 AND COALESCE(deleted_at,'')=''").all<Row>(),
+    db.prepare("SELECT name,slug,image,created_at FROM products WHERE visible=1 AND COALESCE(deleted_at,'')=''").all<Row>(),
     db
       .prepare(
-        `SELECT slug,COALESCE(NULLIF(published_at,''),created_at) d FROM posts WHERE status='published' AND COALESCE(deleted_at,'')='' AND (COALESCE(published_at,'')='' OR REPLACE(published_at,'T',' ')<=?)`
+        `SELECT title,slug,image,COALESCE(NULLIF(published_at,''),created_at) d FROM posts WHERE status='published' AND COALESCE(deleted_at,'')='' AND (COALESCE(published_at,'')='' OR REPLACE(published_at,'T',' ')<=?)`
       )
       .bind(now)
       .all<Row>(),
-    db.prepare('SELECT id FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
+    db.prepare('SELECT id,name,slug,image FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
     db.prepare('SELECT slug FROM post_categories WHERE active=1 ORDER BY sort,id').all<Row>(),
   ]);
+
+  const imgTag = (imgPath: unknown, title: unknown) => {
+    const raw = String(imgPath || '').trim();
+    if (!raw || raw.startsWith('data:')) return '';
+    const loc = raw.startsWith('/') ? u.origin + raw : raw;
+    return `<image:image><image:loc>${E(loc)}</image:loc><image:title>${E(title || '')}</image:title></image:image>`;
+  };
 
   const staticUrls = [
     '/',
@@ -528,26 +666,33 @@ export async function sitemap(env: Env, u: URL) {
     '/chinh-sach/return',
     '/chinh-sach/privacy',
     '/chinh-sach/terms',
-    ...cats.results.map((c) => '/san-pham?cat=' + c.id),
     ...postCats.results.map((c) => '/bai-viet?cat=' + c.slug),
   ];
 
   const items = [
     ...staticUrls.map((x) => `<url><loc>${E(u.origin + x)}</loc></url>`),
+    ...cats.results.map(
+      (c) => `<url><loc>${E(`${u.origin}/danh-muc/${c.slug}`)}</loc>${imgTag(c.image, c.name)}</url>`
+    ),
     ...ps.results.map(
-      (x) => `<url><loc>${E(`${u.origin}/p/${x.slug}`)}</loc>${x.created_at ? `<lastmod>${E(String(x.created_at).slice(0, 10))}</lastmod>` : ''}</url>`
+      (x) =>
+        `<url><loc>${E(`${u.origin}/p/${x.slug}`)}</loc>${x.created_at ? `<lastmod>${E(String(x.created_at).slice(0, 10))}</lastmod>` : ''}${imgTag(x.image, x.name)}</url>`
     ),
     ...po.results.map(
-      (x) => `<url><loc>${E(`${u.origin}/bai-viet/${x.slug}`)}</loc>${x.d ? `<lastmod>${E(String(x.d).slice(0, 10))}</lastmod>` : ''}</url>`
+      (x) =>
+        `<url><loc>${E(`${u.origin}/bai-viet/${x.slug}`)}</loc>${x.d ? `<lastmod>${E(String(x.d).slice(0, 10))}</lastmod>` : ''}${imgTag(x.image, x.title)}</url>`
     ),
   ];
 
-  return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items.join('')}</urlset>`, {
-    headers: {
-      'content-type': 'application/xml; charset=utf-8',
-      'cache-control': 'no-cache, must-revalidate',
-    },
-  });
+  return new Response(
+    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">${items.join('')}</urlset>`,
+    {
+      headers: {
+        'content-type': 'application/xml; charset=utf-8',
+        'cache-control': 'no-cache, must-revalidate',
+      },
+    }
+  );
 }
 
 export function robotsTxt(u: URL) {

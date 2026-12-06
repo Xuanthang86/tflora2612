@@ -625,8 +625,20 @@ export async function handleResourceRoutes(
       if (dup) return bad('Slug danh mục đã tồn tại', 409);
       try {
         const res = await db
-          .prepare('INSERT INTO categories(name,slug,parent_id,description,image,sort,visible,seo_title,seo_desc) VALUES(?,?,?,?,?,?,?,?,?)')
-          .bind(nm, sl, pid, s(b.description, 500), img, n(b.sort), b.visible === undefined || b.visible ? 1 : 0, s(b.seo_title, 120), s(b.seo_desc, 300))
+          .prepare('INSERT INTO categories(name,slug,parent_id,description,image,sort,visible,seo_title,seo_desc,seo_content,seo_keywords) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+          .bind(
+            nm,
+            sl,
+            pid,
+            s(b.description, 500),
+            img,
+            n(b.sort),
+            b.visible === undefined || b.visible ? 1 : 0,
+            s(b.seo_title, 120),
+            s(b.seo_desc, 300),
+            s(b.seo_content, 12000),
+            s(b.seo_keywords, 500)
+          )
           .run();
         const newId = Number(res.meta?.last_row_id || 0);
         await record('category.create', sl);
@@ -671,7 +683,7 @@ export async function handleResourceRoutes(
       if (dup) return bad('Slug danh mục đã tồn tại', 409);
       try {
         await db
-          .prepare('UPDATE categories SET name=?,slug=?,parent_id=?,description=?,image=?,sort=?,visible=?,seo_title=?,seo_desc=? WHERE id=?')
+          .prepare('UPDATE categories SET name=?,slug=?,parent_id=?,description=?,image=?,sort=?,visible=?,seo_title=?,seo_desc=?,seo_content=?,seo_keywords=? WHERE id=?')
           .bind(
             nm,
             sl,
@@ -682,6 +694,8 @@ export async function handleResourceRoutes(
             b.visible !== undefined ? (b.visible ? 1 : 0) : cur.visible,
             b.seo_title !== undefined ? s(b.seo_title, 120) : cur.seo_title || '',
             b.seo_desc !== undefined ? s(b.seo_desc, 300) : cur.seo_desc || '',
+            b.seo_content !== undefined ? s(b.seo_content, 12000) : cur.seo_content || '',
+            b.seo_keywords !== undefined ? s(b.seo_keywords, 500) : cur.seo_keywords || '',
             id
           )
           .run();

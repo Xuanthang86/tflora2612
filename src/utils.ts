@@ -362,13 +362,94 @@ export const cleanImgArr = (v: any) => {
   return arr.length ? JSON.stringify(arr.slice(0, 20)) : '';
 };
 
+const ALLOWED_HTML_TAGS = new Set([
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'p',
+  'br',
+  'b',
+  'strong',
+  'i',
+  'em',
+  'u',
+  's',
+  'strike',
+  'del',
+  'ul',
+  'ol',
+  'li',
+  'blockquote',
+  'a',
+  'img',
+  'div',
+  'span',
+  'figure',
+  'figcaption',
+  'hr',
+]);
+const VOID_HTML_TAGS = new Set(['br', 'img', 'hr']);
+
+const getTagAttr = (attrs: string, name: string): string => {
+  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');
+  const m = re.exec(attrs);
+  return (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim();
+};
+
+const escAttrVal = (v: string) =>
+  v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const sanitizeInlineStyle = (rawStyle: string, rawAlign = ''): string => {
+  const out: string[] = [];
+  const src = `${rawStyle};${rawAlign ? `text-align:${rawAlign}` : ''}`;
+  const ta = /(?:^|;)\s*text-align\s*:\s*(left|center|right|justify)\s*(?:;|$)/i.exec(src);
+  if (ta) out.push(`text-align:${ta[1].toLowerCase()}`);
+  const fs = /(?:^|;)\s*font-size\s*:\s*(\d{1,2}(?:\.\d+)?)\s*px\s*(?:;|$)/i.exec(src);
+  if (fs) {
+    const px = Number(fs[1]);
+    if (px >= 11 && px <= 36) out.push(`font-size:${px}px`);
+  }
+  return out.join(';');
+};
+
 export function sanitizePostContent(raw: any): string {
   let txt = String(raw ?? '').replace(/\r\n/g, '\n').replace(/\\n/g, '\n');
   txt = txt
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<\/?script\b[^>]*>/gi, '')
-    .replace(/\bjavascript\s*:/gi, '');
-  return txt.trim().slice(0, 50000);
+    .replace(/<(script|style|iframe|object|embed|svg|math|form|textarea|select|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<\/?(?:script|style|iframe|object|embed|svg|math|form|input|button|textarea|select|meta|link|base|noscript)\b[^>]*>/gi, '')
+    .replace(/\b(?:javascript|vbscript)\s*:/gi, '');
+
+  if (/<(?:h[1-6]|p|div|ul|ol|li|blockquote|b|strong|i|em|u|s|strike|del|span|figure|figcaption|img|a|br|hr)\b/i.test(txt)) {
+    txt = txt.replace(/<(\/?)([a-zA-Z0-9-]+)([^>]*)>/g, (_m, slash: string, tagRaw: string, attrsRaw: string) => {
+      const tag = tagRaw.toLowerCase();
+      if (!ALLOWED_HTML_TAGS.has(tag)) return '';
+      if (slash) return VOID_HTML_TAGS.has(tag) ? '' : `</${tag}>`;
+
+      const safeAttrs: string[] = [];
+      const styleVal = sanitizeInlineStyle(getTagAttr(attrsRaw, 'style'), getTagAttr(attrsRaw, 'align'));
+      if (styleVal) safeAttrs.push(`style="${escAttrVal(styleVal)}"`);
+
+      if (tag === 'a') {
+        const href = getTagAttr(attrsRaw, 'href');
+        if (href && (/^https?:\/\//i.test(href) || /^\/(?!\/)/.test(href))) {
+          safeAttrs.push(`href="${escAttrVal(href)}"`);
+          if (/^https?:\/\//i.test(href)) safeAttrs.push('target="_blank"', 'rel="noopener noreferrer"');
+        }
+      } else if (tag === 'img') {
+        const src = getTagAttr(attrsRaw, 'src');
+        const cleanedSrc = normImg(src, true);
+        if (!cleanedSrc || !isImgUrl(cleanedSrc)) return '';
+        safeAttrs.push(`src="${escAttrVal(cleanedSrc)}"`);
+        const alt = getTagAttr(attrsRaw, 'alt').slice(0, 200);
+        if (alt) safeAttrs.push(`alt="${escAttrVal(alt)}"`);
+        safeAttrs.push('loading="lazy"', 'referrerpolicy="no-referrer"');
+      }
+
+      return `<${tag}${safeAttrs.length ? ' ' + safeAttrs.join(' ') : ''}>`;
+    });
+  }
+  return txt.trim().slice(0, 80000);
 }
 
 export const PO = [
@@ -783,13 +864,33 @@ export const extSocialUrl = (raw: any, kind: 'fb' | 'tiktok') => {
   return 'https://facebook.com/' + h.replace(/^\/+/, '');
 };
 
-export async function getBestSellerIdSet(db: D1Database, topN = 12): Promise<Set<number>> {
+function shuffleRows<T>(arr: T[]): T[] {
+  const out = [...arr];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = out[i];
+    out[i] = out[j];
+    out[j] = tmp;
+  }
+  return out;
+}
+
+export async function getBestSellerIdSet(db: D1Database, topPerCat = 2): Promise<Set<number>> {
   const rows = (
     await db
       .prepare(
-        "SELECT id FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='' ORDER BY (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC, featured DESC, id DESC LIMIT ?"
+        `SELECT id FROM (
+          SELECT p.id,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY p.category_id
+                   ORDER BY (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=p.id) DESC, p.is_new ASC, p.featured DESC, p.id DESC
+                 ) rn
+          FROM products p
+          JOIN categories c ON c.id=p.category_id
+          WHERE p.visible=1 AND COALESCE(p.deleted_at,'')='' AND c.visible=1
+        ) WHERE rn<=?`
       )
-      .bind(topN)
+      .bind(Math.max(1, Math.min(5, topPerCat)))
       .all<{ id: number }>()
   ).results;
   return new Set(rows.map((r) => Number(r.id)));
@@ -798,22 +899,37 @@ export async function getBestSellerIdSet(db: D1Database, topN = 12): Promise<Set
 export async function getHomePayload(db: D1Database, pv = false) {
   const now = nowVN();
   const prodCond = pv ? "COALESCE(deleted_at,'')=''" : "visible=1 AND COALESCE(deleted_at,'')=''";
+  const prodCondP = pv ? "COALESCE(p.deleted_at,'')=''" : "p.visible=1 AND COALESCE(p.deleted_at,'')=''";
   const postCond = pv
     ? "COALESCE(p.deleted_at,'')=''"
     : "COALESCE(p.deleted_at,'')='' AND p.status='published' AND (COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)";
   const postArgs = pv ? [] : [now];
 
-  const [stRes, catsRes, banRes, parRes, ps, displayPs, bestIds, bestRes, catProdRes, postsRes, guideRes, hintsRes] = await Promise.all([
+  const [stRes, catsRes, banRes, parRes, ps, displayPs, bestIds, bestCandRes, catProdRes, postsRes, guideRes, hintsRes] = await Promise.all([
     db.prepare('SELECT k,v FROM settings').all<Row>(),
-    db.prepare('SELECT id,name,slug,parent_id,description,image FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
+    db
+      .prepare(
+        'SELECT id,name,slug,parent_id,description,image,seo_title,seo_desc,seo_content,seo_keywords FROM categories WHERE visible=1 ORDER BY sort,id'
+      )
+      .all<Row>(),
     db.prepare('SELECT * FROM banners WHERE active=1 ORDER BY sort,id').all<Row>(),
     db.prepare('SELECT * FROM partners WHERE active=1 ORDER BY sort,id').all<Row>(),
     promos(db),
     visiblePromos(db),
-    getBestSellerIdSet(db, 12),
+    getBestSellerIdSet(db, 2),
     db
       .prepare(
-        `SELECT * FROM products WHERE ${prodCond} ORDER BY (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,featured DESC,id DESC LIMIT 5`
+        `SELECT * FROM (
+          SELECT p.*, c.slug _cat_slug,
+                 (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=p.id) _sold,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY p.category_id
+                   ORDER BY (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=p.id) DESC, p.is_new ASC, p.featured DESC, p.id DESC
+                 ) rn
+          FROM products p
+          JOIN categories c ON c.id=p.category_id
+          WHERE ${prodCondP} AND c.visible=1
+        ) WHERE rn<=4 ORDER BY category_id, rn`
       )
       .all<Row>(),
     db
@@ -836,12 +952,33 @@ export async function getHomePayload(db: D1Database, pv = false) {
     db.prepare(`SELECT name,slug FROM products WHERE ${prodCond} ORDER BY id DESC LIMIT 12`).all<Row>(),
   ]);
 
+  // Group top candidates per visible category, then rotate 1 candidate per category across ALL visible categories
+  const candsByCat = new Map<string, Row[]>();
+  for (const row of bestCandRes.results) {
+    const { rn: _rn, _sold: _s, _cat_slug: catSlug, ...item } = row;
+    const key = String(catSlug || item.category_id);
+    const list = candsByCat.get(key) || [];
+    list.push({ ...item, is_best: 1, is_new: 0 });
+    candsByCat.set(key, list);
+  }
+  const allVisibleKeys = shuffleRows([...candsByCat.keys()]);
+  const onePerCat: Row[] = [];
+  for (const sl of allVisibleKeys) {
+    const cands = candsByCat.get(sl) || [];
+    if (!cands.length) continue;
+    const pick = cands[Math.floor(Math.random() * cands.length)];
+    onePerCat.push(pick);
+  }
+  const rotatedBest = onePerCat.slice(0, 5);
+  for (const bItem of rotatedBest) bestIds.add(Number(bItem.id));
+
   const byCat: Record<string, Row[]> = {};
   for (const row of catProdRes.results) {
     const { rn: _rn, _sold: _s, ...item } = row;
     const key = String(item.category_id);
     if (!byCat[key]) byCat[key] = [];
-    byCat[key].push({ ...item, is_best: bestIds.has(Number(item.id)) ? 1 : 0 });
+    const isBest = bestIds.has(Number(item.id)) ? 1 : 0;
+    byCat[key].push({ ...item, is_best: isBest, is_new: isBest ? 0 : item.is_new });
   }
 
   return {
@@ -851,7 +988,7 @@ export async function getHomePayload(db: D1Database, pv = false) {
     partners: parRes.results,
     active_promos: displayPs,
     applicable_promos: ps,
-    best: bestRes.results.map((item) => ({ ...item, is_best: bestIds.has(Number(item.id)) ? 1 : 0 })),
+    best: rotatedBest,
     posts: postsRes.results,
     guide: guideRes.results,
     by_cat: byCat,
