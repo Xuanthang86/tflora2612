@@ -4,6 +4,7 @@ import { getEffectiveGoogleConfig, getGoogleAccessToken } from './google';
 
 const MAX_ROWS_PER_TAB = 500;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const SYNC_BATCH_SIZE = 8;
 
 function normKey(value: unknown): string {
   return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -184,7 +185,14 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offse
     .filter((item) => !/^(inactive|hidden|ngung|ngừng|0|false|tam ngung|tạm ngừng|hết hàng|het hang|out of stock|sold out)$/i.test(String(item.status)))
     .map((item) => ({ ...item, source_tab: tab.tab })));
   const startAt = Math.max(0, Math.floor(Number(offset) || 0));
-  const batch = allRows.slice(startAt, startAt + 8);
+  if (startAt > allRows.length || (startAt > 0 && startAt % SYNC_BATCH_SIZE !== 0)) {
+    throw new Error('Google Sheets pagination offset is invalid. Restart synchronization from offset 0.');
+  }
+  if (startAt > 0) {
+    const marker = await env.DB.prepare("SELECT v FROM marketing_config WHERE k='google_sheets_sync_started_at'").first<{v:string}>();
+    if (!marker?.v) throw new Error('Google Sheets synchronization session has expired. Restart from offset 0.');
+  }
+  const batch = allRows.slice(startAt, startAt + SYNC_BATCH_SIZE);
   if (startAt === 0) {
     await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_sync_started_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(new Date().toISOString()).run();
   }
