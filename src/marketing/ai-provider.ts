@@ -92,8 +92,11 @@ export async function generateWeekly22PlanWithGemini(
       const hasSpecs = ['flower_type', 'color', 'size', 'basket_items', 'fruit_types', 'occasion'].some((key) => !!s(r[key], 300));
       const originalPrice = Number(r.price || 0);
       const salePrice = Number(r.sale_price || 0);
-      return !!r.name && originalPrice > 0 && r.price_valid !== false &&
-        (!salePrice || salePrice < originalPrice) && !!s(r.image_url, 1500) && hasDescription && hasSpecs;
+      const isOrchidContact = norm(String(r.source_tab || '')) === norm('Hoa Lan');
+      const validPrice = isOrchidContact
+        ? originalPrice === 0 && salePrice === 0
+        : originalPrice > 0 && r.price_valid !== false && (!salePrice || salePrice < originalPrice);
+      return !!r.name && validPrice && !!s(r.image_url, 1500) && hasDescription && hasSpecs;
     })
     .slice(0, 100);
 
@@ -423,9 +426,11 @@ export async function generateWeekly22PlanWithGemini(
         category_id: cid,
         post_category_id: null,
         proposed_price: Number(source?.price || 0),
-        price_mode: source ? 'fixed' : 'contact',
+        price_mode: source && norm(String(source.source_tab || '')) !== norm('Hoa Lan') ? 'fixed' : 'contact',
         specs_verified: source ? 1 : 0,
-        verified_notes: source ? `Dữ liệu, giá và thông số lấy từ Google Sheets tab ${source.source_tab}, dòng ${source.source_row}; được chủ shop duyệt tại nguồn.` : (cover.warning || s(pr.verified_notes, 350) || 'Sản phẩm không có nguồn Google Sheets đã xác thực.'),
+        verified_notes: source ? (norm(String(source.source_tab || '')) === norm('Hoa Lan')
+          ? `Dữ liệu và thông số lấy từ Google Sheets tab Hoa Lan, dòng ${source.source_row}; sản phẩm áp dụng giá Liên hệ theo cấu hình cửa hàng.`
+          : `Dữ liệu, giá và thông số lấy từ Google Sheets tab ${source.source_tab}, dòng ${source.source_row}; được chủ shop duyệt tại nguồn.`) : (cover.warning || s(pr.verified_notes, 350) || 'Sản phẩm không có nguồn Google Sheets đã xác thực.'),
         primary_keyword: s(pr.primary_keyword, 120),
         secondary_keywords: s(pr.secondary_keywords, 300),
         seo_title: s(pr.seo_title, 120) || `${title} – T Flora`,
