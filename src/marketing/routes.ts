@@ -829,7 +829,9 @@ export async function handleMarketingRoutes(
       requireGoogleAdmin();
       const b = await body(req);
       try {
-        const result = await syncGoogleSheetCatalog(env, s(b.spreadsheet_id, 150));
+        const spreadsheetId = s(b.spreadsheet_id, 150);
+        if (spreadsheetId) await setMarketingConfigValues(db, { google_sheets_spreadsheet_id: spreadsheetId, google_disconnected: '0' });
+        const result = await syncGoogleSheetCatalog(env, spreadsheetId);
         await record(0, 0, 'google.sheets.sync', `synced=${result.synced || 0}, image_failures=${result.image_failures || 0}`, result.image_failures ? 'warn' : 'ok');
         return J(result);
       } catch (err) {
