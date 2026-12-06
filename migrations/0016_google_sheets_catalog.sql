@@ -2,6 +2,7 @@
 CREATE TABLE IF NOT EXISTS marketing_sheet_products(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   source_key TEXT NOT NULL UNIQUE,
+  source_spreadsheet_id TEXT NOT NULL DEFAULT '',
   source_tab TEXT NOT NULL DEFAULT '',
   source_row INTEGER NOT NULL DEFAULT 0,
   product_code TEXT NOT NULL DEFAULT '',
