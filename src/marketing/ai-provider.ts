@@ -312,7 +312,6 @@ export async function generateWeekly22PlanWithGemini(
           return { ok: false, provider: 'gemini', model, code: 'SHEET_CATEGORY_MISMATCH', error: `Tên tab "${source.source_tab}" chưa trùng khớp tên danh mục website. Hãy thống nhất tên tab Google Sheets và tên danh mục website trước khi tạo kế hoạch.` };
         }
       }
-    }
 
     // Strict deduplication & quality checks
     const seenTitles = new Set<string>();
