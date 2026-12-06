@@ -1,0 +1,244 @@
+import type { Env, Row } from '../types';
+import { shaBytes, s } from '../utils';
+import { getEffectiveGoogleConfig, getGoogleAccessToken } from './google';
+
+const MAX_ROWS_PER_TAB = 500;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+function normKey(value: unknown): string {
+  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+function cell(row: Row, aliases: string[]): string {
+  for (const alias of aliases) {
+    const value = row[normKey(alias)];
+    if (value !== undefined && value !== null && String(value).trim()) return s(value, 8000);
+  }
+  return '';
+}
+function parsePrice(raw: string): number {
+  const digits = String(raw || '').replace(/[^0-9]/g, '');
+  const value = Number(digits);
+  return Number.isSafeInteger(value) && value > 0 && value <= 1000000000 ? value : 0;
+}
+function driveFileId(raw: string): string {
+  const value = String(raw || '').trim();
+  if (/^[A-Za-z0-9_-]{20,}$/.test(value)) return value;
+  const m = /(?:drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^#]*id=|thumbnail\?id=)|docs\.google\.com\/uc\?[^#]*id=)([A-Za-z0-9_-]{10,})/.exec(value);
+  return m?.[1] || '';
+}
+function normalizeRow(tab: string, rowNumber: number, raw: Row): Row {
+  const name = cell(raw, ['Tên sản phẩm','Tên','Sản phẩm','Product name','Name','Title']);
+  const code = cell(raw, ['Mã sản phẩm','Mã SP','SKU','Code','Product code']);
+  const image = cell(raw, ['Hình ảnh chính','Ảnh chính','Hình ảnh','Ảnh','Image','Image URL','Link ảnh','Photo']);
+  const galleryRaw = cell(raw, ['Ảnh bổ sung','Thư viện ảnh','Gallery','Gallery URLs','Các ảnh khác']);
+  const priceText = cell(raw, ['Giá bán','Giá','Giá niêm yết','Price','Selling price']);
+  const price = parsePrice(priceText);
+  const gallery = galleryRaw.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 10);
+  const product: Row = {
+    source_key: `${normKey(tab)}-${normKey(code) || rowNumber}`,
+    source_tab: tab,
+    source_row: rowNumber,
+    code,
+    name,
+    short_desc: cell(raw, ['Mô tả ngắn','Mô tả','Giới thiệu ngắn','Short description','Excerpt']),
+    description: cell(raw, ['Mô tả chi tiết','Chi tiết','Nội dung','Description','Content']),
+    price,
+    price_text: priceText,
+    image_url: image,
+    gallery_urls: gallery,
+    flower_type: cell(raw, ['Loại hoa','Thành phần hoa','Flower type']),
+    color: cell(raw, ['Màu sắc','Tông màu','Color']),
+    size: cell(raw, ['Kích thước','Size']),
+    basket_items: cell(raw, ['Thành phần giỏ','Thành phần','Basket items']),
+    fruit_types: cell(raw, ['Loại trái cây','Trái cây','Fruit types']),
+    occasion: cell(raw, ['Dịp sử dụng','Dịp tặng','Occasion']),
+    custom_note: cell(raw, ['Ghi chú','Lưu ý','Custom note']),
+    tags: cell(raw, ['Từ khóa','Tags','Keywords']),
+    status: cell(raw, ['Trạng thái','Status']) || 'active',
+    seo_title: cell(raw, ['SEO title','Tiêu đề SEO']),
+    seo_desc: cell(raw, ['SEO description','Mô tả SEO']),
+  };
+  return product;
+}
+async function googleFetch(url: string, token: string): Promise<Row> {
+  const response = await fetch(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+  const data = await response.json().catch(() => ({})) as Row;
+  if (!response.ok) throw new Error(String(data.error?.message || data.error_description || `Google API HTTP ${response.status}`));
+  return data;
+}
+async function getToken(env: Env) {
+  const cfg = await getEffectiveGoogleConfig(env);
+  const token = await getGoogleAccessToken(env, cfg, 'sheets');
+  if (!token.ok || !token.access_token) throw new Error(token.error || 'Chưa xác thực Google Sheets.');
+  return { cfg, accessToken: token.access_token };
+}
+export async function readGoogleSheetCatalog(env: Env, spreadsheetIdOverride = ''): Promise<Row> {
+  const { accessToken } = await getToken(env);
+  const config = await env.DB.prepare("SELECT v FROM marketing_config WHERE k='google_sheets_spreadsheet_id'").first<{v:string}>();
+  const spreadsheetId = s(spreadsheetIdOverride, 150) || s(config?.v, 150);
+  if (!spreadsheetId || !/^[A-Za-z0-9_-]{20,}$/.test(spreadsheetId)) throw new Error('Google Sheets ID chưa được cấu hình hoặc không hợp lệ.');
+  const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(spreadsheetId);
+  const metadata = await googleFetch(`${base}?fields=spreadsheetId,properties(title),sheets(properties(sheetId,title,index,gridProperties(rowCount,columnCount)))`, accessToken);
+  const tabs = Array.isArray(metadata.sheets) ? metadata.sheets : [];
+  const output: Row[] = [];
+  for (const tab of tabs) {
+    const title = s(tab.properties?.title, 120);
+    if (!title) continue;
+    const range = `'${title.replace(/'/g, "''")}'!A1:AZ${MAX_ROWS_PER_TAB + 1}`;
+    const valuesData = await googleFetch(`${base}/values/${encodeURIComponent(range)}?majorDimension=ROWS`, accessToken);
+    const values = Array.isArray(valuesData.values) ? valuesData.values : [];
+    if (values.length < 2) {
+      output.push({ tab: title, rows: [], row_count: 0, warning: 'Tab chưa có dữ liệu (cần hàng tiêu đề và ít nhất một sản phẩm).' });
+      continue;
+    }
+    const headers = (values[0] as unknown[]).map((h) => normKey(h));
+    const rows: Row[] = [];
+    for (let i = 1; i < values.length; i++) {
+      const cells = values[i] as unknown[];
+      const raw: Row = {};
+      headers.forEach((h, idx) => { if (h) raw[h] = cells[idx] ?? ''; });
+      const product = normalizeRow(title, i + 1, raw);
+      if (product.name) rows.push(product);
+    }
+    output.push({ tab: title, rows, row_count: rows.length, warning: rows.length ? '' : 'Không tìm thấy cột tên sản phẩm phù hợp.' });
+  }
+  return { spreadsheet_id: spreadsheetId, spreadsheet_title: metadata.properties?.title || '', tabs: output, total_products: output.reduce((sum, tab) => sum + tab.row_count, 0), auth_method: (await getEffectiveGoogleConfig(env)).auth_method };
+}
+
+async function fetchPublicImage(original: string): Promise<Response> {
+  let target = new URL(original);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const host = target.hostname.toLowerCase();
+    const isIpLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(':');
+    if (target.protocol !== 'https:' || !host || target.username || target.password || isIpLiteral ||
+      /^(localhost|.*\.(local|internal))$/i.test(host) ||
+      /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(host)) {
+      throw new Error('URL ảnh không phải địa chỉ HTTPS công khai hợp lệ.');
+    }
+    const response = await fetch(target.toString(), { signal: AbortSignal.timeout(20000), redirect: 'manual' });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location || attempt === 3) throw new Error('URL ảnh chuyển hướng quá nhiều lần hoặc thiếu Location.');
+      target = new URL(location, target);
+      continue;
+    }
+    return response;
+  }
+  throw new Error('Không thể tải ảnh sau khi kiểm tra chuyển hướng.');
+}
+
+async function resolveImage(env: Env, rawUrl: string, token: string, sourceKey: string): Promise<{url:string;warning:string}> {
+  const original = s(rawUrl, 1500);
+  if (!original) return { url: '', warning: 'Chưa có ảnh sản phẩm.' };
+  if (/^https:\/\/ik\.imagekit\.io\//i.test(original)) return { url: original, warning: '' };
+  let bytes: Uint8Array;
+  let mime = '';
+  try {
+    const fileId = driveFileId(original);
+    const response = fileId
+      ? await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) })
+      : await fetchPublicImage(original);
+    mime = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
+    if (!response.ok || !mime.startsWith('image/')) return { url: '', warning: `Không tải được ảnh hoặc URL không phải ảnh (HTTP ${response.status}).` };
+    const buf = await response.arrayBuffer();
+    if (buf.byteLength < 1 || buf.byteLength > MAX_IMAGE_BYTES) return { url: '', warning: 'Ảnh rỗng hoặc vượt quá giới hạn 5MB.' };
+    bytes = new Uint8Array(buf);
+  } catch (err) {
+    return { url: '', warning: err instanceof Error ? err.message : 'Không thể tải ảnh.' };
+  }
+  if (!env.IMAGEKIT_PRIVATE_KEY) return { url: '', warning: 'Chưa cấu hình IMAGEKIT_PRIVATE_KEY; không thể chuyển ảnh riêng tư từ Drive sang thư viện ảnh công khai.' };
+  try {
+    const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : mime.includes('gif') ? 'gif' : 'jpg';
+    const copy = new Uint8Array(bytes.length);
+    copy.set(bytes);
+    const file = new Blob([copy.buffer], { type: mime });
+    const form = new FormData();
+    form.append('file', file, `${sourceKey.slice(0,50)}.${ext}`);
+    form.append('fileName', `${sourceKey.slice(0,50)}.${ext}`);
+    form.append('useUniqueFileName', 'true');
+    form.append('folder', '/tflora/google-sheets');
+    const upload = await fetch('https://upload.imagekit.io/api/v1/files/upload', { method: 'POST', headers: { authorization: 'Basic ' + btoa(`${env.IMAGEKIT_PRIVATE_KEY}:`) }, body: form, signal: AbortSignal.timeout(30000) });
+    const data = await upload.json().catch(() => ({})) as Row;
+    if (!upload.ok || !data.url) return { url: '', warning: String(data.message || 'ImageKit upload failed.') };
+    return { url: String(data.url), warning: '' };
+  } catch (err) {
+    return { url: '', warning: err instanceof Error ? err.message : 'ImageKit upload failed.' };
+  }
+}
+
+export async function previewGoogleSheetCatalog(env: Env, spreadsheetId = ''): Promise<Row> {
+  const catalog = await readGoogleSheetCatalog(env, spreadsheetId);
+  return { ...catalog, tabs: catalog.tabs.map((tab: Row) => ({ ...tab, rows: tab.rows.slice(0, 8).map((p: Row) => ({...p, gallery_urls: (p.gallery_urls || []).slice(0,3)})) })) };
+}
+export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offset = 0): Promise<Row> {
+  const catalog = await readGoogleSheetCatalog(env, spreadsheetId);
+  const { accessToken } = await getToken(env);
+  const allRows: Row[] = (catalog.tabs as Row[]).flatMap((tab) => (tab.rows as Row[])
+    .filter((item) => !/^(inactive|hidden|ngung|ngừng|0|false|tam ngung|tạm ngừng|hết hàng|het hang|out of stock|sold out)$/i.test(String(item.status)))
+    .map((item) => ({ ...item, source_tab: tab.tab })));
+  const startAt = Math.max(0, Math.floor(Number(offset) || 0));
+  const batch = allRows.slice(startAt, startAt + 30);
+  if (startAt === 0) {
+    await env.DB.prepare("UPDATE marketing_sheet_products SET status='inactive' WHERE source_spreadsheet_id=?").bind(catalog.spreadsheet_id).run();
+  }
+  let synced = 0, skipped = 0, imageFailures = 0;
+  for (const item of batch) {
+    const existing = await env.DB.prepare('SELECT product_json,content_hash FROM marketing_sheet_products WHERE source_key=?').bind(item.source_key).first<Row>();
+    const rawHash = await shaBytes(new TextEncoder().encode(JSON.stringify(item)));
+    let record: Row = {};
+    try { record = JSON.parse(String(existing?.product_json || '{}')) as Row; } catch { record = {}; }
+    const primaryRaw = item.image_url || (Array.isArray(item.gallery_urls) ? item.gallery_urls[0] : '') || '';
+    const sourceGallery = Array.isArray(item.gallery_urls) ? item.gallery_urls : [];
+    const canReuseImages = !!existing && record.source_image_url === primaryRaw && JSON.stringify(record.source_gallery_urls || []) === JSON.stringify(sourceGallery);
+    let imageUrl = canReuseImages ? s(record.image_url, 1500) : '';
+    let gallery: string[] = canReuseImages && Array.isArray(record.gallery_urls) ? record.gallery_urls : [];
+    let imageWarning = canReuseImages ? s(record.image_warning, 300) : '';
+    if (!canReuseImages) {
+      const image = await resolveImage(env, primaryRaw, accessToken, item.source_key);
+      imageUrl = image.url;
+      imageWarning = image.warning;
+      gallery = imageUrl ? [imageUrl] : [];
+      for (const [galleryIndex, galleryUrl] of sourceGallery.entries()) {
+        if (galleryUrl === primaryRaw) continue;
+        const extra = await resolveImage(env, galleryUrl, accessToken, `${item.source_key}-${galleryIndex + 1}`);
+        if (extra.url) gallery.push(extra.url);
+        else if (extra.warning) imageFailures++;
+      }
+      if (image.warning) imageFailures++;
+    }
+    record = {
+      ...item,
+      image_url: imageUrl,
+      gallery_urls: Array.from(new Set(gallery)).slice(0, 10),
+      source_image_url: primaryRaw,
+      source_gallery_urls: sourceGallery,
+      image_warning: imageWarning,
+      source_spreadsheet_id: catalog.spreadsheet_id,
+    };
+    await env.DB.prepare(
+      `INSERT INTO marketing_sheet_products(source_key,source_spreadsheet_id,source_tab,source_row,product_code,name,category_name,price,price_text,image_url,gallery_json,product_json,content_hash,status,synced_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
+       ON CONFLICT(source_key) DO UPDATE SET source_spreadsheet_id=excluded.source_spreadsheet_id,source_tab=excluded.source_tab,source_row=excluded.source_row,product_code=excluded.product_code,name=excluded.name,category_name=excluded.category_name,price=excluded.price,price_text=excluded.price_text,image_url=excluded.image_url,gallery_json=excluded.gallery_json,product_json=excluded.product_json,content_hash=excluded.content_hash,status='active',synced_at=CURRENT_TIMESTAMP`
+    ).bind(item.source_key, catalog.spreadsheet_id, item.source_tab, item.source_row, item.code, item.name, item.source_tab, item.price, item.price_text, imageUrl, JSON.stringify(record.gallery_urls), JSON.stringify(record), rawHash, 'active').run();
+    synced++;
+  }
+  await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_last_sync_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(new Date().toISOString()).run();
+  const nextOffset = startAt + batch.length;
+  const hasMore = nextOffset < allRows.length;
+  return {
+    ok: true,
+    spreadsheet_title: catalog.spreadsheet_title,
+    total_products: allRows.length,
+    offset: startAt,
+    next_offset: hasMore ? nextOffset : null,
+    has_more: hasMore,
+    synced,
+    skipped,
+    image_failures: imageFailures,
+    message: hasMore ? `Đã đồng bộ ${nextOffset}/${allRows.length} sản phẩm; tiếp tục lô kế tiếp.` : 'Đã đồng bộ xong nguồn sản phẩm AI Marketing; chưa sản phẩm nào được tự động công khai.',
+  };
+}
+export async function listSyncedSheetProducts(env: Env): Promise<Row[]> {
+  const rows = await env.DB.prepare("SELECT source_key,source_tab,source_row,product_code,name,category_name,price,price_text,image_url,product_json,status,synced_at FROM marketing_sheet_products WHERE status='active' ORDER BY source_tab,source_row").all<Row>();
+  return rows.results.map((row) => ({ ...row, product: JSON.parse(String(row.product_json || '{}')) }));
+}

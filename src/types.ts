@@ -34,6 +34,7 @@ export interface Env {
   GOOGLE_REFRESH_TOKEN?: string;
   GOOGLE_SERVICE_ACCOUNT_JSON?: string;
   GOOGLE_DRIVE_FOLDER_ID?: string;
+  GOOGLE_SHEETS_SPREADSHEET_ID?: string;
   GA4_PROPERTY_ID?: string;
   GA4_ACCESS_TOKEN?: string;
   GSC_SITE_URL?: string;

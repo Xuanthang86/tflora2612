@@ -32,6 +32,7 @@ import {
   setMarketingConfigValues,
   verifyGoogleConnections,
 } from './google';
+import { previewGoogleSheetCatalog, syncGoogleSheetCatalog } from './google-sheets';
 import {
   buildManual22Skeleton,
   DEFAULT_GEMINI_MODEL,
@@ -788,6 +789,7 @@ export async function handleMarketingRoutes(
       if (b.ga4_property_id !== undefined) updates.ga4_property_id = s(b.ga4_property_id, 60).replace(/^properties\//i, '');
       if (b.gsc_site_url !== undefined) updates.gsc_site_url = s(b.gsc_site_url, 250);
       if (b.drive_folder_id !== undefined) updates.google_drive_folder_id = s(b.drive_folder_id, 120);
+      if (b.sheets_spreadsheet_id !== undefined) updates.google_sheets_spreadsheet_id = s(b.sheets_spreadsheet_id, 150);
       if (b.gemini_model !== undefined) updates.gemini_model = resolveGeminiModel(b.gemini_model);
       await setMarketingConfigValues(db, updates);
       await record(0, 0, 'google.config_update', `project=${updates.google_cloud_project_id || ''}, ga4=${updates.ga4_property_id || ''}`);
@@ -807,6 +809,36 @@ export async function handleMarketingRoutes(
       const res = await listDriveFolders(env);
       const access = await checkDriveFolderAccess(env);
       return J({ ...res, current_folder: access });
+    }
+
+    if (sub === '/google/sheets/preview' && m === 'POST') {
+      requireGoogleAdmin();
+      const b = await body(req);
+      try {
+        const preview = await previewGoogleSheetCatalog(env, s(b.spreadsheet_id, 150));
+        await record(0, 0, 'google.sheets.preview', `tabs=${preview.tabs?.length || 0}, products=${preview.total_products || 0}`);
+        return J({ ok: true, ...preview });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        await record(0, 0, 'google.sheets.preview', message, 'error');
+        return bad(message, 400);
+      }
+    }
+
+    if (sub === '/google/sheets/sync' && m === 'POST') {
+      requireGoogleAdmin();
+      const b = await body(req);
+      try {
+        const spreadsheetId = s(b.spreadsheet_id, 150);
+        if (spreadsheetId) await setMarketingConfigValues(db, { google_sheets_spreadsheet_id: spreadsheetId, google_disconnected: '0' });
+        const result = await syncGoogleSheetCatalog(env, spreadsheetId);
+        await record(0, 0, 'google.sheets.sync', `synced=${result.synced || 0}, image_failures=${result.image_failures || 0}`, result.image_failures ? 'warn' : 'ok');
+        return J(result);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        await record(0, 0, 'google.sheets.sync', message, 'error');
+        return bad(message, 400);
+      }
     }
 
     if (sub === '/google/drive/export' && m === 'POST') {
