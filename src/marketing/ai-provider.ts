@@ -260,6 +260,8 @@ export async function generateWeekly22PlanWithGemini(
           '5. Không tạo trùng tên hoặc trùng slug với existing_products_sample và existing_posts_sample.',
           '6. GOOGLE_SHEETS_CATALOG là nguồn dữ liệu sản phẩm do chủ cửa hàng cung cấp. Ưu tiên lấy đúng tên, mã, mô tả, thành phần, màu sắc, kích thước, giá tham khảo và ảnh từ nguồn này; không tự bịa thông số. Chỉ dùng dữ liệu sheet cho các nội dung liên quan, không tự suy diễn thành phần hoặc giá.',
           '7. Với sản phẩm được chọn từ Google Sheets, code_hint PHẢI bằng chính xác mã sản phẩm (code), nếu không có mã thì dùng source_key. Chỉ chọn đúng 5 dòng khác nhau từ nguồn; dùng đúng ảnh image_url/gallery_urls và danh mục khớp chính xác tên tab. Giá gốc và giá giảm trong Sheet đã được chủ shop duyệt, phải giữ nguyên và sử dụng để xuất bản sau khi duyệt toàn bộ kế hoạch tuần.',
+          '8. 5 bài website phải khai thác tên sản phẩm, mô tả, thành phần, màu sắc, kích thước, dịp sử dụng và hình ảnh có thật trong GOOGLE_SHEETS_CATALOG; ưu tiên giới thiệu các sản phẩm/danh mục đang có, không tự bịa giá, chất liệu, nguồn gốc hoặc thông số.',
+          '9. 7 bài Fanpage phải luân phiên giới thiệu sản phẩm thực tế, câu chuyện cửa hàng, mẹo chăm sóc và tương tác; khi giới thiệu sản phẩm phải dùng đúng tên, mô tả, giá (nếu nêu) và ảnh đã có trong nguồn dữ liệu.',
         ].join('\n'),
         responseMimeType: 'application/json',
         responseSchema: schema,
