@@ -184,7 +184,7 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offse
     .filter((item) => !/^(inactive|hidden|ngung|ngừng|0|false|tam ngung|tạm ngừng|hết hàng|het hang|out of stock|sold out)$/i.test(String(item.status)))
     .map((item) => ({ ...item, source_tab: tab.tab })));
   const startAt = Math.max(0, Math.floor(Number(offset) || 0));
-  const batch = allRows.slice(startAt, startAt + 20);
+  const batch = allRows.slice(startAt, startAt + 8);
   if (startAt === 0) {
     await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_sync_started_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(new Date().toISOString()).run();
   }
@@ -205,7 +205,7 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offse
       imageUrl = image.url;
       imageWarning = image.warning;
       gallery = imageUrl ? [imageUrl] : [];
-      for (const [galleryIndex, galleryUrl] of sourceGallery.entries()) {
+      for (const [galleryIndex, galleryUrl] of sourceGallery.slice(0, 1).entries()) {
         if (galleryUrl === primaryRaw) continue;
         const extra = await resolveImage(env, galleryUrl, accessToken, `${item.source_key}-${galleryIndex + 1}`);
         if (extra.url) gallery.push(extra.url);
