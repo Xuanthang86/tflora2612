@@ -22,7 +22,8 @@ function parsePrice(raw: string): number {
 }
 function driveFileId(raw: string): string {
   const value = String(raw || '').trim();
-  const m = /(?:drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^#]*id=)|docs\.google\.com\/uc\?[^#]*id=)([A-Za-z0-9_-]{10,})/.exec(value);
+  if (/^[A-Za-z0-9_-]{20,}$/.test(value)) return value;
+  const m = /(?:drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^#]*id=|thumbnail\?id=)|docs\.google\.com\/uc\?[^#]*id=)([A-Za-z0-9_-]{10,})/.exec(value);
   return m?.[1] || '';
 }
 function normalizeRow(tab: string, rowNumber: number, raw: Row): Row {
@@ -112,9 +113,16 @@ async function resolveImage(env: Env, rawUrl: string, token: string, sourceKey: 
   let mime = '';
   try {
     const fileId = driveFileId(original);
+    if (!fileId) {
+      const parsed = new URL(original);
+      if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password || /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|.*\.(local|internal))$/i.test(parsed.hostname)) {
+        return { url: '', warning: 'URL ảnh không phải địa chỉ HTTPS công khai hợp lệ.' };
+      }
+    }
     const response = fileId
       ? await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) })
-      : await fetch(original, { signal: AbortSignal.timeout(20000), redirect: 'follow' });
+      : await fetch(original, { signal: AbortSignal.timeout(20000), redirect: 'manual' });
+    if (!fileId && response.status >= 300 && response.status < 400) return { url: '', warning: 'URL ảnh chuyển hướng; hãy dùng liên kết ảnh trực tiếp hoặc liên kết Google Drive.' };
     mime = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
     if (!response.ok || !mime.startsWith('image/')) return { url: '', warning: `Không tải được ảnh hoặc URL không phải ảnh (HTTP ${response.status}).` };
     const buf = await response.arrayBuffer();
@@ -145,44 +153,73 @@ export async function previewGoogleSheetCatalog(env: Env, spreadsheetId = ''): P
   const catalog = await readGoogleSheetCatalog(env, spreadsheetId);
   return { ...catalog, tabs: catalog.tabs.map((tab: Row) => ({ ...tab, rows: tab.rows.slice(0, 8).map((p: Row) => ({...p, gallery_urls: (p.gallery_urls || []).slice(0,3)})) })) };
 }
-export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = ''): Promise<Row> {
+export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offset = 0): Promise<Row> {
   const catalog = await readGoogleSheetCatalog(env, spreadsheetId);
   const { accessToken } = await getToken(env);
+  const allRows = (catalog.tabs as Row[]).flatMap((tab) => (tab.rows as Row[])
+    .filter((item) => !/^(inactive|hidden|ngung|ngừng|0|false|tam ngung|tạm ngừng)$/i.test(String(item.status)))
+    .map((item) => ({ ...item, source_tab: tab.tab })));
+  const startAt = Math.max(0, Math.floor(Number(offset) || 0));
+  const batch = allRows.slice(startAt, startAt + 30);
+  if (startAt === 0) {
+    await env.DB.prepare("UPDATE marketing_sheet_products SET status='inactive' WHERE source_spreadsheet_id=?").bind(catalog.spreadsheet_id).run();
+  }
   let synced = 0, skipped = 0, imageFailures = 0;
-  const syncRunAt = new Date().toISOString().slice(0,19).replace('T',' ');
-  for (const tab of catalog.tabs as Row[]) {
-    for (const item of tab.rows as Row[]) {
-      if (synced >= 100) break;
-      if (/^(inactive|hidden|ngung|ngừng|0|false|tam ngung|tạm ngừng)$/i.test(String(item.status))) { skipped++; continue; }
-      const originalGallery = Array.isArray(item.gallery_urls) ? item.gallery_urls : [];
-      const primaryRaw = item.image_url || originalGallery[0] || '';
+  for (const item of batch) {
+    const existing = await env.DB.prepare('SELECT product_json,content_hash FROM marketing_sheet_products WHERE source_key=?').bind(item.source_key).first<Row>();
+    const rawHash = await shaBytes(new TextEncoder().encode(JSON.stringify(item)));
+    let record: Row = {};
+    try { record = JSON.parse(String(existing?.product_json || '{}')) as Row; } catch { record = {}; }
+    const primaryRaw = item.image_url || (Array.isArray(item.gallery_urls) ? item.gallery_urls[0] : '') || '';
+    const sourceGallery = Array.isArray(item.gallery_urls) ? item.gallery_urls : [];
+    const canReuseImages = !!existing && record.source_image_url === primaryRaw && JSON.stringify(record.source_gallery_urls || []) === JSON.stringify(sourceGallery);
+    let imageUrl = canReuseImages ? s(record.image_url, 1500) : '';
+    let gallery: string[] = canReuseImages && Array.isArray(record.gallery_urls) ? record.gallery_urls : [];
+    let imageWarning = canReuseImages ? s(record.image_warning, 300) : '';
+    if (!canReuseImages) {
       const image = await resolveImage(env, primaryRaw, accessToken, item.source_key);
-      const gallery: string[] = image.url ? [image.url] : [];
-      for (const [galleryIndex, galleryUrl] of originalGallery.entries()) {
+      imageUrl = image.url;
+      imageWarning = image.warning;
+      gallery = imageUrl ? [imageUrl] : [];
+      for (const [galleryIndex, galleryUrl] of sourceGallery.entries()) {
         if (galleryUrl === primaryRaw) continue;
         const extra = await resolveImage(env, galleryUrl, accessToken, `${item.source_key}-${galleryIndex + 1}`);
         if (extra.url) gallery.push(extra.url);
         else if (extra.warning) imageFailures++;
       }
       if (image.warning) imageFailures++;
-      const record = { ...item, image_url: image.url, gallery_urls: Array.from(new Set(gallery)).slice(0,10), image_warning: image.warning, source_spreadsheet_id: catalog.spreadsheet_id };
-      const hash = await shaBytes(new TextEncoder().encode(JSON.stringify(record)));
-      await env.DB.prepare(
-        `INSERT INTO marketing_sheet_products(source_key,source_tab,source_row,product_code,name,category_name,price,price_text,image_url,gallery_json,product_json,content_hash,status,synced_at)
-         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
-         ON CONFLICT(source_key) DO UPDATE SET source_tab=excluded.source_tab,source_row=excluded.source_row,product_code=excluded.product_code,name=excluded.name,category_name=excluded.category_name,price=excluded.price,price_text=excluded.price_text,image_url=excluded.image_url,gallery_json=excluded.gallery_json,product_json=excluded.product_json,content_hash=excluded.content_hash,status='active',synced_at=CURRENT_TIMESTAMP`
-      ).bind(item.source_key, tab.tab, item.source_row, item.code, item.name, tab.tab, item.price, item.price_text, image.url, JSON.stringify(item.gallery_urls || []), JSON.stringify(record), hash, 'active').run();
-      synced++;
-      if (synced >= 100) break;
     }
-    if (synced >= 100) break;
-  }
-  const limitReached = catalog.total_products > synced + skipped;
-  if (!limitReached) {
-    await env.DB.prepare("UPDATE marketing_sheet_products SET status='inactive' WHERE source_spreadsheet_id=? AND status='active' AND synced_at<>?").bind(catalog.spreadsheet_id, syncRunAt).run();
+    record = {
+      ...item,
+      image_url: imageUrl,
+      gallery_urls: Array.from(new Set(gallery)).slice(0, 10),
+      source_image_url: primaryRaw,
+      source_gallery_urls: sourceGallery,
+      image_warning: imageWarning,
+      source_spreadsheet_id: catalog.spreadsheet_id,
+    };
+    await env.DB.prepare(
+      `INSERT INTO marketing_sheet_products(source_key,source_spreadsheet_id,source_tab,source_row,product_code,name,category_name,price,price_text,image_url,gallery_json,product_json,content_hash,status,synced_at)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
+       ON CONFLICT(source_key) DO UPDATE SET source_spreadsheet_id=excluded.source_spreadsheet_id,source_tab=excluded.source_tab,source_row=excluded.source_row,product_code=excluded.product_code,name=excluded.name,category_name=excluded.category_name,price=excluded.price,price_text=excluded.price_text,image_url=excluded.image_url,gallery_json=excluded.gallery_json,product_json=excluded.product_json,content_hash=excluded.content_hash,status='active',synced_at=CURRENT_TIMESTAMP`
+    ).bind(item.source_key, catalog.spreadsheet_id, item.source_tab, item.source_row, item.code, item.name, item.source_tab, item.price, item.price_text, imageUrl, JSON.stringify(record.gallery_urls), JSON.stringify(record), rawHash, 'active').run();
+    synced++;
   }
   await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_last_sync_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(new Date().toISOString()).run();
-  return { ok: true, spreadsheet_title: catalog.spreadsheet_title, limit_reached: limitReached, tabs: catalog.tabs.map((t: Row) => ({ tab: t.tab, row_count: t.row_count, warning: t.warning })), total_products: catalog.total_products, synced, skipped, image_failures: imageFailures, message: 'Dữ liệu đã đồng bộ vào nguồn sản phẩm AI Marketing; chưa có sản phẩm nào được tự động công khai.' };
+  const nextOffset = startAt + batch.length;
+  const hasMore = nextOffset < allRows.length;
+  return {
+    ok: true,
+    spreadsheet_title: catalog.spreadsheet_title,
+    total_products: allRows.length,
+    offset: startAt,
+    next_offset: hasMore ? nextOffset : null,
+    has_more: hasMore,
+    synced,
+    skipped,
+    image_failures: imageFailures,
+    message: hasMore ? `Đã đồng bộ ${nextOffset}/${allRows.length} sản phẩm; tiếp tục lô kế tiếp.` : 'Đã đồng bộ xong nguồn sản phẩm AI Marketing; chưa sản phẩm nào được tự động công khai.',
+  };
 }
 export async function listSyncedSheetProducts(env: Env): Promise<Row[]> {
   const rows = await env.DB.prepare("SELECT source_key,source_tab,source_row,product_code,name,category_name,price,price_text,image_url,product_json,status,synced_at FROM marketing_sheet_products WHERE status='active' ORDER BY source_tab,source_row").all<Row>();
