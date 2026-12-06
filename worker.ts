@@ -14,6 +14,7 @@ import {
   cleanProduct,
   eff,
   enc,
+  getBestSellerIdSet,
   getHomePayload,
   hex,
   IDLE_MS,
@@ -82,8 +83,11 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const E = 'COALESCE(NULLIF(sale_price,0),price)';
     const defaultOrd = 'is_new DESC,(SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,id DESC';
 
+    const bestIds = await getBestSellerIdSet(db, 12);
+    const markBest = (row: Row): Row => ({ ...row, is_best: bestIds.has(Number(row.id)) ? 1 : 0 });
+
     if (q.get('grouped') === '1' && !q.get('cat') && !q.get('q') && !q.get('mode') && !q.get('sort') && !q.get('slug') && !q.get('id')) {
-      const perCat = Math.max(1, Math.min(24, n(q.get('per_cat')) || 6));
+      const perCat = Math.max(1, Math.min(24, n(q.get('per_cat')) || 5));
       const rowsPerPage = Math.max(1, Math.min(12, n(q.get('rows')) || 3));
       const pg = Math.max(1, n(q.get('page')) || 1);
       const cats = (await db.prepare('SELECT id,name,slug,parent_id,description,image FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>()).results;
@@ -100,7 +104,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         const { rn: _rn, _sold: _s, ...item } = row;
         const k = String(item.category_id);
         if (!byCatMap[k]) byCatMap[k] = [];
-        byCatMap[k].push(item);
+        byCatMap[k].push(markBest(item));
       }
       const nonEmptyGroups = cats
         .map((c) => ({ category: c, items: byCatMap[String(c.id)] || [] }))
@@ -140,8 +144,17 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       a.push(n(q.get('id')));
     }
     if (q.get('q')) {
-      w.push('name LIKE ?');
-      a.push('%' + s(q.get('q'), 60) + '%');
+      const rawQ = s(q.get('q'), 60);
+      const term = '%' + rawQ + '%';
+      const normClean = norm(rawQ).replace(/[^a-z0-9]+/g, ' ').trim();
+      if (normClean) {
+        const normTerm = '%' + normClean + '%';
+        w.push("(name LIKE ? OR code LIKE ? OR slug LIKE ? OR REPLACE(slug,'-',' ') LIKE ?)");
+        a.push(term, term, term, normTerm);
+      } else {
+        w.push('(name LIKE ? OR code LIKE ? OR slug LIKE ?)');
+        a.push(term, term, term);
+      }
     }
     if (q.get('slug')) {
       w.push('slug=?');
@@ -170,7 +183,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       best: '(SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,featured DESC,id DESC',
     };
     const pg = Math.max(1, n(q.get('page')) || 1);
-    const lim = Math.min(100, n(q.get('limit')) || 18);
+    const lim = Math.min(100, n(q.get('limit')) || 15);
     const whereSql = w.join(' AND ');
 
     if (q.get('sort') === 'random') {
@@ -207,7 +220,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       const totalPages = Math.max(1, Math.ceil(total / lim));
       const curPage = Math.min(pg, totalPages);
       const offset = (curPage - 1) * lim;
-      const items = ordered.slice(offset, offset + lim);
+      const items = ordered.slice(offset, offset + lim).map(markBest);
       const startIdx = items.length ? offset + 1 : 0;
       const endIdx = offset + items.length;
       return J({
@@ -230,7 +243,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         .all<Row>(),
     ]);
     const total = Number(cntRow?.c || 0);
-    const items = r.results.slice(0, lim);
+    const items = r.results.slice(0, lim).map(markBest);
     if (q.get('slug') && items[0]) {
       items[0].images = (
         await db.prepare('SELECT url FROM product_images WHERE product_id=? ORDER BY sort,id').bind(items[0].id).all<Row>()

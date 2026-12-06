@@ -783,6 +783,18 @@ export const extSocialUrl = (raw: any, kind: 'fb' | 'tiktok') => {
   return 'https://facebook.com/' + h.replace(/^\/+/, '');
 };
 
+export async function getBestSellerIdSet(db: D1Database, topN = 12): Promise<Set<number>> {
+  const rows = (
+    await db
+      .prepare(
+        "SELECT id FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='' ORDER BY (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC, featured DESC, id DESC LIMIT ?"
+      )
+      .bind(topN)
+      .all<{ id: number }>()
+  ).results;
+  return new Set(rows.map((r) => Number(r.id)));
+}
+
 export async function getHomePayload(db: D1Database, pv = false) {
   const now = nowVN();
   const prodCond = pv ? "COALESCE(deleted_at,'')=''" : "visible=1 AND COALESCE(deleted_at,'')=''";
@@ -791,32 +803,33 @@ export async function getHomePayload(db: D1Database, pv = false) {
     : "COALESCE(p.deleted_at,'')='' AND p.status='published' AND (COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)";
   const postArgs = pv ? [] : [now];
 
-  const [stRes, catsRes, banRes, parRes, ps, displayPs, bestRes, catProdRes, postsRes, guideRes, hintsRes] = await Promise.all([
+  const [stRes, catsRes, banRes, parRes, ps, displayPs, bestIds, bestRes, catProdRes, postsRes, guideRes, hintsRes] = await Promise.all([
     db.prepare('SELECT k,v FROM settings').all<Row>(),
     db.prepare('SELECT id,name,slug,parent_id,description,image FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
     db.prepare('SELECT * FROM banners WHERE active=1 ORDER BY sort,id').all<Row>(),
     db.prepare('SELECT * FROM partners WHERE active=1 ORDER BY sort,id').all<Row>(),
     promos(db),
     visiblePromos(db),
+    getBestSellerIdSet(db, 12),
     db
       .prepare(
-        `SELECT * FROM products WHERE ${prodCond} ORDER BY (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,featured DESC,id DESC LIMIT 6`
+        `SELECT * FROM products WHERE ${prodCond} ORDER BY (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,featured DESC,id DESC LIMIT 5`
       )
       .all<Row>(),
     db
       .prepare(
-        `SELECT * FROM (SELECT p.*, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=p.id) _sold, ROW_NUMBER() OVER (PARTITION BY p.category_id ORDER BY p.is_new DESC, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=p.id) DESC, p.id DESC) rn FROM products p WHERE p.category_id IS NOT NULL AND ${prodCond}) WHERE rn<=6 ORDER BY category_id, is_new DESC, _sold DESC, id DESC`
+        `SELECT * FROM (SELECT p.*, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=p.id) _sold, ROW_NUMBER() OVER (PARTITION BY p.category_id ORDER BY p.is_new DESC, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=p.id) DESC, p.id DESC) rn FROM products p WHERE p.category_id IS NOT NULL AND ${prodCond}) WHERE rn<=5 ORDER BY category_id, is_new DESC, _sold DESC, id DESC`
       )
       .all<Row>(),
     db
       .prepare(
-        `SELECT p.id,p.title,p.slug,p.excerpt,p.image,p.tags,COALESCE(NULLIF(p.published_at,''),p.created_at) published_at,p.created_at,c.name category,c.slug category_slug FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE ${postCond} ORDER BY COALESCE(NULLIF(p.published_at,''),p.created_at) DESC,p.id DESC LIMIT 3`
+        `SELECT p.id,p.title,p.slug,p.excerpt,p.image,p.tags,COALESCE(NULLIF(p.published_at,''),p.created_at) published_at,p.created_at,c.name category,c.slug category_slug FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE ${postCond} ORDER BY COALESCE(NULLIF(p.published_at,''),p.created_at) DESC,p.id DESC LIMIT 4`
       )
       .bind(...postArgs)
       .all<Row>(),
     db
       .prepare(
-        `SELECT p.id,p.title,p.slug,p.excerpt,p.image,p.tags,COALESCE(NULLIF(p.published_at,''),p.created_at) published_at,p.created_at,c.name category,c.slug category_slug FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE ${postCond} AND c.slug='cach-chon-hoa' ORDER BY COALESCE(NULLIF(p.published_at,''),p.created_at) DESC,p.id DESC LIMIT 3`
+        `SELECT p.id,p.title,p.slug,p.excerpt,p.image,p.tags,COALESCE(NULLIF(p.published_at,''),p.created_at) published_at,p.created_at,c.name category,c.slug category_slug FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE ${postCond} AND c.slug='cach-chon-hoa' ORDER BY COALESCE(NULLIF(p.published_at,''),p.created_at) DESC,p.id DESC LIMIT 4`
       )
       .bind(...postArgs)
       .all<Row>(),
@@ -828,7 +841,7 @@ export async function getHomePayload(db: D1Database, pv = false) {
     const { rn: _rn, _sold: _s, ...item } = row;
     const key = String(item.category_id);
     if (!byCat[key]) byCat[key] = [];
-    byCat[key].push(item);
+    byCat[key].push({ ...item, is_best: bestIds.has(Number(item.id)) ? 1 : 0 });
   }
 
   return {
@@ -838,7 +851,7 @@ export async function getHomePayload(db: D1Database, pv = false) {
     partners: parRes.results,
     active_promos: displayPs,
     applicable_promos: ps,
-    best: bestRes.results,
+    best: bestRes.results.map((item) => ({ ...item, is_best: bestIds.has(Number(item.id)) ? 1 : 0 })),
     posts: postsRes.results,
     guide: guideRes.results,
     by_cat: byCat,

@@ -2972,6 +2972,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       <div class="mkt-prov-c"><div class="row"><b>GA4 (Analytics Data API)</b><span class="bd ${chk.ga4?.connected?'':'mut'}">${esc(chk.ga4?.status_label||'Chưa kiểm tra')}</span></div><small>Property: ${esc(c.ga4_property_id||'Chưa nhập')}</small></div>
       <div class="mkt-prov-c"><div class="row"><b>Search Console</b><span class="bd ${chk.search_console?.connected?'':'mut'}">${esc(chk.search_console?.status_label||'Chưa kiểm tra')}</span></div><small>Site: ${esc(c.gsc_site_url||'Chưa nhập')}</small></div>
       <div class="mkt-prov-c"><div class="row"><b>Google Drive Export</b><span class="bd ${chk.drive?.connected?'':'mut'}">${esc(chk.drive?.status_label||'Chưa kiểm tra')}</span></div><small>Folder: ${esc(c.drive_folder_id||'Chưa chọn')}</small></div>
+      <div class="mkt-prov-c"><div class="row"><b>Google Sheets – nguồn sản phẩm</b><span class="bd ${c.sheets_spreadsheet_id?'':'mut'}">${c.sheets_spreadsheet_id?'Đã cấu hình':'Chưa cấu hình'}</span></div><small>${Number(c.sheets_product_count||0)} sản phẩm đã đồng bộ · ${c.sheets_last_sync_at?esc(fmtDateTimeVN(c.sheets_last_sync_at)):'Chưa đồng bộ'}</small></div>
       <div class="mkt-prov-c"><div class="row"><b>Meta Fanpage</b><span class="bd ${meta.connected?'':'mut'}">${esc(meta.status_label||'Chưa kết nối')}</span></div><small>${meta.page_name?esc(meta.page_name)+' ('+Number(meta.fan_count||0)+' fans)':'Organic only'}</small></div>
     </div>
     <form class="f" id="gg-cfg-f">
@@ -2979,22 +2980,25 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       <label>GA4 Property ID (chỉ số ID)<input name="ga4_property_id" value="${esc(c.ga4_property_id||'')}" placeholder="123456789" ${canGoogleEdit?'':'disabled'}></label>
       <label>Search Console Site URL<input name="gsc_site_url" value="${esc(c.gsc_site_url||'')}" placeholder="https://tflora.xuanthang.io.vn/" ${canGoogleEdit?'':'disabled'}></label>
       <label>Google Drive Folder ID${canGoogleEdit?`<div class="row"><input name="drive_folder_id" id="gg-drv-id" value="${esc(c.drive_folder_id||'')}" style="flex:1" placeholder="1AbC..."><button type="button" class="g" id="gg-pick-drv">Chọn thư mục</button></div>`:`<input value="${esc(c.drive_folder_id||'')}" disabled>`}</label>
+      <label>Google Sheets ID (bảng tính nguồn sản phẩm)<input name="sheets_spreadsheet_id" id="gg-sheets-id" value="${esc(c.sheets_spreadsheet_id||'')}" placeholder="1NIRlTkQcKdPQUC0mmNIlsHLirlO_Nc5mRfGrg9HR8fc" ${canGoogleEdit?'':'disabled'}><small>Chỉ cần ID, không cần công khai bảng tính. Mỗi tab là một danh mục và tên tab phải trùng tên danh mục website. Dùng các cột Giá gốc và Giá giảm (có thể để trống nếu không giảm); hệ thống tự đồng bộ lại Sheet trước khi tạo kế hoạch tuần.</small></label>
       <label>Gemini AI Model<select name="gemini_model" ${canGoogleEdit?'':'disabled'}><option value="gemini-4-hydrogen" ${c.gemini_model==='gemini-4-hydrogen'?'selected':''}>gemini-4-hydrogen</option><option value="gemini-2.5-flash" ${c.gemini_model==='gemini-2.5-flash'?'selected':''}>gemini-2.5-flash</option><option value="gemini-2.5-flash-lite" ${c.gemini_model==='gemini-2.5-flash-lite'?'selected':''}>gemini-2.5-flash-lite</option></select></label>
       <div class="f-act">
         ${canGoogleEdit?'<button type="submit">Lưu cấu hình không bí mật</button>':''}
         ${canGoogleEdit?'<button type="button" class="g" id="gg-test-btn">Kiểm tra kết nối</button>':''}
         ${canGoogleEdit?'<button type="button" class="g" id="gg-sync-btn">Đồng bộ dữ liệu ngay</button>':''}
+        ${canGoogleEdit?'<button type="button" class="g" id="gg-sheets-preview">Đọc thử Google Sheets</button>':''}
+        ${canGoogleEdit?'<button type="button" class="g" id="gg-sheets-sync">Đồng bộ sản phẩm từ Sheets</button>':''}
         ${canGoogleEdit?'<button type="button" class="dg" id="gg-disc-btn">Ngắt kết nối Google</button>':''}
         <small>${c.last_checked_at?`Kiểm tra gần nhất: ${esc(fmtDateTimeVN(c.last_checked_at))}`:''}${c.last_sync_at?` · Đồng bộ: ${esc(fmtDateTimeVN(c.last_sync_at))}`:''}</small>
       </div>
     </form>
     <details style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:700;color:var(--leaf-d);font-size:13.5px">Hướng dẫn cấu hình Secrets Google Cloud an toàn (OAuth2 Refresh Token hoặc Service Account)</summary>
       <div class="bulk-note" style="margin-top:8px">
-        1. Không bao giờ nhập Client Secret, Refresh Token hay Private Key trên trình duyệt.<br>
+        1. Không bao giờ nhập Client Secret, Refresh Token hay Private Key trên trình duyệt. Bật Google Sheets API và Drive API trong Google Cloud Project.<br>
         2. Cài đặt trên Cloudflare Worker Secrets hoặc file <code>.env</code>:<br>
-        <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>GOOGLE_REFRESH_TOKEN</code> (scopes: <code>analytics.readonly</code>, <code>webmasters.readonly</code>, <code>drive.file</code>, <code>drive.metadata.readonly</code>)<br>
-        hoặc dùng <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> rồi cấp quyền Viewer trên GA4/GSC và Editor trên thư mục Drive cho email Service Account${c.service_account_email?` (<code>${esc(c.service_account_email)}</code>)`:''}.<br>
-        3. Trên Google Search Console, bấm Verify URL: <code>${esc(vf.url||'https://tflora.xuanthang.io.vn/google272b99956d632818.html')}</code>.
+        <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>GOOGLE_REFRESH_TOKEN</code> (scopes: <code>analytics.readonly</code>, <code>webmasters.readonly</code>, <code>drive.readonly</code>, <code>drive.metadata.readonly</code>, <code>spreadsheets.readonly</code>)<br>
+        hoặc dùng <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> rồi cấp quyền Viewer trên GA4/GSC, Viewer cho bảng tính Google Sheets và các tệp ảnh Drive cho email Service Account${c.service_account_email?` (<code>${esc(c.service_account_email)}</code>)`:''}.<br>
+        3. Với OAuth2, phải cấp lại Refresh Token có scope <code>spreadsheets.readonly</code>; nếu đọc ảnh Drive riêng tư, thêm <code>drive.readonly</code>. Scope Drive này là Restricted và OAuth app ở trạng thái Testing có thể chỉ được refresh token 7 ngày; cần xử lý yêu cầu xác minh trước khi dùng tự động dài hạn.<br>4. Trên Google Search Console, bấm Verify URL: <code>${esc(vf.url||'https://tflora.xuanthang.io.vn/google272b99956d632818.html')}</code>.
       </div>
     </details>
     <div class="tw"><table><thead><tr><th colspan="6">Lịch sử xuất tệp lên Google Drive (không gồm PII khách hàng)</th></tr><tr><th>Thời gian</th><th>Loại</th><th>Kỳ</th><th>Định dạng</th><th>Tên tệp / Trạng thái</th><th>Liên kết</th></tr></thead><tbody>${(gs.drive_exports||[]).map(x=>`<tr><td class="nowrap-ts">${esc(fmtDateTimeVN(x.updated_at))}</td><td>${esc(x.export_type)}</td><td><b>${esc(x.period_key)}</b></td><td><code>${esc(x.format)}</code></td><td class="log-detail">${esc(x.file_name)} <span class="bd ${x.status==='ok'?'':'dg'}">${esc(x.status)}</span>${x.error_message?`<br><small class="e">${esc(x.error_message)}</small>`:''}</td><td>${x.drive_web_url?`<a href="${esc(x.drive_web_url)}" target="_blank" rel="noopener noreferrer">Mở Drive ↗</a>`:'—'}</td></tr>`).join('')||'<tr><td colspan="6">Chưa có tệp xuất lên Google Drive.</td></tr>'}</tbody></table></div>`;
@@ -3019,6 +3023,29 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
           invRef('mkt_st');
           toast(`Đã đồng bộ! GA4: ${r.ga4?.status_label} · GSC: ${r.search_console?.status_label}`);
           V.mkt('google');
+        }catch(x){toast(x.message,'err')}
+      };
+      $('#gg-sheets-preview').onclick=async()=>{
+        const id=$('#gg-sheets-id')?.value?.trim()||'';
+        try{
+          const r=await call('/api/admin/google/sheets/preview','POST',{spreadsheet_id:id});
+          const rows=(r.tabs||[]).map(t=>`<tr><td><b>${esc(t.tab)}</b></td><td>${Number(t.row_count||0)}</td><td>${esc(t.warning||'Sẵn sàng')}</td></tr>`).join('');
+          const samples=(r.tabs||[]).flatMap(t=>(t.rows||[]).slice(0,3).map(p=>({tab:t.tab,...p})));
+          openMktModal('Xem trước Google Sheets',`<p><b>${esc(r.spreadsheet_title||'Google Sheets')}</b> · ${Number(r.total_products||0)} sản phẩm · ${(r.tabs||[]).length} tab</p><div class="tw"><table><thead><tr><th>Tab</th><th>Sản phẩm</th><th>Trạng thái</th></tr></thead><tbody>${rows}</tbody></table></div><div class="tw"><table><thead><tr><th>Tab</th><th>Mã</th><th>Tên sản phẩm</th><th>Giá gốc</th><th>Giá giảm</th><th>Ảnh</th></tr></thead><tbody>${samples.map(p=>`<tr><td>${esc(p.tab)}</td><td>${esc(p.code||'—')}</td><td>${esc(p.name)}</td><td>${esc(p.price_text||'—')}</td><td>${esc(p.sale_price_text||'—')}</td><td>${p.image_url?'<span class="bd">Có link</span>':'<span class="bd dg">Thiếu</span>'}</td></tr>`).join('')}</tbody></table></div>`,'<button type="button" class="g mkt-mx">Đóng</button>');
+        }catch(x){toast(x.message,'err')}
+      };
+      $('#gg-sheets-sync').onclick=async()=>{
+        const id=$('#gg-sheets-id')?.value?.trim()||'';
+        if(!confirm('Đồng bộ dữ liệu sản phẩm từ tất cả tab Google Sheets vào nguồn AI Marketing? Chưa sản phẩm nào được tự động công khai.'))return;
+        try{
+          let offset=0,total=0,failures=0,hasMore=true,rounds=0;
+          while(hasMore&&rounds<100){
+            const r=await call('/api/admin/google/sheets/sync','POST',{spreadsheet_id:id,offset});
+            total+=Number(r.synced||0);failures+=Number(r.image_failures||0);
+            hasMore=!!r.has_more;offset=Number(r.next_offset||0);rounds++;
+          }
+          toast(hasMore?`Đã đồng bộ ${total} sản phẩm; còn dữ liệu chưa xử lý, hãy bấm đồng bộ lại. Lỗi ảnh: ${failures}.`:`Đã đồng bộ ${total} sản phẩm; lỗi ảnh: ${failures}. Chưa công khai sản phẩm.`,failures?'err':'ok');
+          invRef('mkt_st');V.mkt('google');
         }catch(x){toast(x.message,'err')}
       };
       $('#gg-disc-btn').onclick=async()=>{
