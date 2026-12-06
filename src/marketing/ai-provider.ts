@@ -65,7 +65,7 @@ export async function generateWeekly22PlanWithGemini(
   }
 
   const db = env.DB;
-  const [settingsRows, catRows, postCatRows, prodRows, postRows, mediaRows] = await Promise.all([
+  const [settingsRows, catRows, postCatRows, prodRows, postRows, mediaRows, sheetRows] = await Promise.all([
     db.prepare('SELECT k,v FROM settings').all<Row>(),
     db.prepare('SELECT id,name,slug,description FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
     db.prepare('SELECT id,name,slug FROM post_categories WHERE active=1 ORDER BY sort,id').all<Row>(),
@@ -111,8 +111,8 @@ export async function generateWeekly22PlanWithGemini(
   };
 
   for (const product of sheetProducts) {
-    if (product.image_url) ownerMediaMap.set(String(product.image_url), { url: product.image_url, alt: product.name, category_id: null, is_owner_photo: 1, usage_type: 'product' });
-    for (const url of Array.isArray(product.gallery_urls) ? product.gallery_urls : []) if (url) ownerMediaMap.set(String(url), { url, alt: product.name, category_id: null, is_owner_photo: 1, usage_type: 'product' });
+    if (product.image_url) ownerMediaMap.set(normImg(product.image_url), { url: normImg(product.image_url), alt: product.name, category_id: null, is_owner_photo: 1, usage_type: 'product' });
+    for (const url of Array.isArray(product.gallery_urls) ? product.gallery_urls : []) if (url) ownerMediaMap.set(normImg(url), { url: normImg(url), alt: product.name, category_id: null, is_owner_photo: 1, usage_type: 'product' });
   }
 
   const contextData = {
@@ -136,7 +136,8 @@ export async function generateWeekly22PlanWithGemini(
         keywords: m.keywords,
         usage_type: m.usage_type,
         is_owner_photo: m.is_owner_photo,
-      })),
+      }))
+      .concat(sheetProducts.flatMap((p) => [p.image_url, ...(Array.isArray(p.gallery_urls) ? p.gallery_urls : [])].filter(Boolean).map((url) => ({ url: normImg(url), filename: p.name, alt: p.name, category_id: null, tags: p.tags || '', keywords: p.tags || '', usage_type: 'product', is_owner_photo: 1, source_tab: p.source_tab })))),
   };
 
   const schema = {
