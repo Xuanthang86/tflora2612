@@ -75,7 +75,7 @@ async function getToken(env: Env) {
 export async function readGoogleSheetCatalog(env: Env, spreadsheetIdOverride = ''): Promise<Row> {
   const { accessToken } = await getToken(env);
   const config = await env.DB.prepare("SELECT v FROM marketing_config WHERE k='google_sheets_spreadsheet_id'").first<{v:string}>();
-  const spreadsheetId = s(spreadsheetIdOverride, 150) || s(config?.v, 150);
+  const spreadsheetId = s(spreadsheetIdOverride, 150) || s(config?.v, 150) || s(env.GOOGLE_SHEETS_SPREADSHEET_ID, 150);
   if (!spreadsheetId || !/^[A-Za-z0-9_-]{20,}$/.test(spreadsheetId)) throw new Error('Google Sheets ID chưa được cấu hình hoặc không hợp lệ.');
   const base = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(spreadsheetId);
   const metadata = await googleFetch(`${base}?fields=spreadsheetId,properties(title),sheets(properties(sheetId,title,index,gridProperties(rowCount,columnCount)))`, accessToken);
