@@ -259,7 +259,7 @@ export async function generateWeekly22PlanWithGemini(
           '4. 7 bài Fanpage phải khác biệt hoàn toàn về tiêu đề & nội dung caption, đa dạng pillar (sales, story, care_tip, engagement), tuyệt đối KHÔNG nhắc đến chạy quảng cáo trả phí / Facebook Ads / Boost post.',
           '5. Không tạo trùng tên hoặc trùng slug với existing_products_sample và existing_posts_sample.',
           '6. GOOGLE_SHEETS_CATALOG là nguồn dữ liệu sản phẩm do chủ cửa hàng cung cấp. Ưu tiên lấy đúng tên, mã, mô tả, thành phần, màu sắc, kích thước, giá tham khảo và ảnh từ nguồn này; không tự bịa thông số. Chỉ dùng dữ liệu sheet cho các nội dung liên quan, không tự suy diễn thành phần hoặc giá.',
-          '7. Với sản phẩm được chọn từ Google Sheets, giữ nguyên source_key/code trong code_hint, dùng đúng ảnh image_url/gallery_urls từ nguồn nếu có. Giá trong Sheet chỉ là giá nguồn để chủ shop đối chiếu, không tự xác nhận hoặc công khai giá cố định.',
+          '7. Với sản phẩm được chọn từ Google Sheets, code_hint PHẢI bằng chính xác mã sản phẩm (code), nếu không có mã thì dùng source_key. Chỉ chọn đúng 5 dòng khác nhau từ nguồn; dùng đúng ảnh image_url/gallery_urls. Giá trong Sheet chỉ là giá nguồn để chủ shop đối chiếu, không tự xác nhận hoặc công khai giá cố định.',
         ].join('\n'),
         responseMimeType: 'application/json',
         responseSchema: schema,
@@ -280,6 +280,20 @@ export async function generateWeekly22PlanWithGemini(
         code: 'GEMINI_VALIDATION_ERROR',
         error: `Gemini trả về sai số lượng chuẩn 22 mục (5/5/5/7), nhận được ${products.length} SP, ${websitePosts.length} bài web, ${careGuides.length} kinh nghiệm, ${fanpagePosts.length} Fanpage. Vui lòng thử tạo lại.`,
       };
+    }
+
+    if (sheetProducts.length > 0) {
+      if (sheetProducts.length < 5) {
+        return { ok: false, provider: 'gemini', model, code: 'SHEET_CATALOG_INSUFFICIENT', error: `Google Sheets chỉ có ${sheetProducts.length} sản phẩm hợp lệ; cần ít nhất 5 sản phẩm để lập kế hoạch tuần mà không tự bịa sản phẩm.` };
+      }
+      const selectedSources = products.map((pr: Row) => sheetProducts.find((p) =>
+        (pr.code_hint && (String(p.code || '') === String(pr.code_hint) || String(p.source_key || '') === String(pr.code_hint))) ||
+        norm(p.name) === norm(pr.title)
+      )).filter(Boolean);
+      const uniqueSources = new Set(selectedSources.map((p: any) => String(p.source_key)));
+      if (selectedSources.length !== 5 || uniqueSources.size !== 5) {
+        return { ok: false, provider: 'gemini', model, code: 'SHEET_CATALOG_VALIDATION_ERROR', error: 'AI không ghép được chính xác 5 sản phẩm khác nhau từ Google Sheets. Hệ thống từ chối tạo sản phẩm ngoài nguồn dữ liệu.' };
+      }
     }
 
     // Strict deduplication & quality checks
