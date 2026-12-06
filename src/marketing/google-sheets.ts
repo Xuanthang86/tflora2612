@@ -245,6 +245,7 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offse
       await env.DB.prepare("UPDATE marketing_sheet_products SET status='inactive' WHERE source_spreadsheet_id=? AND status='active' AND datetime(synced_at)<datetime(?)").bind(catalog.spreadsheet_id, started.v).run();
     }
     await env.DB.prepare("INSERT INTO marketing_config(k,v,updated_at) VALUES('google_sheets_last_sync_at',?,CURRENT_TIMESTAMP) ON CONFLICT(k) DO UPDATE SET v=excluded.v,updated_at=CURRENT_TIMESTAMP").bind(new Date().toISOString()).run();
+    await env.DB.prepare("DELETE FROM marketing_config WHERE k='google_sheets_sync_started_at'").run();
   }
   return {
     ok: true,
