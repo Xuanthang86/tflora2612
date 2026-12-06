@@ -377,7 +377,7 @@ export async function generateWeekly22PlanWithGemini(
       const source = sheetProducts.find((p) => (pr.code_hint && String(p.code || '') === String(pr.code_hint)) || norm(p.name) === norm(pr.title)) || null;
       const matchedCategory = source ? categories.find((cat) => norm(cat.name) === norm(source.source_tab) || norm(cat.slug) === norm(source.source_tab)) : null;
       const cid = matchedCategory?.id ? Number(matchedCategory.id) : (catIds.has(Number(pr.category_id)) ? Number(pr.category_id) : defaultCatId);
-      const cover = pickVerifiedMedia(source?.image_url || pr.primary_image_url, 'product', cid, idx);
+      const cover = source ? (source.image_url ? pickVerifiedMedia(source.image_url, 'product', cid, idx) : { url: '', warning: 'Google Sheets chưa cung cấp ảnh chính hợp lệ.', alt: '' }) : pickVerifiedMedia(pr.primary_image_url, 'product', cid, idx);
       const sourceGallery = source && Array.isArray(source.gallery_urls) ? source.gallery_urls : [];
       const requestedGallery = sourceGallery.length ? sourceGallery : (Array.isArray(pr.gallery_urls) ? pr.gallery_urls : []);
       const galArr = requestedGallery.map((u: unknown) => { const nu = normImg(u); return nu && ownerMediaMap.has(nu) ? nu : ''; }).filter(Boolean);
@@ -405,15 +405,15 @@ export async function generateWeekly22PlanWithGemini(
         gallery_json: cleanImgArr(mergedGal),
         scheduled_at: `${addDaysToDate(weekInfo.startDate, idx)} 09:00`,
         payload: {
-          code_hint: s(pr.code_hint, 30) || `AI${weekInfo.weekKey.replace(/\D/g, '').slice(-4)}${idx + 1}`,
-          short_desc: s(source?.short_desc || pr.short_desc, 500),
-          description: s(source?.description || pr.description, 8000),
-          flower_type: s(source?.flower_type || pr.flower_type, 250),
-          color: s(source?.color || pr.color, 120),
-          size: s(source?.size || pr.size, 120),
-          basket_items: s(source?.basket_items || pr.basket_items, 300),
-          fruit_types: s(source?.fruit_types || pr.fruit_types, 300),
-          occasion: s(source?.occasion || pr.occasion, 200),
+          code_hint: s(source ? (source.code || source.source_key) : pr.code_hint, 120) || `AI${weekInfo.weekKey.replace(/\D/g, '').slice(-4)}${idx + 1}`,
+          short_desc: s(source ? source.short_desc : pr.short_desc, 500),
+          description: s(source ? source.description : pr.description, 8000),
+          flower_type: s(source ? source.flower_type : pr.flower_type, 250),
+          color: s(source ? source.color : pr.color, 120),
+          size: s(source ? source.size : pr.size, 120),
+          basket_items: s(source ? source.basket_items : pr.basket_items, 300),
+          fruit_types: s(source ? source.fruit_types : pr.fruit_types, 300),
+          occasion: s(source ? source.occasion : pr.occasion, 200),
           price_range: source ? s(source.price_text || (source.price ? String(source.price) : ''), 120) : s(pr.price_range, 120),
           source_key: s(source?.source_key, 150),
           source_tab: s(source?.source_tab, 120),
