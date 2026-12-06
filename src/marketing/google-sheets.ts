@@ -149,7 +149,9 @@ async function resolveImage(env: Env, rawUrl: string, token: string, sourceKey: 
   if (!env.IMAGEKIT_PRIVATE_KEY) return { url: '', warning: 'Chưa cấu hình IMAGEKIT_PRIVATE_KEY; không thể chuyển ảnh riêng tư từ Drive sang thư viện ảnh công khai.' };
   try {
     const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : mime.includes('gif') ? 'gif' : 'jpg';
-    const file = new Blob([bytes], { type: mime });
+    const copy = new Uint8Array(bytes.length);
+    copy.set(bytes);
+    const file = new Blob([copy.buffer], { type: mime });
     const form = new FormData();
     form.append('file', file, `${sourceKey.slice(0,50)}.${ext}`);
     form.append('fileName', `${sourceKey.slice(0,50)}.${ext}`);
