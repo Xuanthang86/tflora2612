@@ -76,7 +76,7 @@ async function syncGoogleSheetCatalogFully(env: Env): Promise<Row> {
   let totalSynced = 0;
   let imageFailures = 0;
   let rounds = 0;
-  while (rounds < 50) {
+  while (rounds < 100) {
     const result = await syncGoogleSheetCatalog(env, '', offset);
     if (!result.ok) throw new Error(String(result.error || 'Google Sheets synchronization failed.'));
     totalSynced += Number(result.synced || 0);
@@ -89,7 +89,7 @@ async function syncGoogleSheetCatalogFully(env: Env): Promise<Row> {
     offset = nextOffset;
     rounds++;
   }
-  throw new Error('Google Sheets catalog exceeds the automatic synchronization limit of 1,000 products. No weekly plan was generated; split the catalog or synchronize it in smaller batches.');
+  throw new Error('Google Sheets catalog exceeds the automatic synchronization limit of 800 products. No weekly plan was generated; split the catalog or synchronize it in smaller batches.');
 }
 
 async function verifyImageReachable(
