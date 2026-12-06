@@ -376,11 +376,11 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .mkt-err{background:#fdecee;border:1px solid #f2b8b5;color:#931b15;padding:7px 10px;border-radius:8px;font-size:12px;line-height:1.4;word-break:break-word}
 #a .mkt-modal-bg{position:fixed;inset:0;z-index:9990;background:rgba(20,29,23,.52);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px}
 #a .mkt-modal-bg.dirty-confirm{z-index:10010}
-#a .mkt-modal{background:var(--surface);border:1px solid var(--line);border-radius:16px;width:min(980px,96vw);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(15,24,18,.34);overflow:hidden}
-#a .mkt-modal-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--stone)}
+#a .mkt-modal{background:var(--surface);border:1px solid var(--line);border-radius:16px;width:min(980px,96vw);max-height:92vh;min-height:0;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(15,24,18,.34);overflow:hidden}
+#a .mkt-modal-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--stone);flex:0 0 auto}
 #a .mkt-modal-hd h3{margin:0;font-family:'Playfair Display',Georgia,serif;font-size:19px;color:var(--leaf-d)}
-#a .mkt-modal-bd{padding:16px 18px;overflow:auto;flex:1;display:grid;gap:14px;align-content:start}
-#a .mkt-modal-ft{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line);background:var(--stone)}
+#a .mkt-modal-bd{padding:16px 18px;overflow:auto;overflow-x:auto;overscroll-behavior:contain;flex:1 1 auto;min-height:0;min-width:0;display:grid;gap:14px;align-content:start}
+#a .mkt-modal-ft{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line);background:var(--stone);flex:0 0 auto}
 #a .mp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(160px,100%),1fr));gap:10px}
 #a .mp-item{border:2px solid var(--line);border-radius:10px;padding:7px;background:#fff;cursor:pointer;display:grid;gap:5px;transition:border-color .15s,background .15s}
 #a .mp-item:hover{border-color:var(--leaf)}
