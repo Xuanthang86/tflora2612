@@ -3778,18 +3778,23 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         }catch(x){toast(x.message,'err')}
       };
       $('#gg-sheets-sync').onclick=async()=>{
+        const syncBtn=$('#gg-sheets-sync');
         const id=$('#gg-sheets-id')?.value?.trim()||'';
-        if(!await askConfirm('Đồng bộ dữ liệu sản phẩm từ tất cả tab Google Sheets vào nguồn AI Marketing? Chưa sản phẩm nào được tự động công khai.',{title:'Xác nhận đồng bộ Google Sheets',okText:'Đồng bộ ngay'}))return;
+        if(!await askConfirm('Đồng bộ dữ liệu sản phẩm từ tất cả tab Google Sheets vào nguồn AI Marketing? Hệ thống sẽ tự loại dòng trùng; chưa sản phẩm nào được tự động công khai.',{title:'Xác nhận đồng bộ Google Sheets',okText:'Đồng bộ ngay'}))return;
+        if(syncBtn?.disabled)return;
+        if(syncBtn){syncBtn.disabled=true;syncBtn.dataset.originalText=syncBtn.textContent||'Đồng bộ sản phẩm từ Sheets';syncBtn.textContent='Đang đồng bộ…';}
         try{
-          let offset=0,total=0,failures=0,hasMore=true,rounds=0;
+          let offset=0,total=0,failures=0,duplicates=0,hasMore=true,rounds=0;
           while(hasMore&&rounds<100){
             const r=await call('/api/admin/google/sheets/sync','POST',{spreadsheet_id:id,offset});
             total+=Number(r.synced||0);failures+=Number(r.image_failures||0);
+            duplicates=Number(r.duplicate_count||0);
             hasMore=!!r.has_more;offset=Number(r.next_offset||0);rounds++;
           }
-          toast(hasMore?`Đã đồng bộ ${total} sản phẩm; còn dữ liệu chưa xử lý, hãy bấm đồng bộ lại. Lỗi ảnh: ${failures}.`:`Đã đồng bộ ${total} sản phẩm; lỗi ảnh: ${failures}. Chưa công khai sản phẩm.`,failures?'err':'ok');
+          toast(hasMore?`Đã đồng bộ ${total} sản phẩm; còn dữ liệu chưa xử lý. Đã bỏ qua ${duplicates} dòng trùng; lỗi ảnh: ${failures}.`:`Đã đồng bộ ${total} sản phẩm hợp lệ; bỏ qua ${duplicates} dòng trùng; lỗi ảnh: ${failures}. Chưa công khai sản phẩm.`,failures?'err':'ok');
           invRef('mkt_st');V.mkt('google');
         }catch(x){toast(x.message,'err')}
+        finally{if(syncBtn){syncBtn.disabled=false;syncBtn.textContent=syncBtn.dataset.originalText||'Đồng bộ sản phẩm từ Sheets';}}
       };
       $('#gg-disc-btn').onclick=async()=>{
         if(!await askConfirm('Ngắt kết nối Google trên hệ thống? (Không xóa Secrets phía server.)',{title:'Xác nhận ngắt kết nối',okText:'Ngắt kết nối',danger:true}))return;
