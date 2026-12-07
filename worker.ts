@@ -30,6 +30,7 @@ import {
   norm,
   normImg,
   nowVN,
+  parseAndValidateBudget,
   parseEmvBankInfo,
   pbkdf2,
   PF,
@@ -38,6 +39,7 @@ import {
   s,
   sha,
   signOrderDraftToken,
+  signOrderReceiptToken,
   slugify,
   strongPw,
   validateSchedule,
@@ -476,7 +478,10 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       }
     }
     const qrExpiresAt = Date.now() + 20 * 60 * 1000;
-    const draftToken = pay === 'bank' ? await signOrderDraftToken(env, code, f.buyer_phone) : '';
+    const [draftToken, receiptToken] = await Promise.all([
+      pay === 'bank' ? signOrderDraftToken(env, code, f.buyer_phone) : Promise.resolve(''),
+      signOrderReceiptToken(env, code, f.buyer_phone),
+    ]);
     await db.batch([
       ...replaceStmts,
       db
@@ -531,6 +536,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         qr_ttl_sec: 1200,
         qr_expires_at: pay === 'bank' ? qrExpiresAt : 0,
         draft_token: draftToken,
+        receipt_token: receiptToken,
       },
       201
     );
@@ -551,6 +557,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const expiresAt = Number.isFinite(createdMs) ? createdMs + 20 * 60 * 1000 : Date.now() + 20 * 60 * 1000;
     const paySt = String(o.payment_status || 'unpaid');
     const expired = paySt !== 'paid' && Date.now() > expiresAt;
+    const receiptToken = await signOrderReceiptToken(env, String(o.code || ''), phone);
     return J({
       code: o.code,
       total: o.total,
@@ -560,18 +567,126 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       paid_at: o.paid_at || '',
       expires_at: expiresAt,
       expired,
+      receipt_token: receiptToken,
     });
   }
 
   if (m === 'GET' && p === '/api/orders/lookup') {
     await limit(env, 'lookup:' + ip, 20, 15);
+    const code = s(u.searchParams.get('code'), 30).toUpperCase();
+    const phone = s(u.searchParams.get('phone'), 15);
     const o = await db
-      .prepare('SELECT code,status,payment,payment_status,paid_at,total,created_at,deliver_date FROM orders WHERE code=? AND buyer_phone=?')
-      .bind(s(u.searchParams.get('code'), 30).toUpperCase(), s(u.searchParams.get('phone'), 15))
+      .prepare(
+        'SELECT code,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address FROM orders WHERE code=? AND buyer_phone=?'
+      )
+      .bind(code, phone)
       .first<Row>();
     if (!o) return bad('Không tìm thấy đơn hàng phù hợp', 404);
     o.items = (await db.prepare('SELECT name,qty,unit_price FROM order_items WHERE order_code=?').bind(o.code).all()).results;
+    o.receipt_token = await signOrderReceiptToken(env, String(o.code || ''), phone);
     return J(o);
+  }
+
+  if (m === 'POST' && p === '/api/orders/my-orders') {
+    await limit(env, 'myord:' + ip, 25, 15);
+    const b = await body(req);
+
+    const hydrateOrderRows = async (rows: Row[], phoneForTok?: string) => {
+      if (!rows.length) return [];
+      const codes = rows.map((r) => String(r.code || '')).filter(Boolean);
+      const itemsByCode = new Map<string, Row[]>();
+      for (let i = 0; i < codes.length; i += 80) {
+        const chunk = codes.slice(i, i + 80);
+        const res = (
+          await db
+            .prepare(`SELECT order_code,name,qty,unit_price FROM order_items WHERE order_code IN (${chunk.map(() => '?').join(',')})`)
+            .bind(...chunk)
+            .all<Row>()
+        ).results;
+        for (const itRow of res) {
+          const k = String(itRow.order_code || '');
+          const arr = itemsByCode.get(k) || [];
+          arr.push({ name: itRow.name, qty: itRow.qty, unit_price: itRow.unit_price });
+          itemsByCode.set(k, arr);
+        }
+      }
+      return Promise.all(
+        rows.map(async (r) => {
+          const ph = phoneForTok || String(r.buyer_phone || '');
+          return {
+            code: r.code,
+            status: r.status,
+            payment: r.payment,
+            payment_status: r.payment_status,
+            paid_at: r.paid_at || '',
+            subtotal: r.subtotal,
+            ship_fee: r.ship_fee,
+            total: r.total,
+            created_at: r.created_at,
+            deliver_date: r.deliver_date || '',
+            deliver_time: r.deliver_time || '',
+            rcv_name: r.rcv_name || '',
+            rcv_address: r.rcv_address || '',
+            items: itemsByCode.get(String(r.code || '')) || [],
+            receipt_token: ph ? await signOrderReceiptToken(env, String(r.code || ''), ph) : '',
+          };
+        })
+      );
+    };
+
+    if (Array.isArray(b.items)) {
+      const seen = new Set<string>();
+      const validPairs: { code: string; phone: string }[] = [];
+      for (const rawIt of b.items.slice(0, 25)) {
+        const code = s(rawIt?.code, 30).toUpperCase();
+        const phone = s(rawIt?.phone, 15);
+        const token = s(rawIt?.token, 80);
+        if (!code || !/^0\d{9,10}$/.test(phone) || !token || seen.has(code)) continue;
+        const expected = await signOrderReceiptToken(env, code, phone);
+        if (token === expected) {
+          seen.add(code);
+          validPairs.push({ code, phone });
+        }
+      }
+      if (!validPairs.length) return J({ orders: [] });
+      const codes = validPairs.map((x) => x.code);
+      const pairSet = new Set(validPairs.map((x) => `${x.code}|${x.phone}`));
+      const rows = (
+        await db
+          .prepare(
+            `SELECT code,buyer_phone,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address FROM orders WHERE code IN (${codes.map(() => '?').join(',')}) ORDER BY created_at DESC`
+          )
+          .bind(...codes)
+          .all<Row>()
+      ).results.filter((r) => pairSet.has(`${String(r.code || '').toUpperCase()}|${String(r.buyer_phone || '')}`));
+      return J({ orders: await hydrateOrderRows(rows) });
+    }
+
+    const phone = s(b.phone, 15);
+    const verifier = s(b.verifier, 100);
+    if (!/^0\d{9,10}$/.test(phone)) {
+      return bad('Vui lòng nhập số điện thoại đặt hàng hợp lệ (bắt đầu bằng 0, 10-11 số)');
+    }
+    if (!verifier) {
+      return bad('Vui lòng nhập Họ tên người đặt hoặc 1 mã đơn hàng để xác minh');
+    }
+    const rows = (
+      await db
+        .prepare(
+          'SELECT code,buyer_name,buyer_phone,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address FROM orders WHERE buyer_phone=? ORDER BY created_at DESC LIMIT 50'
+        )
+        .bind(phone)
+        .all<Row>()
+    ).results;
+    const verNorm = norm(verifier);
+    const verCode = verifier.trim().toUpperCase();
+    const authorized = rows.some(
+      (r) => String(r.code || '').toUpperCase() === verCode || (verNorm.length >= 2 && norm(String(r.buyer_name || '')) === verNorm)
+    );
+    if (!rows.length || !authorized) {
+      return bad('Không tìm thấy đơn hàng khớp với số điện thoại và thông tin xác minh', 404);
+    }
+    return J({ orders: await hydrateOrderRows(rows, phone) });
   }
 
   if (m === 'POST' && p === '/api/consultations') {
@@ -579,9 +694,10 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const b = await body(req);
     if (!s(b.name) || !/^0\d{9,10}$/.test(s(b.phone, 15))) return bad('Vui lòng nhập họ tên và số điện thoại hợp lệ');
     validateSchedule(b.need_date, b.deliver_time);
+    const cleanBudget = parseAndValidateBudget(b.budget);
     await db
       .prepare('INSERT INTO consultations(name,phone,product,budget,occasion,need_date,deliver_time,message) VALUES(?,?,?,?,?,?,?,?)')
-      .bind(s(b.name, 100), s(b.phone, 15), s(b.product, 200), s(b.budget, 60), s(b.occasion, 100), s(b.need_date, 20), s(b.deliver_time, 40), s(b.message, 1000))
+      .bind(s(b.name, 100), s(b.phone, 15), s(b.product, 200), cleanBudget, s(b.occasion, 100), s(b.need_date, 20), s(b.deliver_time, 40), s(b.message, 1000))
       .run();
     return J({ ok: true }, 201);
   }

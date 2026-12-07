@@ -79,7 +79,7 @@ export const nowVN = () => vnParts().stamp;
 
 let ephemeralOrdKey = '';
 
-export async function signOrderDraftToken(env: Env, code: string, phone: string): Promise<string> {
+function getOrderHmacSecret(env: Env): string {
   const envObj = env as unknown as Record<string, unknown>;
   let secret = String(
     envObj.SESSION_SECRET ||
@@ -92,9 +92,68 @@ export async function signOrderDraftToken(env: Env, code: string, phone: string)
     if (!ephemeralOrdKey) ephemeralOrdKey = rnd(32);
     secret = ephemeralOrdKey;
   }
+  return secret;
+}
+
+export async function signOrderDraftToken(env: Env, code: string, phone: string): Promise<string> {
+  const secret = getOrderHmacSecret(env);
   const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', k, enc.encode(`${code}:${phone}`));
   return hex(sig).slice(0, 32);
+}
+
+export async function signOrderReceiptToken(env: Env, code: string, phone: string): Promise<string> {
+  const secret = getOrderHmacSecret(env);
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', k, enc.encode(`rcpt:${code}:${phone}`));
+  return hex(sig).slice(0, 32);
+}
+
+export function fmtVndInt(num: number): string {
+  const intVal = Math.round(num);
+  return String(intVal).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + 'đ';
+}
+
+export function parseAndValidateBudget(raw: unknown): string {
+  const txt = s(raw, 60);
+  if (!txt) return '';
+  const negRe = /-\s*\d/g;
+  let nm: RegExpExecArray | null;
+  while ((nm = negRe.exec(txt))) {
+    const before = txt.slice(0, nm.index).trimEnd();
+    if (!before || !/[\dđdkmr]$/i.test(before)) {
+      throw bad('Ngân sách phải lớn hơn 0đ (không nhập 0 hoặc số âm)', 400);
+    }
+  }
+  const singleMatch = /^\s*([\d.,\s]+)\s*(?:đ|vnđ|vnd)?\s*$/i.exec(txt);
+  if (singleMatch) {
+    const digits = singleMatch[1].replace(/\D/g, '');
+    if (!digits) throw bad('Ngân sách không hợp lệ', 400);
+    const num = Number(digits);
+    if (!Number.isFinite(num) || num <= 0) {
+      throw bad('Ngân sách phải lớn hơn 0đ (không nhập 0 hoặc số âm)', 400);
+    }
+    return fmtVndInt(num);
+  }
+  const rangeMatch = /^\s*([\d.,\s]+)\s*(?:đ|vnđ|vnd)?\s*[-–—~]\s*([\d.,\s]+)\s*(?:đ|vnđ|vnd)?\s*$/i.exec(txt);
+  if (rangeMatch) {
+    const d1 = rangeMatch[1].replace(/\D/g, '');
+    const d2 = rangeMatch[2].replace(/\D/g, '');
+    const n1 = Number(d1);
+    const n2 = Number(d2);
+    if (!d1 || !d2 || !Number.isFinite(n1) || !Number.isFinite(n2) || n1 <= 0 || n2 <= 0) {
+      throw bad('Ngân sách phải lớn hơn 0đ (không nhập 0 hoặc số âm)', 400);
+    }
+    return `${fmtVndInt(n1)} - ${fmtVndInt(n2)}`;
+  }
+  const numTokens = txt.match(/\d[\d.,]*/g) || [];
+  for (const tok of numTokens) {
+    const cleaned = tok.replace(/[.,]/g, '');
+    if (cleaned && Number(cleaned) <= 0) {
+      throw bad('Ngân sách phải lớn hơn 0đ (không nhập 0 hoặc số âm)', 400);
+    }
+  }
+  return txt;
 }
 
 export const vnNowMins = () => {

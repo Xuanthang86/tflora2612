@@ -543,7 +543,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
   const T: Record<string, string> = {
     'tu-van': 'Tư vấn mẫu hoa & giỏ quà',
     'gio-hang': 'Giỏ hàng',
-    'tra-cuu': 'Tra cứu đơn hàng',
+    'tra-cuu': 'Đơn hàng của bạn',
   };
   const label = T[P[0]] || 'Trang';
   d.title = `${label} – ${brand}`;

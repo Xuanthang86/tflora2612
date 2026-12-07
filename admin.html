@@ -252,11 +252,22 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .tok-val{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid #c5dac9;border-radius:10px;padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;word-break:break-all}
 #a .code-pre{background:#1f2822;color:#e7efe9;padding:12px 14px;border-radius:10px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;overflow-x:auto;margin:0}
 
-/* Bulk import card */
+/* Bulk import card & product bulk delete bar */
 #a .bulk-box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:18px;display:grid;gap:10px;box-shadow:0 2px 8px rgba(34,42,36,.03);min-width:0;max-width:100%}
-#a .bulk-top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+#a .bulk-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 16px;flex-wrap:wrap}
 #a .bulk-top label{flex:1 1 260px}
+#a .bulk-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0}
 #a .bulk-note{font-size:12.5px;color:var(--mut);background:var(--stone);padding:9px 12px;border-radius:9px;border:1px solid var(--line)}
+#a .prod-bulk-bar{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;background:#faf7f2;padding:10px 14px;border-radius:12px;border:1px solid var(--line);margin-bottom:12px;font-size:13.5px}
+#a .prod-bulk-info{color:var(--mut);font-variant-numeric:tabular-nums}
+#a .prod-bulk-info b{color:var(--leaf-d)}
+#a .prod-bulk-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#a button.dg-out{background:#fff;color:#b3261e;border:1px solid #e0a7a4}
+#a button.dg-out:hover{background:#fdecee;border-color:#b3261e}
+#a button:disabled{opacity:.48;cursor:not-allowed}
+#a th.col-chk,#a td.col-chk{width:40px;min-width:40px;text-align:center;padding-left:12px;padding-right:8px}
+#a th.col-chk input,#a td.col-chk input{width:17px;height:17px;cursor:pointer;margin:0;vertical-align:middle}
+#a .confirm-box-warn{background:#fdf2f2;border:1px solid #f0c2bf;border-radius:11px;padding:12px 14px;color:#7a1c17;font-size:13.5px;line-height:1.55;margin-bottom:12px}
 
 /* Tables (full width inside scrollable wrapper) */
 #a .tw{width:100%;max-width:100%;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch;background:var(--surface);border-radius:14px;border:1px solid var(--line);box-shadow:0 2px 10px rgba(34,42,36,.04);margin-bottom:16px}
@@ -802,9 +813,10 @@ const resetDirty=()=>{formDirty=false};
 const markDirty=el=>{
   if(!el)return;
   if(el.closest&&el.closest('.mkt-modal-bg')){if(el.closest('#mk-ed-f,.tf-ed-form'))modalDirty=true;return}
-  if(el.closest&&el.closest('.flt-bar'))return;
+  if(el.closest&&el.closest('.flt-bar,.prod-bulk-bar'))return;
+  if(el.classList&&(el.classList.contains('p-chk')))return;
   const id=el.id||'';
-  if(/^(f-|pq-|m-q|m-cat|m-usg|m-tag|m-own|rep-m)/.test(id))return;
+  if(/^(f-|pq-|m-q|m-cat|m-usg|m-tag|m-own|rep-m|p-chk|p-all)/.test(id))return;
   if(el.closest&&el.closest('#v form'))formDirty=true;
 };
 document.addEventListener('input',e=>markDirty(e.target),true);
@@ -1548,7 +1560,7 @@ const V={
 prev(){
   ++viewTok;
   syncAdminUrl('prev',previewPath&&previewPath!=='/'?{pv:previewPath}:{});
-  const routes=[['/','Trang chủ'],['/san-pham','Sản phẩm'],['/bai-viet','Bài viết'],['/tu-van','Tư vấn'],['/gio-hang','Giỏ hàng'],['/tra-cuu','Tra cứu đơn']];
+  const routes=[['/','Trang chủ'],['/san-pham','Sản phẩm'],['/bai-viet','Bài viết'],['/tu-van','Tư vấn'],['/gio-hang','Giỏ hàng'],['/tra-cuu','Đơn hàng']];
   $('#v').innerHTML=`<div class="pv-box">
     <div class="pv-tb">
       <b>Chế độ xem trước giao diện khách hàng</b>
@@ -2973,7 +2985,7 @@ async prod(editId){
     }catch(x){toast(x.message,'err')}
   };
 
-  const BULK=canCreate?`<div class="bulk-box"><div class="bulk-top"><label>Thêm hàng loạt từ file Excel (.xlsx, .xls, .csv)<input type="file" id="bf" accept=".xlsx,.xls,.csv"></label><div id="bo"></div></div><div class="bulk-note">Hàng đầu là tiêu đề: Mã, Tên, Danh mục, Loại giá (Giá cụ thể hoặc Liên hệ), Giá bán, Giá khuyến mãi, Mô tả ngắn, Ảnh (https), Slug (có thể bỏ trống). Ảnh được tự động căn chỉnh phù hợp khi hiển thị. Tối đa 500 dòng.</div></div>`:'';
+  const BULK=canCreate?`<div class="bulk-box"><div class="bulk-top"><label>Thêm hàng loạt từ file Excel (.xlsx, .xls, .csv)<input type="file" id="bf" accept=".xlsx,.xls,.csv"></label><div class="bulk-acts"><button type="button" class="g" id="bf-tpl">Tải file Excel mẫu (.xlsx)</button></div></div><div id="bo"></div><div class="bulk-note">Sheet 1 là mẫu nhập liệu với các cột: <b>Mã</b>, <b>Tên</b>, <b>Danh mục</b>, <b>Loại giá</b> (<i>Giá cụ thể</i> hoặc <i>Liên hệ</i>), <b>Giá bán</b>, <b>Giá khuyến mãi</b>, <b>Mô tả ngắn</b>, <b>Ảnh (https)</b>, <b>Slug</b> (có thể bỏ trống). File mẫu có kèm các sheet tra cứu mã sản phẩm hiện có theo từng danh mục để tránh trùng mã. Tối đa 500 dòng.</div></div>`:'';
   const HM={'ma':'code','ma san pham':'code','ten':'name','ten san pham':'name','danh muc':'category','loai gia':'price_mode','gia':'price','gia ban':'price','gia khuyen mai':'sale_price','mo ta ngan':'short_desc','anh':'image','hinh anh':'image','slug':'slug'};
 
   const flt=`<div class="flt-bar">
@@ -3015,8 +3027,21 @@ async prod(editId){
     </div>
   </div>`;
   const pgBotBar=totalPages>1?buildPagerHtml(false):'';
+  const isTrash=!!prodFilter.deleted;
+  const bulkBar=canDelete?`<div class="prod-bulk-bar">
+    <div class="prod-bulk-info" id="p-sel-lbl">Tick chọn sản phẩm để thao tác hàng loạt</div>
+    <div class="prod-bulk-acts">
+      ${isTrash
+        ?`<button type="button" id="p-res-sel" disabled>Khôi phục đã chọn (<span class="p-sel-cnt">0</span>)</button>
+          <button type="button" class="dg" id="p-hdel-sel" disabled>Xóa vĩnh viễn đã chọn (<span class="p-sel-cnt">0</span>)</button>
+          <button type="button" class="g dg-out" id="p-hdel-all" ${total===0?'disabled':''}>Xóa toàn bộ thùng rác</button>`
+        :`<button type="button" class="dg" id="p-del-sel" disabled>Xóa đã chọn (<span class="p-sel-cnt">0</span>)</button>
+          <button type="button" class="g dg-out" id="p-del-all" ${total===0?'disabled':''}>Xóa toàn bộ sản phẩm</button>`}
+    </div>
+  </div>`:'';
 
-  $('#v').innerHTML=`${pageHd('Quản lý sản phẩm','Thêm, sửa sản phẩm, thuộc tính hoa/giỏ trái cây, SEO, tồn kho và xóa mềm.')}`+BULK+(canCreate?prodFormHtml({},false):'')+flt+pgTopBar+`<div class="tw"><table><thead><tr><th>Ảnh</th><th class="col-title-wide">Mã / Tên</th><th>Giá</th><th>Kho / Trạng thái</th><th class="col-act">Thao tác</th></tr></thead><tbody>${ps.map(x=>`<tr data-id="${x.id}">
+  $('#v').innerHTML=`${pageHd('Quản lý sản phẩm','Thêm, sửa sản phẩm, thuộc tính hoa/giỏ trái cây, SEO, tồn kho và xóa mềm.')}`+BULK+(canCreate?prodFormHtml({},false):'')+flt+pgTopBar+bulkBar+`<div class="tw"><table><thead><tr>${canDelete?'<th class="col-chk"><input type="checkbox" id="p-chk-all" title="Chọn tất cả trang này" aria-label="Chọn tất cả sản phẩm trên trang này"></th>':''}<th>Ảnh</th><th class="col-title-wide">Mã / Tên</th><th>Giá</th><th>Kho / Trạng thái</th><th class="col-act">Thao tác</th></tr></thead><tbody>${ps.map(x=>`<tr data-id="${x.id}">
+    ${canDelete?`<td class="col-chk"><input type="checkbox" class="p-chk" value="${x.id}" aria-label="Chọn sản phẩm ${esc(x.code)}"></td>`:''}
     <td>${x.image?`<img src="${esc(x.image)}" alt="" style="width:54px;aspect-ratio:5/4;object-fit:cover;border-radius:6px;background:#f4efe8">`:'—'}</td>
     <td class="col-title-wide"><b>${esc(x.code)}</b> · ${esc(x.name)}${x.seo_title?'<br><small>SEO ✓</small>':''}</td>
     <td>${x.price_mode==='fixed'?(x.sale_price>0&&x.sale_price<x.price?`<b>${x.sale_price.toLocaleString('vi-VN')}đ</b><br><s style="color:var(--mut);font-size:12px">${x.price.toLocaleString('vi-VN')}đ</s>`:`<b>${x.price.toLocaleString('vi-VN')}đ</b>`):'<span class="bd mut">Liên hệ</span>'}</td>
@@ -3029,10 +3054,218 @@ async prod(editId){
           <button class="g" data-pv="${esc(x.slug)}">Xem trước</button>
           ${canDelete?`<button class="g" data-x="${x.id}">Xóa</button>`:''}`}
     </div></td>
-  </tr>`).join('')||'<tr><td colspan="5">Chưa có sản phẩm phù hợp.</td></tr>'}</tbody></table></div>`+pgBotBar;
+  </tr>`).join('')||`<tr><td colspan="${canDelete?6:5}">Chưa có sản phẩm phù hợp.</td></tr>`}</tbody></table></div>`+pgBotBar;
 
   if($('#bf'))$('#bf').onchange=async e=>{const f=e.target.files[0],o=$('#bo');if(!f)return;o.textContent='Đang đọc file...';if(!window.XLSX)await loadXlsx().catch(()=>null);if(!window.XLSX){o.textContent='';toast('Không tải được thư viện đọc Excel. Hãy kiểm tra kết nối mạng.','err');return}try{const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(r=>{const x={};for(const k in r)if(HM[norm(k)])x[HM[norm(k)]]=r[k];if(x.image)x.image=normImgClient(x.image);return x});if(!rows.length)throw new Error('File không có dữ liệu');const d=await call('/api/admin/products/bulk','POST',{rows});o.innerHTML=d.errors.length?'<span class="e">'+d.errors.map(esc).join('<br>')+'</span>':'';toast(`Đã thêm ${d.created}/${rows.length} sản phẩm!`,d.errors.length&&!d.created?'err':'ok');if(d.created)setTimeout(()=>V.prod(),1600)}catch(x){o.textContent='';toast(x.message,'err')}};
+  if($('#bf-tpl'))$('#bf-tpl').onclick=async()=>{
+    const btn=$('#bf-tpl');
+    btn.disabled=true;
+    const prevTxt=btn.textContent;
+    btn.textContent='Đang tạo file mẫu...';
+    try{
+      if(!window.XLSX)await loadXlsx();
+      const firstPage=await call('/api/admin/products?limit=100&page=1&paginated=1&deleted=all');
+      const allProds=[...(firstPage.items||[])];
+      const totAll=Number(firstPage.total||allProds.length);
+      const totPgs=Math.ceil(totAll/100);
+      if(totPgs>1){
+        const more=await Promise.all(Array.from({length:totPgs-1},(_,i)=>call(`/api/admin/products?limit=100&page=${i+2}&paginated=1&deleted=all`)));
+        more.forEach(r=>{if(Array.isArray(r?.items))allProds.push(...r.items)});
+      }
+      const catMap=new Map(cats.map(c=>[Number(c.id),c.name]));
+      const usedCodes=new Set(allProds.map(p=>String(p.code||'').trim().toUpperCase()).filter(Boolean));
+      const catCodes=new Map();
+      allProds.forEach(p=>{
+        const cid=Number(p.category_id||0);
+        if(!catCodes.has(cid))catCodes.set(cid,[]);
+        catCodes.get(cid).push(p);
+      });
+      const fallbackPrefix=name=>{
+        const words=norm(name||'SP').replace(/[^a-z0-9\s]+/g,' ').trim().split(/\s+/).filter(Boolean);
+        const abbr=words.slice(0,3).map(w=>w[0]).join('').toUpperCase();
+        return (abbr||'SP').slice(0,4);
+      };
+      const suggestNextCode=(list,catName)=>{
+        const freq=new Map();
+        for(const p of list){
+          const c=String(p.code||'').trim().toUpperCase();
+          const m=/^([A-Z]{1,6})([-_\/]?)(\d+)$/.exec(c);
+          if(!m)continue;
+          const key=m[1]+'|'+m[2];
+          const cur=freq.get(key)||{prefix:m[1],sep:m[2],max:0,pad:m[3].length,cnt:0};
+          cur.cnt++;
+          cur.max=Math.max(cur.max,Number(m[3]));
+          cur.pad=Math.max(cur.pad,m[3].length);
+          freq.set(key,cur);
+        }
+        let best=null;
+        for(const v of freq.values())if(!best||v.cnt>best.cnt)best=v;
+        const prefix=best?best.prefix:fallbackPrefix(catName);
+        const sep=best?best.sep:'-';
+        const pad=best?Math.max(3,best.pad):3;
+        let num=best?best.max+1:1;
+        let cand=`${prefix}${sep}${String(num).padStart(pad,'0')}`;
+        while(usedCodes.has(cand.toUpperCase())){num++;cand=`${prefix}${sep}${String(num).padStart(pad,'0')}`}
+        return{prefix:best?`${prefix}${sep}...`:`${prefix}-...`,nextCode:cand};
+      };
+      const catSummaryRows=[];
+      const catSuggestions=[];
+      for(const c of cats){
+        const list=catCodes.get(Number(c.id))||[];
+        const {prefix,nextCode}=suggestNextCode(list,c.name);
+        usedCodes.add(nextCode.toUpperCase());
+        const codesList=list.map(p=>String(p.code||'').trim()).filter(Boolean).sort((a,b)=>a.localeCompare(b));
+        catSuggestions.push({cat:c.name,nextCode});
+        catSummaryRows.push({
+          'Danh mục':c.name,
+          'Số SP hiện có':list.length,
+          'Tiền tố mã':prefix,
+          'Mã gợi ý tiếp theo':nextCode,
+          'Các mã sản phẩm hiện có':codesList.join(', ')||'(Chưa có sản phẩm)'
+        });
+      }
+      const uncat=catCodes.get(0)||[];
+      if(uncat.length){
+        catSummaryRows.push({
+          'Danh mục':'(Chưa phân danh mục)',
+          'Số SP hiện có':uncat.length,
+          'Tiền tố mã':'—',
+          'Mã gợi ý tiếp theo':'—',
+          'Các mã sản phẩm hiện có':uncat.map(p=>String(p.code||'').trim()).filter(Boolean).join(', ')
+        });
+      }
+      const s1Cat1=catSuggestions[0]?.cat||'Hoa tươi';
+      const s1Code1=catSuggestions[0]?.nextCode||'HT-001';
+      const s1Cat2=catSuggestions[1]?.cat||s1Cat1;
+      const s1Code2=catSuggestions[1]?.nextCode||'SP-002';
+      const templateRows=[
+        {'Mã':s1Code1,'Tên':'Bó hoa mẫu nhập (thay tên SP của bạn)','Danh mục':s1Cat1,'Loại giá':'Giá cụ thể','Giá bán':650000,'Giá khuyến mãi':590000,'Mô tả ngắn':'Mô tả ngắn gọn về mẫu hoa/quà','Ảnh':'https://example.com/anh-san-pham.jpg','Slug':''},
+        {'Mã':s1Code2,'Tên':'Mẫu thiết kế theo yêu cầu (mẫu tham khảo)','Danh mục':s1Cat2,'Loại giá':'Liên hệ','Giá bán':'','Giá khuyến mãi':'','Mô tả ngắn':'Thiết kế theo tông màu và ngân sách riêng','Ảnh':'','Slug':''}
+      ];
+      const allCodeRows=[...allProds].sort((a,b)=>{
+        const ca=catMap.get(Number(a.category_id))||'zzz';
+        const cb=catMap.get(Number(b.category_id))||'zzz';
+        return ca.localeCompare(cb)||String(a.code||'').localeCompare(String(b.code||''));
+      }).map(p=>({
+        'Mã':p.code||'',
+        'Tên sản phẩm':p.name||'',
+        'Danh mục':catMap.get(Number(p.category_id))||'(Chưa phân danh mục)',
+        'Loại giá':p.price_mode==='fixed'?'Giá cụ thể':'Liên hệ',
+        'Giá bán':p.price_mode==='fixed'?(p.price||0):'',
+        'Giá khuyến mãi':p.price_mode==='fixed'?(p.sale_price||''):'',
+        'Trạng thái':p.deleted_at?'Thùng rác':(PST[p.status]||(p.visible?'Đang bán':'Đang ẩn')),
+        'Slug':p.slug||''
+      }));
+      const guideRows=[
+        {'Trường cột':'Mã','Bắt buộc':'Bắt buộc','Mô tả & định dạng':'Mã sản phẩm duy nhất (không trùng với các mã ở sheet Ma_SP_theo_danh_muc / Danh_sach_ma_SP).'},
+        {'Trường cột':'Tên','Bắt buộc':'Bắt buộc','Mô tả & định dạng':'Tên hiển thị của sản phẩm (tối đa 200 ký tự).'},
+        {'Trường cột':'Danh mục','Bắt buộc':'Nên điền','Mô tả & định dạng':'Điền đúng tên danh mục trên website: '+cats.map(c=>c.name).join(' | ')},
+        {'Trường cột':'Loại giá','Bắt buộc':'Bắt buộc','Mô tả & định dạng':'Nhập "Giá cụ thể" hoặc "Liên hệ".'},
+        {'Trường cột':'Giá bán','Bắt buộc':'Nếu Giá cụ thể','Mô tả & định dạng':'Số nguyên VNĐ (ví dụ: 650000). Để trống nếu Loại giá là "Liên hệ".'},
+        {'Trường cột':'Giá khuyến mãi','Bắt buộc':'Không bắt buộc','Mô tả & định dạng':'Số nguyên VNĐ nhỏ hơn Giá bán (ví dụ: 590000). Bỏ trống nếu không giảm giá.'},
+        {'Trường cột':'Mô tả ngắn','Bắt buộc':'Không bắt buộc','Mô tả & định dạng':'Mô tả tóm tắt hiển thị trên thẻ sản phẩm và đầu trang chi tiết.'},
+        {'Trường cột':'Ảnh','Bắt buộc':'Không bắt buộc','Mô tả & định dạng':'Đường dẫn ảnh https:// hoặc /assets/... (tự động căn chỉnh khung 5:4).'},
+        {'Trường cột':'Slug','Bắt buộc':'Không bắt buộc','Mô tả & định dạng':'Có thể bỏ trống, hệ thống tự tạo đường dẫn SEO từ Tên sản phẩm.'}
+      ];
+
+      const wb=XLSX.utils.book_new();
+      const wsTpl=XLSX.utils.json_to_sheet(templateRows);
+      wsTpl['!cols']=[{wch:14},{wch:36},{wch:22},{wch:14},{wch:14},{wch:16},{wch:38},{wch:36},{wch:24}];
+      XLSX.utils.book_append_sheet(wb,wsTpl,'Mau_nhap_san_pham');
+
+      const wsCat=XLSX.utils.json_to_sheet(catSummaryRows);
+      wsCat['!cols']=[{wch:26},{wch:14},{wch:16},{wch:20},{wch:70}];
+      XLSX.utils.book_append_sheet(wb,wsCat,'Ma_SP_theo_danh_muc');
+
+      const wsCodes=XLSX.utils.json_to_sheet(allCodeRows.length?allCodeRows:[{'Mã':'','Tên sản phẩm':'Chưa có sản phẩm','Danh mục':'','Loại giá':'','Giá bán':'','Giá khuyến mãi':'','Trạng thái':'','Slug':''}]);
+      wsCodes['!cols']=[{wch:14},{wch:36},{wch:22},{wch:14},{wch:14},{wch:16},{wch:16},{wch:28}];
+      XLSX.utils.book_append_sheet(wb,wsCodes,'Danh_sach_ma_SP');
+
+      const wsGuide=XLSX.utils.json_to_sheet(guideRows);
+      wsGuide['!cols']=[{wch:18},{wch:16},{wch:84}];
+      XLSX.utils.book_append_sheet(wb,wsGuide,'Huong_dan_dien');
+
+      XLSX.writeFile(wb,'tflora-mau-nhap-san-pham.xlsx');
+      toast(`Đã tải file Excel mẫu (kèm ${allProds.length} mã SP hiện có)!`);
+    }catch(x){
+      toast(x.message||'Không tạo được file Excel mẫu','err');
+    }finally{
+      btn.disabled=false;
+      btn.textContent=prevTxt;
+    }
+  };
   if(canCreate&&$('#pf'))bindProdForm($('#pf').parentElement,{},false,null);
+
+  const selectedIds=new Set();
+  const syncProdSel=()=>{
+    if(!canDelete)return;
+    const chks=[...document.querySelectorAll('#v .p-chk')];
+    const allChk=$('#p-chk-all');
+    const checkedCount=selectedIds.size;
+    if(allChk){
+      allChk.checked=chks.length>0&&chks.every(c=>selectedIds.has(Number(c.value)));
+      allChk.indeterminate=chks.some(c=>selectedIds.has(Number(c.value)))&&!allChk.checked;
+    }
+    const lbl=$('#p-sel-lbl');
+    if(lbl)lbl.innerHTML=checkedCount?`Đã chọn <b>${checkedCount}</b> / ${chks.length} sản phẩm trên trang`:'Tick chọn sản phẩm để thao tác hàng loạt';
+    document.querySelectorAll('.p-sel-cnt').forEach(el=>el.textContent=String(checkedCount));
+    ['#p-del-sel','#p-res-sel','#p-hdel-sel'].forEach(sel=>{const b=$(sel);if(b)b.disabled=checkedCount===0});
+  };
+  const openDeleteAllModal=trashMode=>{
+    const bodyHtml=`<div class="confirm-box-warn">
+      <b>${trashMode?'Cảnh báo: Thao tác xóa vĩnh viễn toàn bộ thùng rác!':'Cảnh báo: Thao tác xóa toàn bộ sản phẩm!'}</b><br>
+      ${trashMode
+        ?`Hệ thống sẽ <b>xóa vĩnh viễn</b> tất cả <b>${total}</b> sản phẩm đang nằm trong thùng rác (những sản phẩm đã có lịch sử đơn hàng vẫn được giữ lại để bảo toàn dữ liệu).`
+        :`Tất cả <b>${total}</b> sản phẩm đang hoạt động sẽ bị chuyển vào <b>Thùng rác</b> và ngừng hiển thị trên website khách hàng.`}
+    </div>
+    <p style="margin:0 0 12px;font-size:13.5px;color:var(--mut);line-height:1.5">Để tránh thao tác nhầm ngoài ý muốn, vui lòng tick xác nhận ở bước dưới đây trước khi tiếp tục.</p>
+    <label class="rem-row" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--stone)"><input type="checkbox" id="p-all-ack"><span><b>Tôi hiểu rõ hậu quả và chắc chắn muốn ${trashMode?'xóa vĩnh viễn toàn bộ thùng rác':'xóa toàn bộ sản phẩm'}.</b></span></label>`;
+    const ftHtml=`<button type="button" class="g mkt-mx">Hủy bỏ</button><button type="button" class="dg" id="p-all-go" disabled>${trashMode?'Xác nhận xóa vĩnh viễn toàn bộ':'Xác nhận xóa toàn bộ'}</button>`;
+    const wrap=openMktModal(trashMode?'Xác nhận bước 2: Xóa toàn bộ thùng rác':'Xác nhận bước 2: Xóa toàn bộ sản phẩm',bodyHtml,ftHtml);
+    const ack=wrap.querySelector('#p-all-ack'),goBtn=wrap.querySelector('#p-all-go');
+    ack.onchange=()=>{goBtn.disabled=!ack.checked};
+    goBtn.onclick=async()=>{
+      if(!ack.checked)return;
+      goBtn.disabled=true;
+      goBtn.textContent='Đang xử lý...';
+      try{
+        const d=await call('/api/admin/products/bulk-delete','POST',{all:true,hard:trashMode,scope:trashMode?'trash':'active',confirm_all:true});
+        wrap.remove();
+        resetDirty();
+        await V.prod();
+        if(trashMode){
+          toast(`Đã xóa vĩnh viễn ${d.count||0} sản phẩm${d.skipped_with_orders?` (giữ lại ${d.skipped_with_orders} SP đã có đơn hàng)`:''}!`);
+        }else{
+          toast(`Đã chuyển toàn bộ ${d.count||0} sản phẩm vào thùng rác!`);
+        }
+      }catch(x){
+        toast(x.message,'err');
+        goBtn.disabled=!ack.checked;
+        goBtn.textContent=trashMode?'Xác nhận xóa vĩnh viễn toàn bộ':'Xác nhận xóa toàn bộ';
+      }
+    };
+  };
+  if($('#p-chk-all'))$('#p-chk-all').onchange=e=>{
+    const on=e.target.checked;
+    document.querySelectorAll('#v .p-chk').forEach(c=>{c.checked=on;const id=Number(c.value);if(on)selectedIds.add(id);else selectedIds.delete(id)});
+    syncProdSel();
+  };
+  if($('#p-del-sel'))$('#p-del-sel').onclick=async()=>{
+    const ids=[...selectedIds];if(!ids.length)return;
+    if(!(await askConfirm(`Chuyển ${ids.length} sản phẩm đã chọn vào thùng rác (xóa mềm)?`,{title:'Xác nhận xóa nhiều sản phẩm',okText:`Xóa ${ids.length} sản phẩm`,danger:true})))return;
+    try{const d=await call('/api/admin/products/bulk-delete','POST',{ids,hard:false});resetDirty();await V.prod();toast(`Đã chuyển ${d.count||0} sản phẩm vào thùng rác!`)}catch(x){toast(x.message,'err')}
+  };
+  if($('#p-res-sel'))$('#p-res-sel').onclick=async()=>{
+    const ids=[...selectedIds];if(!ids.length)return;
+    try{const d=await call('/api/admin/products/bulk-restore','POST',{ids});resetDirty();await V.prod();toast(`Đã khôi phục ${d.count||0} sản phẩm!`)}catch(x){toast(x.message,'err')}
+  };
+  if($('#p-hdel-sel'))$('#p-hdel-sel').onclick=async()=>{
+    const ids=[...selectedIds];if(!ids.length)return;
+    if(!(await askConfirm(`Xóa vĩnh viễn ${ids.length} sản phẩm đã chọn (những SP đã có lịch sử đơn hàng sẽ được giữ lại)?`,{title:'Xác nhận xóa vĩnh viễn',okText:`Xóa vĩnh viễn (${ids.length})`,danger:true})))return;
+    try{const d=await call('/api/admin/products/bulk-delete','POST',{ids,hard:true});resetDirty();await V.prod();toast(`Đã xóa vĩnh viễn ${d.count||0} sản phẩm${d.skipped_with_orders?` (giữ lại ${d.skipped_with_orders} SP đã có đơn hàng)`:''}!`)}catch(x){toast(x.message,'err')}
+  };
+  if($('#p-del-all'))$('#p-del-all').onclick=()=>openDeleteAllModal(false);
+  if($('#p-hdel-all'))$('#p-hdel-all').onclick=()=>openDeleteAllModal(true);
 
   const applyFilter=async()=>{if(!(await confirmDiscard()))return;prodFilter={q:$('#f-q').value.trim(),cat:$('#f-cat').value,status:$('#f-st').value,deleted:$('#f-del').checked?'1':'',page:1,limit:curLim};V.prod()};
   $('#f-go').onclick=applyFilter;
@@ -3046,7 +3279,14 @@ async prod(editId){
     await V.prod();
   };
   $('#v').onchange=async e=>{
-    const cb=e.target;if(cb.dataset.sw!=='prod')return;
+    const cb=e.target;
+    if(cb.classList&&cb.classList.contains('p-chk')){
+      const id=Number(cb.value);
+      if(cb.checked)selectedIds.add(id);else selectedIds.delete(id);
+      syncProdSel();
+      return;
+    }
+    if(cb.dataset.sw!=='prod')return;
     const tr=cb.closest('tr'),on=cb.checked;
     try{await call('/api/admin/products/'+tr.dataset.id,'PATCH',{visible:on?1:0});await V.prod();toast('Đã cập nhật hiển thị sản phẩm!')}
     catch(x){cb.checked=!on;toast(x.message,'err')}

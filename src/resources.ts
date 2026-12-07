@@ -245,6 +245,124 @@ export async function handleResourceRoutes(
     }
   }
 
+  if (sub === '/products/bulk-delete' && m === 'POST') {
+    await requirePerm('products.delete', 'products:delete');
+    const b = await body(req);
+    const isAll = Boolean(b.all);
+    const isHard = Boolean(b.hard);
+
+    if (isAll) {
+      if (b.confirm_all !== true) {
+        return bad('Thao tác xóa toàn bộ sản phẩm yêu cầu xác nhận đầy đủ', 400);
+      }
+      const scope = s(b.scope, 20) || (isHard ? 'trash' : 'active');
+      if (isHard) {
+        const whereSql = scope === 'all' ? '' : scope === 'active' ? "WHERE COALESCE(deleted_at,'')=''" : "WHERE COALESCE(deleted_at,'')!=''";
+        const targetRows = (await db.prepare(`SELECT id FROM products ${whereSql}`).all<{ id: number }>()).results;
+        const targetIds = targetRows.map((r) => Number(r.id)).filter((id) => id > 0);
+        if (!targetIds.length) return J({ ok: true, count: 0, skipped_with_orders: 0 });
+
+        const refRows = (await db.prepare('SELECT DISTINCT product_id FROM order_items WHERE product_id IS NOT NULL').all<{ product_id: number }>()).results;
+        const refSet = new Set(refRows.map((r) => Number(r.product_id)));
+        const deletable = targetIds.filter((id) => !refSet.has(id));
+        const skipped = targetIds.length - deletable.length;
+
+        let deletedCount = 0;
+        for (let i = 0; i < deletable.length; i += 80) {
+          const chunk = deletable.slice(i, i + 80);
+          const res = await db
+            .prepare(`DELETE FROM products WHERE id IN (${chunk.map(() => '?').join(',')})`)
+            .bind(...chunk)
+            .run();
+          deletedCount += Number(res.meta?.changes || 0);
+        }
+        await record('product.bulk_hard_delete', `all=1,scope=${scope},deleted=${deletedCount},skipped=${skipped}`);
+        return J({ ok: true, count: deletedCount, skipped_with_orders: skipped });
+      }
+
+      const res = await db
+        .prepare("UPDATE products SET deleted_at=?, visible=0, status='hidden' WHERE COALESCE(deleted_at,'')=''")
+        .bind(nowVN())
+        .run();
+      const count = Number(res.meta?.changes || 0);
+      await record('product.bulk_soft_delete', `all=1,count=${count}`);
+      return J({ ok: true, count, skipped_with_orders: 0 });
+    }
+
+    const ids = Array.isArray(b.ids)
+      ? [...new Set(b.ids.map((x: unknown) => n(x)).filter((x: number) => x > 0))].slice(0, 500)
+      : [];
+    if (!ids.length) return bad('Chưa chọn sản phẩm nào');
+
+    if (isHard) {
+      let deletedCount = 0;
+      let skipped = 0;
+      for (let i = 0; i < ids.length; i += 80) {
+        const chunk = ids.slice(i, i + 80);
+        const refRows = (
+          await db
+            .prepare(`SELECT DISTINCT product_id FROM order_items WHERE product_id IN (${chunk.map(() => '?').join(',')})`)
+            .bind(...chunk)
+            .all<{ product_id: number }>()
+        ).results;
+        const refSet = new Set(refRows.map((r) => Number(r.product_id)));
+        const deletable = chunk.filter((id) => !refSet.has(id));
+        skipped += chunk.length - deletable.length;
+        if (deletable.length) {
+          const res = await db
+            .prepare(`DELETE FROM products WHERE id IN (${deletable.map(() => '?').join(',')})`)
+            .bind(...deletable)
+            .run();
+          deletedCount += Number(res.meta?.changes || 0);
+        }
+      }
+      await record('product.bulk_hard_delete', `ids=${ids.length},deleted=${deletedCount},skipped=${skipped}`);
+      return J({ ok: true, count: deletedCount, skipped_with_orders: skipped });
+    }
+
+    const stamp = nowVN();
+    let count = 0;
+    for (let i = 0; i < ids.length; i += 80) {
+      const chunk = ids.slice(i, i + 80);
+      const res = await db
+        .prepare(`UPDATE products SET deleted_at=?, visible=0, status='hidden' WHERE id IN (${chunk.map(() => '?').join(',')}) AND COALESCE(deleted_at,'')=''`)
+        .bind(stamp, ...chunk)
+        .run();
+      count += Number(res.meta?.changes || 0);
+    }
+    await record('product.bulk_soft_delete', `ids=${ids.length},count=${count}`);
+    return J({ ok: true, count, skipped_with_orders: 0 });
+  }
+
+  if (sub === '/products/bulk-restore' && m === 'POST') {
+    await requirePerm('products.delete', 'products:delete');
+    const b = await body(req);
+    if (b.all) {
+      if (b.confirm_all !== true) return bad('Thao tác khôi phục toàn bộ yêu cầu xác nhận đầy đủ', 400);
+      const res = await db
+        .prepare("UPDATE products SET deleted_at='', visible=1, status='selling' WHERE COALESCE(deleted_at,'')!=''")
+        .run();
+      const count = Number(res.meta?.changes || 0);
+      await record('product.bulk_restore', `all=1,count=${count}`);
+      return J({ ok: true, count });
+    }
+    const ids = Array.isArray(b.ids)
+      ? [...new Set(b.ids.map((x: unknown) => n(x)).filter((x: number) => x > 0))].slice(0, 500)
+      : [];
+    if (!ids.length) return bad('Chưa chọn sản phẩm nào');
+    let count = 0;
+    for (let i = 0; i < ids.length; i += 80) {
+      const chunk = ids.slice(i, i + 80);
+      const res = await db
+        .prepare(`UPDATE products SET deleted_at='', visible=1, status='selling' WHERE id IN (${chunk.map(() => '?').join(',')}) AND COALESCE(deleted_at,'')!=''`)
+        .bind(...chunk)
+        .run();
+      count += Number(res.meta?.changes || 0);
+    }
+    await record('product.bulk_restore', `ids=${ids.length},count=${count}`);
+    return J({ ok: true, count });
+  }
+
   if ((mm = /^\/products\/(\d+)$/.exec(sub))) {
     const id = +mm[1];
     if (m === 'GET') {
