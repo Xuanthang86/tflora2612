@@ -71,27 +71,6 @@ function computeNextRetryAt(retryCount: number): string {
   return d.toISOString().slice(0, 16).replace('T', ' ');
 }
 
-async function syncGoogleSheetCatalogFully(env: Env): Promise<Row> {
-  let offset = 0;
-  let totalSynced = 0;
-  let imageFailures = 0;
-  let rounds = 0;
-  while (rounds < 100) {
-    const result = await syncGoogleSheetCatalog(env, '', offset);
-    if (!result.ok) throw new Error(String(result.error || 'Google Sheets synchronization failed.'));
-    totalSynced += Number(result.synced || 0);
-    imageFailures += Number(result.image_failures || 0);
-    if (!result.has_more) {
-      return { ok: true, total_synced: totalSynced, image_failures: imageFailures, rounds: rounds + 1, total_products: Number(result.total_products || totalSynced) };
-    }
-    const nextOffset = Number(result.next_offset);
-    if (!Number.isFinite(nextOffset) || nextOffset <= offset) throw new Error('Google Sheets pagination cursor did not advance; synchronization stopped safely.');
-    offset = nextOffset;
-    rounds++;
-  }
-  throw new Error('Google Sheets catalog exceeds the automatic synchronization limit of 800 products. No weekly plan was generated; split the catalog or synchronize it in smaller batches.');
-}
-
 async function verifyImageReachable(
   env: Env,
   imgUrl: string,
@@ -617,9 +596,10 @@ export async function runMarketingCron(
       } else if (!env.GEMINI_API_KEY) {
         summary.weekly_plan_action = 'skipped:GEMINI_API_KEY_not_configured';
       } else {
-        const sheetSync = await syncGoogleSheetCatalogFully(env);
-        summary.google_sheets_sync = sheetSync;
-        await logMarketing(db, 0, 0, actor, 'cron.google_sheets_sync', 'ok', `Synced ${sheetSync.total_synced} products in ${sheetSync.rounds} batches; image_failures=${sheetSync.image_failures}`);
+        // Reuse the latest synchronized Google Sheets catalog. Full catalog/image
+        // synchronization runs separately so this scheduled Worker invocation stays
+        // within Cloudflare's subrequest budget.
+        await logMarketing(db, 0, 0, actor, 'cron.google_sheets_snapshot', 'ok', 'Using the latest active Google Sheets catalog snapshot.');
         const gen = await generateWeekly22PlanWithGemini(env, weekInfo);
         if (gen.ok && gen.items?.length === 22) {
           const res = await db
@@ -1097,15 +1077,19 @@ export async function handleMarketingRoutes(
       }
     }
 
-    let sheetSync: Row;
-    try {
-      sheetSync = await syncGoogleSheetCatalogFully(env);
-      await logMarketing(db, Number(existing?.id || 0), 0, actorLabel, 'plan.google_sheets_sync', 'ok', `Synced ${sheetSync.total_synced} products in ${sheetSync.rounds} batches; image_failures=${sheetSync.image_failures}`);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      await logMarketing(db, Number(existing?.id || 0), 0, actorLabel, 'plan.google_sheets_sync', 'error', message);
-      return J({ error: message, code: 'SHEET_SYNC_FAILED' }, 502);
-    }
+    // Use the latest catalog already synchronized by the dedicated Google Sheets action.
+    // Do not re-read hundreds of product images/rows inside this Gemini request: that can
+    // exceed Cloudflare's per-invocation subrequest budget. The generator validates the
+    // active catalog and refuses to create products when fewer than five valid rows exist.
+    await logMarketing(
+      db,
+      Number(existing?.id || 0),
+      0,
+      actorLabel,
+      'plan.google_sheets_snapshot',
+      'ok',
+      'Using the latest active Google Sheets catalog snapshot; synchronize Sheets separately before generating if the source has changed.'
+    );
     const gen = await generateWeekly22PlanWithGemini(env, weekInfo, s(b.focus_note, 400));
     if (!gen.ok || !gen.items?.length) {
       await logMarketing(db, existing?.id || 0, 0, actorLabel, 'plan.generate_gemini', 'error', gen.error || 'Gemini failed');
