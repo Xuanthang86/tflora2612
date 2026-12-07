@@ -126,7 +126,7 @@ const EXCLUDED_MARKETING_MEDIA_TEXT = /\\b(banner|cover|logo|partner|doi tac|thu
 
 /** Only real shop/product imagery may be selected for marketing content. */
 export function isMarketingMediaEligible(media: Row): boolean {
-  if (!media || !media.url) return false;
+  if (!media || !media.url || Number(media.is_owner_photo ?? 1) !== 1) return false;
   const role = s(media.usage_type, 40).toLowerCase();
   if (EXCLUDED_MARKETING_MEDIA_ROLES.has(role)) return false;
   const descriptive = [media.filename, media.alt, media.caption, media.tags, media.keywords]
@@ -157,7 +157,7 @@ export function selectOwnerMedia(
   }
 
   if (catId) {
-    const t1 = ownerPhotos.filter((m) => Number(m.category_id) === Number(catId));
+    const t1 = ownerPhotos.filter((m) => Number(m.category_id) === Number(catId) && (m.usage_type === usage || m.usage_type === 'general'));
     if (t1.length) return { url: String(t1[offset % t1.length].url), warning: '' };
   }
 
