@@ -77,10 +77,21 @@ export const vnParts = () => {
 
 export const nowVN = () => vnParts().stamp;
 
-const EPHEMERAL_ORD_KEY = rnd(32);
+let ephemeralOrdKey = '';
 
 export async function signOrderDraftToken(env: Env, code: string, phone: string): Promise<string> {
-  const secret = String((env as any).SESSION_SECRET || (env as any).CRON_SECRET || EPHEMERAL_ORD_KEY);
+  const envObj = env as unknown as Record<string, unknown>;
+  let secret = String(
+    envObj.SESSION_SECRET ||
+      envObj.CRON_SECRET ||
+      envObj.MARKETING_CRON_SECRET ||
+      envObj.SETUP_TOKEN ||
+      ''
+  );
+  if (!secret) {
+    if (!ephemeralOrdKey) ephemeralOrdKey = rnd(32);
+    secret = ephemeralOrdKey;
+  }
   const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', k, enc.encode(`${code}:${phone}`));
   return hex(sig).slice(0, 32);
