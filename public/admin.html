@@ -3547,6 +3547,12 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         nextPayload.link_path=fd.get('link_path')||'/san-pham';
       }
       const imVal=String(fd.get('image_url')||'').trim();
+      const finalTitle=String(fd.get('title')||'').trim();
+      if(isProd&&/^(mẫu sản phẩm|sản phẩm mẫu)\b/i.test(finalTitle)){
+        toast('Tên này vẫn là tên mẫu nội bộ. Hãy nhập tên sản phẩm thực tế trước khi lưu/duyệt.','err');
+        f.querySelector('[name=title]')?.focus();
+        return;
+      }
       const bodyObj={
         title:fd.get('title'),
         slug:fd.get('slug'),
