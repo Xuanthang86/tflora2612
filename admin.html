@@ -384,7 +384,36 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 /* AI Marketing & Media Picker & Confirm Modals */
 #a .mkt-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 #a .mkt-tabs button.on{background:var(--leaf-d);color:#fff}
-#a .mkt-prov{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr));gap:10px;margin-bottom:16px}
+#a .mkt-prov{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:10px;margin-bottom:16px}
+#a .mkt-prov.mkt-prov-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:1180px){#a .mkt-prov.mkt-prov-5{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){#a .mkt-prov.mkt-prov-5{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){#a .mkt-prov.mkt-prov-5{grid-template-columns:1fr}}
+#a #mk-gen-f{grid-template-columns:minmax(150px,.85fr) minmax(280px,1.9fr) minmax(260px,1.35fr);align-items:end}
+#a #mk-gen-f>label{align-self:stretch;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+#a #mk-gen-f .mk-model-row{display:flex;gap:8px;align-items:center;width:100%}
+#a #mk-gen-f .mk-model-row select{flex:1 1 auto;min-width:0}
+#a #mk-gen-f .mk-model-row button{flex-shrink:0}
+@media(max-width:1080px){
+  #a #mk-gen-f{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #a #mk-gen-f>.mk-focus-lbl{grid-column:1/-1}
+}
+@media(max-width:640px){
+  #a #mk-gen-f{grid-template-columns:1fr}
+  #a #mk-gen-f>.mk-focus-lbl{grid-column:auto}
+}
+#a .rep-bar{justify-content:space-between;gap:10px 14px}
+#a .rep-bar-main,#a .rep-bar-exp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+#a .rep-bar-main label{display:inline-flex;flex-direction:row;align-items:center;gap:8px;margin:0;white-space:nowrap;flex-shrink:0}
+#a .rep-bar-main input[type=month]{width:auto;min-width:175px;flex:0 1 auto}
+#a .rep-bar-exp{margin-left:auto}
+#a .rep-bar-exp-lbl{font-size:12.5px;font-weight:700;color:var(--mut);white-space:nowrap;margin-right:2px}
+@media(max-width:1180px){#a .rep-bar-exp{margin-left:0}}
+@media(max-width:640px){
+  #a .rep-bar-main,#a .rep-bar-exp{width:100%}
+  #a .rep-bar-main label{width:100%}
+  #a .rep-bar-main input[type=month]{flex:1 1 auto;min-width:0}
+}
 #a .mkt-prov-c{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 13px;display:grid;gap:6px;align-content:start;min-width:0;overflow:hidden}
 #a .mkt-prov-c .row{justify-content:space-between;align-items:flex-start;gap:6px}
 #a .mkt-prov-c .bd,#a .k-card .bd{white-space:normal;line-height:1.35;max-width:100%;overflow-wrap:anywhere;text-align:left}
@@ -473,6 +502,8 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .an-grid-2 .an-panel{margin-bottom:0}
 #a .an-panel-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #a .an-panel-hd h3{margin:0;font-family:'Playfair Display',Georgia,serif;font-size:17px;color:var(--leaf-d)}
+#a .an-go-btn{background:var(--leaf);color:#fff;border:1px solid var(--leaf);padding:6px 13px;font-size:12.5px;font-weight:700;border-radius:9px;box-shadow:0 2px 6px rgba(53,94,67,.24);display:inline-flex;align-items:center;gap:5px}
+#a .an-go-btn:hover{background:var(--leaf-d);border-color:var(--leaf-d);box-shadow:0 3px 10px rgba(37,70,48,.3)}
 #a .an-bar-list{display:grid;gap:10px}
 #a .an-bar-row{display:grid;gap:4px}
 #a .an-bar-top{display:flex;justify-content:space-between;gap:8px;font-size:13px}
@@ -487,8 +518,13 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .an-ins.good{background:#eef5f0;border-color:#c3d8c8;border-left-color:var(--leaf)}
 #a .an-ins.warn{background:#faf6ee;border-color:#e2d5bc;border-left-color:#9d7a3b}
 #a .an-ins.tip{background:#f4f7f4;border-color:#cedad1;border-left-color:#557a60}
-#a .an-mini-tbl{width:100%;min-width:0;border-collapse:collapse}
-#a .an-mini-tbl th,#a .an-mini-tbl td{padding:7px 8px;font-size:12.5px}
+#a .an-tbl-wrap{width:100%;min-width:0;overflow-x:auto}
+#a .an-mini-tbl{width:100%;min-width:0;border-collapse:collapse;table-layout:fixed}
+#a .an-mini-tbl th,#a .an-mini-tbl td{padding:7px 8px;font-size:12.5px;overflow-wrap:anywhere;word-break:break-word}
+#a .an-mini-tbl th:first-child,#a .an-mini-tbl td:first-child{padding-left:6px}
+#a .an-mini-tbl th:last-child,#a .an-mini-tbl td:last-child{padding-right:6px}
+#a .an-mini-tbl th.num,#a .an-mini-tbl td.num{text-align:right;white-space:nowrap}
+#a .an-path-code{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -2736,19 +2772,19 @@ async dash(optArg){
 
   <div class="an-grid-2">
     <div class="an-panel">
-      <div class="an-panel-hd"><h3>Sản phẩm được quan tâm nhiều</h3><button type="button" class="g" style="padding:5px 10px;font-size:12px" data-go="prod">Quản lý SP</button></div>
-      <table class="an-mini-tbl"><thead><tr><th>Sản phẩm</th><th>Lượt xem</th><th>Khách</th><th>Đã bán</th></tr></thead><tbody>${(an?.top_products||[]).map(p=>`<tr><td><b>${esc(p.code?p.code+' · ':'')}${esc(p.name||p.slug)}</b></td><td>${num(p.views)}</td><td>${num(p.visitors)}</td><td><b>${num(p.sold)}</b></td></tr>`).join('')||'<tr><td colspan="4">Chưa ghi nhận lượt xem chi tiết sản phẩm trong kỳ.</td></tr>'}</tbody></table>
+      <div class="an-panel-hd"><h3>Sản phẩm được quan tâm nhiều</h3><button type="button" class="an-go-btn" data-go="prod">Quản lý SP</button></div>
+      <div class="an-tbl-wrap"><table class="an-mini-tbl"><colgroup><col><col style="width:76px"><col style="width:62px"><col style="width:64px"></colgroup><thead><tr><th>Sản phẩm</th><th class="num">Lượt xem</th><th class="num">Khách</th><th class="num">Đã bán</th></tr></thead><tbody>${(an?.top_products||[]).map(p=>`<tr><td><b>${esc(p.code?p.code+' · ':'')}${esc(p.name||p.slug)}</b></td><td class="num">${num(p.views)}</td><td class="num">${num(p.visitors)}</td><td class="num"><b>${num(p.sold)}</b></td></tr>`).join('')||'<tr><td colspan="4">Chưa ghi nhận lượt xem chi tiết sản phẩm trong kỳ.</td></tr>'}</tbody></table></div>
     </div>
     <div class="an-panel">
       <div class="an-panel-hd"><h3>Từ khóa khách tìm kiếm trên web</h3></div>
-      <table class="an-mini-tbl"><thead><tr><th>Từ khóa</th><th>Lượt tìm</th><th>KQ TB</th><th>Trạng thái</th></tr></thead><tbody>${(an?.top_searches||[]).map(k=>`<tr><td><b>${esc(k.display_keyword)}</b></td><td>${num(k.searches)}</td><td>${k.avg_results}</td><td>${k.zero_hits>0?`<span class="bd warn">${num(k.zero_hits)} lần 0 KQ</span>`:'<span class="bd">Có SP khớp</span>'}</td></tr>`).join('')||'<tr><td colspan="4">Chưa ghi nhận từ khóa tìm kiếm trong kỳ.</td></tr>'}</tbody></table>
+      <div class="an-tbl-wrap"><table class="an-mini-tbl"><colgroup><col><col style="width:72px"><col style="width:58px"><col style="width:98px"></colgroup><thead><tr><th>Từ khóa</th><th class="num">Lượt tìm</th><th class="num">KQ TB</th><th>Trạng thái</th></tr></thead><tbody>${(an?.top_searches||[]).map(k=>`<tr><td><b>${esc(k.display_keyword)}</b></td><td class="num">${num(k.searches)}</td><td class="num">${k.avg_results}</td><td>${k.zero_hits>0?`<span class="bd warn">${num(k.zero_hits)} lần 0 KQ</span>`:'<span class="bd">Có SP khớp</span>'}</td></tr>`).join('')||'<tr><td colspan="4">Chưa ghi nhận từ khóa tìm kiếm trong kỳ.</td></tr>'}</tbody></table></div>
     </div>
   </div>
 
   <div class="an-grid-2">
     <div class="an-panel">
       <div class="an-panel-hd"><h3>Trang &amp; Danh mục xem nhiều</h3></div>
-      <table class="an-mini-tbl"><thead><tr><th>Đường dẫn</th><th>Nhóm</th><th>Lượt xem</th></tr></thead><tbody>${(an?.top_pages||[]).map(pg=>`<tr><td><code>${esc(pg.path)}</code></td><td>${esc(pg.route_group)}</td><td><b>${num(pg.views)}</b></td></tr>`).join('')||'<tr><td colspan="3">Chưa có dữ liệu trang.</td></tr>'}</tbody></table>
+      <div class="an-tbl-wrap"><table class="an-mini-tbl"><colgroup><col><col style="width:104px"><col style="width:78px"></colgroup><thead><tr><th>Đường dẫn</th><th>Nhóm</th><th class="num">Lượt xem</th></tr></thead><tbody>${(an?.top_pages||[]).map(pg=>`<tr><td><code class="an-path-code" title="${esc(pg.path)}">${esc(pg.path)}</code></td><td>${esc(pg.route_group)}</td><td class="num"><b>${num(pg.views)}</b></td></tr>`).join('')||'<tr><td colspan="3">Chưa có dữ liệu trang.</td></tr>'}</tbody></table></div>
     </div>
     <div class="an-panel">
       <div class="an-panel-hd"><h3>Sức khỏe SEO &amp; Nội dung cửa hàng</h3></div>
@@ -3372,7 +3408,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
   const renderProvBar=stOverview=>{
     if(!stOverview)return'';
     const prov=stOverview.providers||{};
-    return`<div class="mkt-prov">
+    return`<div class="mkt-prov mkt-prov-5">
     <div class="mkt-prov-c"><div class="row"><b>Gemini AI</b><span class="bd ${prov.gemini_configured?'':'mut'}">${prov.gemini_configured?'Đã kết nối':'Chưa cấu hình'}</span></div><small>Model: ${esc(prov.gemini_model||'gemini-4-hydrogen')}</small></div>
     <div class="mkt-prov-c"><div class="row"><b>Fanpage Organic</b><span class="bd ${prov.meta_configured?'':'mut'}">${prov.meta_configured?'Meta Graph v21.0':'Chưa kết nối'}</span></div><small>Chỉ đăng tự nhiên, chặn Ads/Boost</small></div>
     <div class="mkt-prov-c"><div class="row"><b>Google (GA4 / GSC)</b><span class="bd ${(prov.ga4_configured||prov.gsc_configured)?'':'mut'}">${prov.ga4_configured&&prov.gsc_configured?'GA4 + GSC OK':prov.ga4_configured?'Chỉ có GA4':prov.gsc_configured?'Chỉ có GSC':'Chưa kết nối'}</span></div><small>Auth: ${esc(prov.google_auth_method||'unconfigured')}</small></div>
@@ -3536,8 +3572,8 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
     $('#v').innerHTML=`${tabBar}${provBar}
     ${canW?`<form class="f" id="mk-gen-f">
       <label>${reqLbl('Tuần ISO (YYYY-Www)')}<input name="week_key" id="mk-wk" value="${esc(defWk)}" placeholder="2026-W49" required></label>
-      <label>Chủ đề / Từ khóa ưu tiên trong tuần (tùy chọn)<input name="focus_note" id="mk-focus" placeholder="Ví dụ: Hoa khai trương, giỏ nho mẫu đơn, chăm sóc lan hồ điệp"></label>
-      <label>Model Gemini AI${canGoogleEdit?`<div class="row"><select id="mk-model" style="flex:1"><option value="gemini-4-hydrogen" ${curModel==='gemini-4-hydrogen'?'selected':''}>gemini-4-hydrogen (Free ưu tiên)</option><option value="gemini-2.5-flash" ${curModel==='gemini-2.5-flash'?'selected':''}>gemini-2.5-flash</option><option value="gemini-2.5-flash-lite" ${curModel==='gemini-2.5-flash-lite'?'selected':''}>gemini-2.5-flash-lite</option></select><button type="button" class="g" id="mk-save-model">Lưu</button></div>`:`<input value="${esc(curModel)}" disabled>`}</label>
+      <label class="mk-focus-lbl">Chủ đề / Từ khóa ưu tiên trong tuần (tùy chọn)<input name="focus_note" id="mk-focus" placeholder="Ví dụ: Hoa khai trương, giỏ nho mẫu đơn, chăm sóc lan hồ điệp"></label>
+      <label>Model Gemini AI${canGoogleEdit?`<div class="mk-model-row"><select id="mk-model"><option value="gemini-4-hydrogen" ${curModel==='gemini-4-hydrogen'?'selected':''}>gemini-4-hydrogen (Free ưu tiên)</option><option value="gemini-2.5-flash" ${curModel==='gemini-2.5-flash'?'selected':''}>gemini-2.5-flash</option><option value="gemini-2.5-flash-lite" ${curModel==='gemini-2.5-flash-lite'?'selected':''}>gemini-2.5-flash-lite</option></select><button type="button" class="g" id="mk-save-model">Lưu</button></div>`:`<input value="${esc(curModel)}" disabled>`}</label>
       <div class="f-act">
         <button type="button" class="g mkt-act-btn" id="mk-btn-ai">Tạo 22 nội dung bằng Gemini AI</button>
         <button type="button" class="g" id="mk-btn-sk">Tạo khung nháp 22 mục thủ công</button>
@@ -3814,14 +3850,19 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
     };
 
     $('#v').innerHTML=`${tabBar}
-    <div class="flt-bar">
-      <label style="display:flex;align-items:center;gap:8px">Tháng:<input type="month" id="rep-m" value="${esc(curMonth)}" style="width:auto"></label>
-      <button type="button" id="rep-load" class="g">Xem báo cáo</button>
-      <button type="button" id="rep-gen" class="g mkt-act-btn">Tổng hợp số liệu</button>
-      <button type="button" id="rep-ai" class="g mkt-act-btn">Tổng hợp + Gemini AI</button>
-      <button type="button" id="rep-drv-csv" class="g">Drive CSV</button>
-      <button type="button" id="rep-drv-html" class="g">Drive HTML</button>
-      <button type="button" id="rep-drv-json" class="g">Drive JSON</button>
+    <div class="flt-bar rep-bar">
+      <div class="rep-bar-main">
+        <label>Tháng:<input type="month" id="rep-m" value="${esc(curMonth)}"></label>
+        <button type="button" id="rep-load" class="g">Xem báo cáo</button>
+        <button type="button" id="rep-gen" class="g mkt-act-btn">Tổng hợp số liệu</button>
+        <button type="button" id="rep-ai" class="g mkt-act-btn">Tổng hợp + Gemini AI</button>
+      </div>
+      <div class="rep-bar-exp">
+        <span class="rep-bar-exp-lbl">Xuất Drive:</span>
+        <button type="button" id="rep-drv-csv" class="g">CSV</button>
+        <button type="button" id="rep-drv-html" class="g">HTML</button>
+        <button type="button" id="rep-drv-json" class="g">JSON</button>
+      </div>
     </div>
     <div id="rep-body">${renderRep(latest)}</div>`;
     const runRep=async(gen,withAi,forceAi=false)=>{
