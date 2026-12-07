@@ -25,7 +25,7 @@ export const shaBytes = async (bytes: Uint8Array) => {
   copy.set(bytes);
   return hex(await crypto.subtle.digest('SHA-256', copy.buffer));
 };
-export const MEDIA_USAGE_TYPES = ['product', 'post', 'fanpage', 'banner', 'general'] as const;
+export const MEDIA_USAGE_TYPES = ['product', 'post', 'fanpage', 'banner', 'general', 'brand_logo', 'partner_logo', 'cover'] as const;
 export const rnd = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)).buffer);
 
 export async function pbkdf2(pw: string, salt: string) {
