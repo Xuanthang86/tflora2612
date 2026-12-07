@@ -1153,7 +1153,7 @@ const ikUpload=async(rawFile,opts={})=>{
   }
 };
 
-const USAGE_LABELS={general:'Chung',product:'Sản phẩm',post:'Bài viết website',fanpage:'Fanpage Facebook',banner:'Banner'};
+const USAGE_LABELS={general:'Chung (có thể dùng cho nội dung)',product:'Sản phẩm',post:'Bài viết website',fanpage:'Fanpage Facebook',banner:'Banner (không dùng cho bài)',brand_logo:'Logo thương hiệu (không dùng cho bài)',partner_logo:'Logo đối tác (không dùng cho bài)',cover:'Ảnh bìa (không dùng cho bài)'};
 const mdToHtml=raw=>{
   const lines=String(raw||'').replace(/\r\n/g,'\n').replace(/\\n/g,'\n').split('\n');
   let out='',inList=false;
@@ -3862,7 +3862,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       <div class="mkt-prov-c"><div class="row"><b>Search Console</b><span class="bd ${chk.search_console?.connected?'':'mut'}">${esc(chk.search_console?.status_label||'Chưa kiểm tra')}</span></div><small>Site: ${esc(c.gsc_site_url||'Chưa nhập')}</small></div>
       <div class="mkt-prov-c"><div class="row"><b>Google Drive Export</b><span class="bd ${chk.drive?.connected?'':'mut'}">${esc(chk.drive?.status_label||'Chưa kiểm tra')}</span></div><small>Folder: ${esc(c.drive_folder_id||'Chưa chọn')}</small></div>
       <div class="mkt-prov-c"><div class="row"><b>Google Sheets – nguồn sản phẩm</b><span class="bd ${c.sheets_spreadsheet_id?'':'mut'}">${c.sheets_spreadsheet_id?'Đã cấu hình':'Chưa cấu hình'}</span></div><small>${Number(c.sheets_product_count||0)} sản phẩm đã đồng bộ · ${c.sheets_last_sync_at?esc(fmtDateTimeVN(c.sheets_last_sync_at)):'Chưa đồng bộ'}</small></div>
-      <div class="mkt-prov-c"><div class="row"><b>Meta Fanpage</b><span class="bd ${meta.connected?'':'mut'}">${esc(meta.status_label||'Chưa kết nối')}</span></div><small>${meta.page_name?esc(meta.page_name)+' ('+Number(meta.fan_count||0)+' fans)':'Organic only'}</small></div>
+      <div class="mkt-prov-c"><div class="row"><b>Meta Fanpage</b><span class="bd ${meta.connected?'':'mut'}">${esc(meta.status_label||'Chưa kết nối')}</span></div><small>${meta.page_name?esc(meta.page_name)+' ('+Number(meta.fan_count||0)+' fans)':'Organic only'}${!meta.connected&&meta.error?`<br><span class="e">${esc(meta.status_code||'META_ERROR')}: ${esc(meta.error)}</span>`:''}${meta.missing_secrets?.length?`<br><span class="e">Thiếu Secrets: ${esc(meta.missing_secrets.join(', '))}</span>`:''}</small></div>
     </div>
     <form class="f" id="gg-cfg-f">
       <label>Google Cloud Project ID<input name="project_id" value="${esc(c.project_id||'')}" placeholder="t-flora-marketing" ${canGoogleEdit?'':'disabled'}></label>
