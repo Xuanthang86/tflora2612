@@ -39,6 +39,7 @@ import {
   getIsoWeekInfo,
   hydrateMarketingItem,
   isProductReadyToPublish,
+  isMarketingMediaEligible,
   ITEM_TYPES,
   logMarketing,
   normalizeMonthKey,
@@ -78,6 +79,21 @@ async function verifyImageReachable(
 ): Promise<{ ok: boolean; permanent?: boolean; transient?: boolean; error?: string }> {
   if (!imgUrl) return { ok: true };
   if (imgUrl.startsWith('data:image/')) return { ok: true };
+
+  // Fail closed for assets already registered as site banners, partner logos,
+  // or protected media roles. This also protects previously-created drafts.
+  try {
+    const [banner, partner, media] = await Promise.all([
+      env.DB.prepare('SELECT 1 AS found FROM banners WHERE image=? LIMIT 1').bind(imgUrl).first<Row>(),
+      env.DB.prepare('SELECT 1 AS found FROM partners WHERE logo=? LIMIT 1').bind(imgUrl).first<Row>(),
+      env.DB.prepare('SELECT url,filename,alt,caption,tags,keywords,usage_type,is_owner_photo FROM media WHERE url=? LIMIT 1').bind(imgUrl).first<Row>(),
+    ]);
+    if (banner) return { ok: false, permanent: true, error: 'Ảnh đang được sử dụng làm banner website; không được dùng cho sản phẩm/bài đăng Marketing.' };
+    if (partner) return { ok: false, permanent: true, error: 'Ảnh đang được sử dụng làm logo đối tác; không được dùng cho sản phẩm/bài đăng Marketing.' };
+    if (media && !isMarketingMediaEligible(media)) return { ok: false, permanent: true, error: 'Ảnh thuộc nhóm Banner/Logo/Ảnh bìa hoặc không được đánh dấu là ảnh cửa hàng hợp lệ. Hãy thay bằng ảnh sản phẩm thực tế trong Thư viện.' };
+  } catch (err) {
+    return { ok: false, transient: true, error: 'Không kiểm tra được quyền sử dụng ảnh trong thư viện: ' + (err instanceof Error ? err.message : String(err)) };
+  }
   if (imgUrl.startsWith('/assets/')) {
     try {
       const target = siteOrigin.replace(/\/+$/, '') + imgUrl;
