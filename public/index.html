@@ -463,10 +463,25 @@ footer{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);
 .chk-review-box{background:var(--stone);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:8px;font-size:14px;margin-bottom:14px}
 .chk-review-row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px dashed var(--line);padding-bottom:6px}
 .chk-review-row:last-child{border-bottom:0;padding-bottom:0}
-.vietqr-card{background:var(--surface);border:1.5px solid var(--leaf);border-radius:16px;padding:22px;display:grid;gap:14px;max-width:560px;margin:0 auto;text-align:center}
-.vietqr-img{width:min(280px,100%);margin:0 auto;border-radius:12px;border:1px solid var(--line);background:#fff;padding:8px}
-.vietqr-info{text-align:left;background:var(--stone);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:6px;font-size:13.5px}
+.vietqr-card{background:var(--surface);border:1.5px solid var(--leaf);border-radius:16px;padding:18px;display:grid;gap:12px;margin-top:14px;text-align:center}
+.vietqr-timer{display:inline-flex;align-items:center;justify-content:center;gap:6px;margin:0 auto;padding:6px 14px;border-radius:10px;background:#eef7f0;border:1px solid #b9dac1;color:var(--leaf-d);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.vietqr-timer.warn{background:#fff6e4;border-color:#e2b857;color:#724703}
+.vietqr-timer.expired{background:#fdf0f0;border-color:#e3a8a8;color:#9f2424}
+.vietqr-img{width:min(250px,100%);margin:0 auto;border-radius:12px;border:1px solid var(--line);background:#fff;padding:8px;transition:opacity .2s}
+.vietqr-img.expired{opacity:.35;filter:grayscale(1)}
+.vietqr-info{text-align:left;background:var(--stone);border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:grid;gap:4px;font-size:13.5px}
+.vietqr-copy-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 0;border-bottom:1px dashed var(--line)}
+.vietqr-copy-row:last-child{border-bottom:0;padding-bottom:2px}
+.vietqr-cp-btn{border:1px solid var(--line);background:var(--surface);color:var(--leaf-d);padding:4px 10px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}
+.vietqr-cp-btn:hover{border-color:var(--leaf);background:#eef4ef}
 .vietqr-paid{background:#eef7f0;border:1.5px solid var(--leaf);border-radius:16px;padding:24px;text-align:center;max-width:560px;margin:0 auto}
+.addr-wrap{position:relative;display:block}
+.addr-dd{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:45;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 28px rgba(18,26,21,.16);max-height:240px;overflow:auto;padding:4px;display:grid;gap:2px}
+.addr-dd[hidden]{display:none}
+.addr-opt{width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;border-radius:8px;cursor:pointer;display:grid;gap:2px;font-size:13.5px;color:var(--ink)}
+.addr-opt:hover,.addr-opt.act{background:#eef4ef;color:var(--leaf-d)}
+.addr-opt b{font-weight:600;line-height:1.35}
+.addr-opt small{font-size:12px;color:var(--mut);line-height:1.3}
 
 /* Compact Contact Modal for unpriced items */
 .cmodal-bg{position:fixed;inset:0;z-index:60;background:rgba(18,26,21,.52);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:16px}
@@ -820,17 +835,21 @@ document.addEventListener('click',e=>{
 });
 
 const vnNow=()=>{const d=new Date(Date.now()+7*3600000),pad=n=>String(n).padStart(2,'0');return{date:`${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`,hour:d.getUTCHours(),min:d.getUTCMinutes()}};
-const minHourTodayVN=()=>{const n=vnNow();return Math.ceil((n.hour*60+n.min+240)/60)};
+const vnNowMins=()=>{const n=vnNow();return n.hour*60+n.min};
+const isSameDayCutoffVN=()=>vnNowMins()>17*60+30;
+const minHourTodayVN=()=>Math.min(20,Math.max(8,Math.ceil((vnNowMins()+240)/60)));
 const buildTimeOpts=(dateVal)=>{
-  const vn=vnNow(),isToday=dateVal===vn.date,minH=isToday?Math.max(8,minHourTodayVN()):8;
-  if(isToday&&minH>=20)return{opts:[],note:'Hôm nay đã hết khung giờ nhận mới, vui lòng chọn từ ngày mai.'};
+  const vn=vnNow(),isToday=dateVal===vn.date;
+  if(isToday&&isSameDayCutoffVN())return{opts:[],note:'Hôm nay đã hết khung giờ nhận đơn mới, vui lòng chọn từ ngày mai.'};
+  const minH=isToday?minHourTodayVN():8;
   const opts=[];
   if(minH<=8)opts.push('Sáng (8h - 11h)');
   if(minH<=11)opts.push('Trưa (11h - 14h)');
   if(minH<=14)opts.push('Chiều (14h - 17h)');
   else if(minH<17)opts.push(`Chiều (${minH}h - 17h)`);
   if(minH<=17)opts.push('Tối (17h - 20h)');
-  else if(minH<20)opts.push(`Tối (${minH}h - 20h)`);
+  else if(minH<20)opts.push(`Tối (${minH}h - 21h)`);
+  else opts.push('Tối (20h - 21h30)');
   return{opts,note:isToday?`Nếu nhận hôm nay, chỉ chọn được khung giờ từ ${minH}h00 trở về sau.`:''};
 };
 const IC_CAL='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
@@ -935,7 +954,7 @@ function bindSchedule(form,dateName,timeId,noteId){
     const {opts,note}=buildTimeOpts(di.value);
     ti.innerHTML=opts.length
       ?`<option value="">Chọn khung giờ nhận</option>`+opts.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join('')
-      :`<option value="">Hôm nay đã hết giờ nhận</option>`;
+      :`<option value="">Hôm nay đã hết khung giờ nhận đơn mới</option>`;
     if(prev&&opts.includes(prev))ti.value=prev;
     if(nt)nt.textContent=note;
   };
@@ -948,8 +967,8 @@ function validateScheduleClient(dateVal,timeVal){
   const vn=vnNow();
   if(dateVal<vn.date)throw new Error('Không được chọn ngày nhận trước ngày hiện tại');
   if(dateVal===vn.date){
+    if(isSameDayCutoffVN())throw new Error('Hôm nay đã hết khung giờ nhận đơn mới, vui lòng chọn từ ngày mai.');
     const minH=minHourTodayVN();
-    if(minH>20)throw new Error('Hôm nay đã hết khung giờ nhận mới, vui lòng chọn từ ngày mai');
     if(timeVal){
       const m=/\b(\d{1,2})(?:[:hH](\d{2}))?/.exec(timeVal);
       if(m&&Number(m[1])<minH)throw new Error(`Nếu nhận hôm nay, vui lòng chọn giờ từ ${minH}h00 trở về sau`);
@@ -1877,7 +1896,7 @@ async cart(q='',tok=navToken){
             <div class="r2"><label><span class="lt">Họ tên người đặt<span class="req">*</span></span><input name="buyer_name" required placeholder="Nguyễn Văn A"></label><label><span class="lt">Số điện thoại<span class="req">*</span></span><input name="buyer_phone" inputmode="tel" required placeholder="Ví dụ: 0912345678"></label></div>
             <label><span class="lt">Email</span><input name="buyer_email" type="email"></label>
             <div class="r2"><label><span class="lt">Họ tên người nhận<span class="req">*</span></span><input name="rcv_name" required placeholder="Nguyễn Thị B"></label><label><span class="lt">Số điện thoại người nhận<span class="req">*</span></span><input name="rcv_phone" inputmode="tel" required placeholder="Ví dụ: 0912345678"></label></div>
-            <label><span class="lt">Địa chỉ giao hàng (số nhà, đường, phường/xã, tỉnh/thành phố)<span class="req">*</span></span><input name="rcv_address" required></label>
+            <label><span class="lt">Địa chỉ giao hàng (số nhà, đường, phường/xã, tỉnh/thành phố)<span class="req">*</span></span><span class="addr-wrap"><input name="rcv_address" id="of-addr" required autocomplete="off" placeholder="VD: 123 Lê Lợi, Phường Bến Thành, TP. Hồ Chí Minh"><span class="addr-dd" id="addr-dd" role="listbox" hidden></span></span></label>
             <div class="r2">
               <div><label><span class="lt">Giờ nhận</span><select name="deliver_time" id="of-time"><option value="">Chọn khung giờ nhận</option>${buildTimeOpts('').opts.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}</select></label><small id="of-time-note" style="color:var(--mut);font-size:12px"></small></div>
               <label><span class="lt">Ngày nhận</span>${vnDateField('deliver_date',vnNow().date)}</label>
@@ -1888,7 +1907,7 @@ async cart(q='',tok=navToken){
             <label><span class="lt">Chương trình khuyến mãi</span><select name="promo_id" id="of-promo">${applicablePromos.length?`<option value="">Tự động áp dụng ưu đãi tốt nhất đang diễn ra</option><option value="none">Không áp dụng chương trình khuyến mãi</option>${applicablePromos.map(x=>`<option value="${x.id}">${esc(promoOptLabel(x))}</option>`).join('')}`:`<option value="">Hiện chưa có chương trình khuyến mãi đang áp dụng</option>`}</select></label>
             <label><span class="lt">Phương thức thanh toán</span><select name="payment" id="of-pay">${pays.map(p=>`<option value="${p}">${p==='cod'?'Thanh toán khi nhận hàng':'Chuyển khoản ngân hàng'}</option>`).join('')}</select></label>
             <div id="pay-note-box"></div>
-            <button class="btn" id="of-sub">Xác nhận đặt hàng</button><div id="out"></div>
+            <button class="btn" id="of-sub">Kiểm tra và xác nhận thông tin</button><div id="out"></div>
           </form>
         </div>
         <div id="chk-rev-wrap" hidden></div>
@@ -1901,6 +1920,128 @@ async cart(q='',tok=navToken){
         <div id="chk-summary-body"></div>
       </div>
     </div>`;
+  const clearQrTimers=()=>{clearInterval(R.payPoll);clearInterval(R.qrTimer)};
+  let pendingBankOrder=null;
+  const returnToStep1=(msgText='')=>{
+    clearQrTimers();
+    const fw=$('#chk-form-wrap'),rw=$('#chk-rev-wrap');
+    if(rw&&fw&&!rw.hidden){
+      rw.hidden=true;
+      rw.innerHTML='';
+      fw.hidden=false;
+      if(msgText)showToast(msgText);
+    }
+  };
+  const stripVn=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().trim();
+  const VN_ADMIN_LOCAL=[
+    'Phường Sài Gòn, TP. Hồ Chí Minh','Phường Bến Thành, TP. Hồ Chí Minh','Phường Tân Định, TP. Hồ Chí Minh','Phường Xuân Hòa, TP. Hồ Chí Minh','Phường Bàn Cờ, TP. Hồ Chí Minh',
+    'Phường Chợ Quán, TP. Hồ Chí Minh','Phường An Đông, TP. Hồ Chí Minh','Phường Gia Định, TP. Hồ Chí Minh','Phường Bình Thạnh, TP. Hồ Chí Minh','Phường Thạnh Mỹ Tây, TP. Hồ Chí Minh',
+    'Phường Tân Sơn Nhất, TP. Hồ Chí Minh','Phường Phú Nhuận, TP. Hồ Chí Minh','Phường Thủ Đức, TP. Hồ Chí Minh','Phường Thảo Điền, TP. Hồ Chí Minh','Phường An Khánh, TP. Hồ Chí Minh',
+    'Phường Tân Hưng, TP. Hồ Chí Minh','Phường Phú Mỹ, TP. Hồ Chí Minh','Phường Tân Mỹ, TP. Hồ Chí Minh','Phường Hòa Hưng, TP. Hồ Chí Minh','Phường Bình Trưng, TP. Hồ Chí Minh',
+    'Phường Gò Vấp, TP. Hồ Chí Minh','Phường Bình Tân, TP. Hồ Chí Minh','Phường Chánh Hưng, TP. Hồ Chí Minh','Xã Nhà Bè, TP. Hồ Chí Minh','Xã Bình Chánh, TP. Hồ Chí Minh',
+    'Phường Hoàn Kiếm, TP. Hà Nội','Phường Ba Đình, TP. Hà Nội','Phường Đống Đa, TP. Hà Nội','Phường Hai Bà Trưng, TP. Hà Nội','Phường Cầu Giấy, TP. Hà Nội',
+    'Phường Tây Hồ, TP. Hà Nội','Phường Thanh Xuân, TP. Hà Nội','Phường Hoàng Mai, TP. Hà Nội','Phường Long Biên, TP. Hà Nội','Phường Hà Đông, TP. Hà Nội','Phường Nam Từ Liêm, TP. Hà Nội',
+    'Phường Hải Châu, TP. Đà Nẵng','Phường Thanh Khê, TP. Đà Nẵng','Phường Sơn Trà, TP. Đà Nẵng','Phường Ngũ Hành Sơn, TP. Đà Nẵng',
+    'Phường Ninh Kiều, TP. Cần Thơ','Phường Hồng Bàng, TP. Hải Phòng','Phường Ngô Quyền, TP. Hải Phòng','Phường Thuận Hóa, TP. Huế',
+    'Phường Thủ Dầu Một, Bình Dương','Phường Dĩ An, Bình Dương','Phường Thuận An, Bình Dương','Phường Biên Hòa, Đồng Nai','Phường Long Bình, Đồng Nai',
+    'Phường Nha Trang, Khánh Hòa','Phường Xuân Hương - Đà Lạt, Lâm Đồng','Phường Vũng Tàu, Bà Rịa - Vũng Tàu','Phường Rạch Giá, Kiên Giang','Phường Long Xuyên, An Giang',
+    'Phường Vinh Phú, Nghệ An','Phường Hạc Thành, Thanh Hóa','Phường Hạ Long, Quảng Ninh','Phường Kinh Bắc, Bắc Ninh','Phường Mỹ Tho, Tiền Giang','Phường Tân An, Long An'
+  ];
+  const initAddrAutocomplete=()=>{
+    const inp=$('#of-addr'),dd=$('#addr-dd');
+    if(!inp||!dd)return;
+    let debT=null,reqCtrl=null,curItems=[],activeIdx=-1;
+    const closeDd=()=>{dd.hidden=true;dd.innerHTML='';curItems=[];activeIdx=-1};
+    const renderOpts=(list)=>{
+      curItems=list.slice(0,7);
+      activeIdx=-1;
+      if(!curItems.length){closeDd();return}
+      dd.innerHTML=curItems.map((it,idx)=>`<button type="button" class="addr-opt" role="option" data-idx="${idx}"><b>${esc(it.label)}</b>${it.sub?`<small>${esc(it.sub)}</small>`:''}</button>`).join('');
+      dd.hidden=false;
+    };
+    const localSuggestions=(qText)=>{
+      const raw=String(qText||'').trim();
+      if(raw.length<2)return[];
+      const parts=raw.split(',').map(x=>x.trim()).filter(Boolean);
+      const streetPart=parts[0]||'';
+      const adminQuery=parts.length>1?parts.slice(1).join(', '):raw;
+      const nQ=stripVn(adminQuery),nFull=stripVn(raw);
+      const hasHouseOrStreet=/^\d+/.test(streetPart)||/\b(duong|ngo|hem|ngach|pho|to|ap|khu|chung cu|toa)\b/.test(stripVn(streetPart));
+      const matched=VN_ADMIN_LOCAL.filter(a=>{
+        const na=stripVn(a);
+        return na.includes(nQ)||nQ.split(/\s+/).filter(w=>w.length>=2).every(w=>na.includes(w));
+      });
+      const out=[];
+      if(hasHouseOrStreet&&streetPart.length>=3){
+        const baseList=matched.length?matched.slice(0,5):VN_ADMIN_LOCAL.slice(0,5);
+        for(const a of baseList){
+          const combined=`${streetPart}, ${a}`;
+          if(stripVn(combined)!==nFull)out.push({label:combined,sub:'Gợi ý ghép số nhà / đường + phường/xã, tỉnh/TP'});
+        }
+      }
+      for(const a of matched.slice(0,5)){
+        if(!out.some(x=>stripVn(x.label)===stripVn(a)))out.push({label:a,sub:'Khu vực giao hàng phổ biến'});
+      }
+      return out.slice(0,6);
+    };
+    const pickItem=(idx)=>{
+      const it=curItems[idx];
+      if(!it)return;
+      inp.value=it.label;
+      closeDd();
+      inp.dispatchEvent(new Event('change',{bubbles:true}));
+      inp.focus();
+    };
+    inp.addEventListener('input',()=>{
+      const val=inp.value.trim();
+      clearTimeout(debT);
+      if(reqCtrl){try{reqCtrl.abort()}catch{};reqCtrl=null}
+      if(val.length<2){closeDd();return}
+      const local=localSuggestions(val);
+      renderOpts(local);
+      if(val.length<3)return;
+      debT=setTimeout(async()=>{
+        if(tok!==navToken||inp.value.trim()!==val)return;
+        reqCtrl=new AbortController();
+        try{
+          const r=await fetch('/api/address-suggest?'+new URLSearchParams({q:val}),{signal:reqCtrl.signal});
+          if(!r.ok)return;
+          const j=await r.json();
+          if(tok!==navToken||inp.value.trim()!==val)return;
+          const remote=(Array.isArray(j.items)?j.items:[]).map(it=>{
+            const tail=[it.street,it.ward,it.district,it.province].filter(Boolean).join(', ');
+            return{label:it.label||tail,sub:tail&&tail!==it.label?tail:'Gợi ý bản đồ Việt Nam'};
+          }).filter(x=>x.label);
+          const merged=[...remote];
+          const seen=new Set(merged.map(x=>stripVn(x.label)));
+          for(const l of local){
+            const k=stripVn(l.label);
+            if(!seen.has(k)){seen.add(k);merged.push(l)}
+          }
+          renderOpts(merged);
+        }catch{}
+      },280);
+    });
+    inp.addEventListener('keydown',e=>{
+      if(dd.hidden||!curItems.length)return;
+      if(e.key==='ArrowDown'){e.preventDefault();activeIdx=(activeIdx+1)%curItems.length}
+      else if(e.key==='ArrowUp'){e.preventDefault();activeIdx=(activeIdx-1+curItems.length)%curItems.length}
+      else if(e.key==='Enter'&&activeIdx>=0){e.preventDefault();pickItem(activeIdx);return}
+      else if(e.key==='Escape'){closeDd();return}
+      else return;
+      dd.querySelectorAll('.addr-opt').forEach((el,i)=>el.classList.toggle('act',i===activeIdx));
+      dd.querySelector('.addr-opt.act')?.scrollIntoView({block:'nearest'});
+    });
+    dd.addEventListener('mousedown',e=>{
+      const opt=e.target.closest?.('.addr-opt');
+      if(!opt)return;
+      e.preventDefault();
+      pickItem(Number(opt.dataset.idx));
+    });
+    inp.addEventListener('blur',()=>setTimeout(closeDd,150));
+  };
+  initAddrAutocomplete();
+
   const renderOrderSummary=(selPromoId='')=>{
     curTotals=calcTotals(selPromoId);
     sub=curTotals.sub;
@@ -1926,7 +2067,7 @@ async cart(q='',tok=navToken){
   renderOrderSummary('');
   const promoSelEl=$('#of-promo');
   promoSelEl?.addEventListener('change',e=>renderOrderSummary(e.target.value));
-  $('#clear-cart')?.addEventListener('click',()=>{cart=[];save();R.cart(q,tok)});
+  $('#clear-cart')?.addEventListener('click',()=>{clearQrTimers();cart=[];save();R.cart(q,tok)});
   const sumBodyEl=$('#chk-summary-body');
   if(sumBodyEl){
     sumBodyEl.addEventListener('change',e=>{
@@ -1940,10 +2081,12 @@ async cart(q='',tok=navToken){
         save();
       }
       renderOrderSummary(promoSelEl?.value||'');
+      returnToStep1('Giỏ hàng vừa thay đổi, vui lòng kiểm tra lại thông tin đặt hàng.');
     });
     sumBodyEl.addEventListener('click',e=>{
       const dBtn=e.target.closest?.('[data-d]');
       if(!dBtn)return;
+      clearQrTimers();
       if(buyId){
         directBuy=null;
         goUrl('/san-pham');
@@ -1959,6 +2102,7 @@ async cart(q='',tok=navToken){
         return;
       }
       renderOrderSummary(promoSelEl?.value||'');
+      returnToStep1('Giỏ hàng vừa thay đổi, vui lòng kiểm tra lại thông tin đặt hàng.');
     });
   }
   bindSchedule($('#of'),'deliver_date','of-time','of-time-note');
@@ -1971,20 +2115,42 @@ async cart(q='',tok=navToken){
       subBtn.disabled=true;
       subBtn.textContent='Phương thức thanh toán chưa được hỗ trợ';
     }else if(pm==='bank'){
-      payNote.innerHTML=S.bank?`<div class="msg" style="white-space:pre-line">${esc(S.bank)}</div>`:'<div class="msg">Bạn sẽ kiểm tra lại thông tin đơn hàng và quét mã QR chuyển khoản ở bước tiếp theo.</div>';
+      payNote.innerHTML=S.bank?`<div class="msg" style="white-space:pre-line">${esc(S.bank)}</div>`:'<div class="msg">Nhấn <b>Kiểm tra thông tin và Thanh toán</b> để rà soát đơn hàng và lấy mã QR chuyển khoản.</div>';
       subBtn.disabled=false;
       subBtn.textContent='Kiểm tra thông tin và Thanh toán';
     }else{
       payNote.innerHTML='';
       subBtn.disabled=false;
-      subBtn.textContent='Xác nhận đặt hàng';
+      subBtn.textContent='Kiểm tra và xác nhận thông tin';
     }
   };
   if(paySel)paySel.onchange=syncPayUI;
   syncPayUI();
 
+  const copyText=async(txt,okMsg)=>{
+    const s=String(txt||'');if(!s)return;
+    try{
+      if(navigator.clipboard&&window.isSecureContext){
+        await navigator.clipboard.writeText(s);
+        showToast(okMsg);
+        return;
+      }
+    }catch{}
+    const ta=document.createElement('textarea');
+    ta.value=s;
+    ta.style.cssText='position:fixed;left:-9999px;top:-9999px;opacity:0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    let ok=false;
+    try{ok=document.execCommand('copy')}catch{}
+    ta.remove();
+    showToast(ok?okMsg:'Không thể tự sao chép, vui lòng copy thủ công.');
+  };
+
   const renderPaidSuccess=(code,total,msgExtra='')=>{
-    clearInterval(R.payPoll);
+    clearQrTimers();
+    pendingBankOrder=null;
     app.innerHTML=`${bc([[buyId?'Đặt hàng':'Giỏ hàng']])}<div class="vietqr-paid"><h2 style="margin:0 0 8px;color:var(--leaf-d);font-size:24px">Đặt hàng thành công!</h2><p style="margin:0 0 10px;font-size:15px">Cảm ơn quý khách đã tin tưởng và đặt hoa &amp; quà tại <b>${esc(S.brand||'T Flora')}</b>.</p><p style="margin:0 0 16px;font-size:14px;color:var(--mut)">Mã đơn hàng: <b>${esc(code)}</b> · Tổng thanh toán: <b>${vnd(total)}</b>${msgExtra?'<br>'+esc(msgExtra):''}</p><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><a class="btn" href="/tra-cuu">Tra cứu đơn hàng</a><a class="btn ghost" href="/">Về trang chủ</a></div></div>`;
   };
 
@@ -2012,29 +2178,60 @@ async cart(q='',tok=navToken){
     return c.toDataURL('image/png');
   };
 
-  const renderQrStep=(d,buyerPhone)=>{
-    const qr=d.qr||{},total=Number(d.total||0);
+  const buildReviewBoxHtml=(raw,latestTotals,payLabel)=>{
+    const promoRevName=latestTotals.appliedPromos.length
+      ?latestTotals.appliedPromos.map(p=>p.name).join(', ')
+      :(latestTotals.chosen?latestTotals.chosen.name:'');
+    return`<div class="chk-review-box">
+      <div class="chk-review-row"><span>Người đặt</span><b>${esc(raw.buyer_name)} · ${esc(raw.buyer_phone)}</b></div>
+      <div class="chk-review-row"><span>Người nhận</span><b>${esc(raw.rcv_name)} · ${esc(raw.rcv_phone)}</b></div>
+      <div class="chk-review-row"><span>Địa chỉ giao</span><b>${esc(raw.rcv_address)}</b></div>
+      <div class="chk-review-row"><span>Thời gian nhận</span><b>${esc(raw.deliver_time||'')} ${esc(fmtDateVN(raw.deliver_date)||'—')}</b></div>
+      ${raw.card_msg?`<div class="chk-review-row"><span>Lời chúc thiệp</span><b>${esc(raw.card_msg)}</b></div>`:''}
+      ${raw.note?`<div class="chk-review-row"><span>Ghi chú</span><b>${esc(raw.note)}</b></div>`:''}
+      <div class="chk-review-row"><span>Tạm tính</span><span>${vnd(latestTotals.sellSub)}</span></div>
+      ${latestTotals.promoDiscount>0?`<div class="chk-review-row"><span>Khuyến mãi${promoRevName?` (${esc(promoRevName)})`:''}</span><b style="color:var(--leaf-d)">-${vnd(latestTotals.promoDiscount)}</b></div>`:''}
+      <div class="chk-review-row"><span>Phí giao hàng</span><b>${latestTotals.ship===0?'Miễn phí':vnd(latestTotals.ship)}</b></div>
+      <div class="chk-review-row"><span>Phương thức thanh toán</span><b>${esc(payLabel)}</b></div>
+      <div class="chk-review-row"><span>Tổng thanh toán</span><b style="color:var(--rose);font-size:16px">${vnd(latestTotals.total)}</b></div>
+    </div>`;
+  };
+
+  const renderBankReviewAndQr=(d,raw,latestTotals,payloadBuilder)=>{
+    clearQrTimers();
+    const formWrap=$('#chk-form-wrap'),revWrap=$('#chk-rev-wrap');
+    if(!formWrap||!revWrap)return;
+    const qr=d.qr||{},total=Number(d.total??latestTotals.total??0);
     const bankCode=qr.bank_code||d.bank_code||'',bankAccount=qr.bank_account||d.bank_account||'',bankOwner=qr.bank_owner||d.bank_owner||'';
     const transferContent=qr.transfer_content||d.code||'';
     const initQrSrc=d.qr_emv?'':(d.qr_url||d.bank_qr||'');
-    app.innerHTML=`${bc([[buyId?'Đặt hàng':'Giỏ hàng'],['Thanh toán chuyển khoản']])}
+    const ttlMs=Math.max(60000,(Number(d.qr_ttl_sec)||1200)*1000);
+    const expiresAt=Number(d.qr_expires_at)||(Date.now()+ttlMs);
+    formWrap.hidden=true;
+    revWrap.hidden=false;
+    revWrap.innerHTML=`<h2 style="margin:0 0 12px;font-size:22px;color:var(--leaf-d)">Kiểm tra thông tin &amp; Thanh toán</h2>
+      ${buildReviewBoxHtml(raw,latestTotals,'Chuyển khoản ngân hàng')}
       <div class="vietqr-card">
-        <h2 style="margin:0;color:var(--leaf-d);font-size:22px">Quét mã QR chuyển khoản</h2>
-        <p style="margin:0;color:var(--mut);font-size:13.5px">Vui lòng chuyển khoản đúng số tiền và nội dung bên dưới. Hệ thống sẽ tự động xác nhận ngay khi nhận được thanh toán.</p>
+        <div>
+          <h3 style="margin:0 0 4px;color:var(--leaf-d);font-size:19px">Quét mã QR chuyển khoản</h3>
+          <p style="margin:0;color:var(--mut);font-size:13px">Mã QR đã tự động điền đúng tổng số tiền đơn hàng. Hệ thống sẽ tự xác nhận khi nhận được tiền.</p>
+        </div>
+        <div id="qr-timer-box" class="vietqr-timer">Thời gian hiệu lực mã QR: 20:00</div>
         ${(d.qr_emv||initQrSrc)?`<img id="vietqr-img-el" class="vietqr-img" src="${esc(initQrSrc)}" alt="Mã QR chuyển khoản đơn ${esc(d.code)}"${d.qr_emv&&!initQrSrc?' hidden':''}>`:''}
         <div class="vietqr-info">
-          <div>Mã đơn hàng: <b>${esc(d.code)}</b></div>
-          <div>Số tiền: <b style="color:var(--rose);font-size:15px">${vnd(total)}</b></div>
-          ${bankCode?`<div>Ngân hàng: <b>${esc(bankCode)}</b></div>`:''}
-          ${bankAccount?`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Số tài khoản: <b>${esc(bankAccount)}</b></span><button type="button" class="chip" id="cp-stk" style="padding:3px 9px;font-size:12px">Copy STK</button></div>`:''}
-          ${bankOwner?`<div>Chủ tài khoản: <b>${esc(bankOwner)}</b></div>`:''}
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Nội dung CK: <b>${esc(transferContent)}</b></span><button type="button" class="chip" id="cp-nd" style="padding:3px 9px;font-size:12px">Copy nội dung</button></div>
-          ${S.bank?`<div style="white-space:pre-line;padding-top:6px;border-top:1px dashed var(--line)">${esc(S.bank)}</div>`:''}
+          <div class="vietqr-copy-row"><span>Mã đơn hàng</span><b>${esc(d.code)}</b></div>
+          ${bankCode?`<div class="vietqr-copy-row"><span>Ngân hàng</span><b>${esc(bankCode)}</b></div>`:''}
+          ${bankOwner?`<div class="vietqr-copy-row"><span>Chủ tài khoản</span><b>${esc(bankOwner)}</b></div>`:''}
+          ${bankAccount?`<div class="vietqr-copy-row"><span>Số tài khoản: <b>${esc(bankAccount)}</b></span><button type="button" class="vietqr-cp-btn" id="cp-stk">Copy STK</button></div>`:''}
+          <div class="vietqr-copy-row"><span>Tổng tiền đơn hàng: <b style="color:var(--rose);font-size:15px">${vnd(total)}</b></span><button type="button" class="vietqr-cp-btn" id="cp-amt">Copy số tiền</button></div>
+          <div class="vietqr-copy-row"><span>Nội dung chuyển khoản: <b>${esc(transferContent)}</b></span><button type="button" class="vietqr-cp-btn" id="cp-nd">Copy nội dung</button></div>
+          ${S.bank?`<div style="white-space:pre-line;padding-top:6px;font-size:12.5px;color:var(--mut)">${esc(S.bank)}</div>`:''}
         </div>
         <div id="qr-st-box" class="msg" style="margin:0">Đang chờ xác nhận thanh toán chuyển khoản...</div>
         <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-          <button type="button" class="btn" id="qr-check-btn">Kiểm tra trạng thái thanh toán</button>
-          <a class="btn ghost" href="/tra-cuu">Tra cứu đơn hàng</a>
+          <button type="button" class="btn ghost" id="rev-back">← Quay lại chỉnh sửa</button>
+          <button type="button" class="btn" id="qr-check-btn">Kiểm tra thanh toán</button>
+          <button type="button" class="btn rose" id="qr-regen-btn" hidden>Tạo mã QR mới</button>
         </div>
       </div>`;
     if(d.qr_emv){
@@ -2046,23 +2243,64 @@ async cart(q='',tok=navToken){
         if(im&&(d.qr_url||d.bank_qr)){im.src=d.qr_url||d.bank_qr;im.hidden=false}
       });
     }
-    $('#cp-stk')?.addEventListener('click',()=>{navigator.clipboard?.writeText(bankAccount).then(()=>showToast('Đã sao chép số tài khoản!'))});
-    $('#cp-nd')?.addEventListener('click',()=>{navigator.clipboard?.writeText(transferContent).then(()=>showToast('Đã sao chép nội dung chuyển khoản!'))});
+    $('#cp-stk')?.addEventListener('click',()=>copyText(bankAccount,'Đã sao chép số tài khoản!'));
+    $('#cp-amt')?.addEventListener('click',()=>copyText(String(Math.round(total)),'Đã sao chép tổng tiền đơn hàng!'));
+    $('#cp-nd')?.addEventListener('click',()=>copyText(transferContent,'Đã sao chép nội dung chuyển khoản!'));
+    $('#rev-back')?.addEventListener('click',()=>returnToStep1());
+
+    const timerEl=$('#qr-timer-box'),stBox=$('#qr-st-box'),qrImg=$('#vietqr-img-el'),regenBtn=$('#qr-regen-btn'),checkBtn=$('#qr-check-btn');
+    const markExpired=()=>{
+      clearQrTimers();
+      if(timerEl){timerEl.className='vietqr-timer expired';timerEl.textContent='Mã QR đã hết hiệu lực (20 phút)'}
+      if(qrImg)qrImg.classList.add('expired');
+      if(stBox){stBox.className='msg err';stBox.textContent='Mã QR đã hết thời gian hiệu lực. Vui lòng bấm "Tạo mã QR mới" để tiếp tục thanh toán.'}
+      if(regenBtn)regenBtn.hidden=false;
+      if(checkBtn)checkBtn.hidden=true;
+    };
+    const updateTimer=()=>{
+      if(tok!==navToken||!$('#qr-timer-box'))return clearQrTimers();
+      const remSec=Math.max(0,Math.ceil((expiresAt-Date.now())/1000));
+      if(remSec<=0){markExpired();return}
+      const mm=String(Math.floor(remSec/60)).padStart(2,'0'),ss=String(remSec%60).padStart(2,'0');
+      if(timerEl){
+        timerEl.className=remSec<=180?'vietqr-timer warn':'vietqr-timer';
+        timerEl.textContent=`Thời gian hiệu lực mã QR: ${mm}:${ss}`;
+      }
+    };
+    updateTimer();
+    R.qrTimer=setInterval(updateTimer,1000);
+
     const pollOnce=async(manual=false)=>{
       try{
-        const st=await api('/api/orders/payment-status?'+new URLSearchParams({code:d.code,phone:buyerPhone}));
+        const st=await api('/api/orders/payment-status?'+new URLSearchParams({code:d.code,phone:raw.buyer_phone}));
         if(st.payment_status==='paid'){
-          renderPaidSuccess(d.code,total,'Thanh toán chuyển khoản đã được xác nhận.');
+          if(typeof trackEv==='function')trackEv('order_done',{target_label:d.code||''});
+          if(buyId){directBuy=null}else{cart=[];save()}
+          renderPaidSuccess(d.code,total,'Đơn hàng đã được đặt và thanh toán thành công.');
           return true;
-        }else if(manual){
-          showToast('Chưa ghi nhận thanh toán. Vui lòng thử lại sau ít giây.');
         }
+        if(st.expired){markExpired();return false}
+        if(manual)showToast('Chưa ghi nhận thanh toán. Vui lòng thử lại sau ít giây.');
       }catch{}
       return false;
     };
-    $('#qr-check-btn')?.addEventListener('click',()=>pollOnce(true));
-    clearInterval(R.payPoll);
-    R.payPoll=setInterval(()=>{if(tok!==navToken||!$('#qr-st-box'))return clearInterval(R.payPoll);pollOnce(false)},3000);
+    checkBtn?.addEventListener('click',()=>pollOnce(true));
+    regenBtn?.addEventListener('click',async()=>{
+      regenBtn.disabled=true;
+      regenBtn.textContent='Đang tạo mã QR mới...';
+      try{
+        const freshPayload=payloadBuilder();
+        const fresh=await api('/api/orders',freshPayload);
+        pendingBankOrder={code:fresh.code,draft_token:fresh.draft_token||''};
+        renderBankReviewAndQr(fresh,raw,latestTotals,payloadBuilder);
+      }catch(x){
+        if(stBox){stBox.className='msg err';stBox.textContent=x.message||'Không thể tạo mã QR mới'}
+        regenBtn.disabled=false;
+        regenBtn.textContent='Tạo mã QR mới';
+      }
+    });
+    R.payPoll=setInterval(()=>{if(tok!==navToken||!$('#qr-st-box'))return clearQrTimers();pollOnce(false)},5000);
+    $('#chk-left')?.scrollIntoView({behavior:'smooth',block:'start'});
   };
 
   const form=$('#of');
@@ -2083,59 +2321,54 @@ async cart(q='',tok=navToken){
       const curList=getItems();
       const latestTotals=calcTotals(raw.promo_id||'');
       curTotals=latestTotals;sub=latestTotals.sub;ship=latestTotals.ship;
-      const payload={...raw,anonymous:!!raw.anonymous,items:curList.map(x=>({id:x.id,qty:x.qty}))};
+      const buildPayload=()=>({
+        ...raw,
+        anonymous:!!raw.anonymous,
+        items:curList.map(x=>({id:x.id,qty:x.qty})),
+        ...(pendingBankOrder?{replace_code:pendingBankOrder.code,replace_token:pendingBankOrder.draft_token}:{})
+      });
       if(raw.payment==='bank'){
         if(!bankReady)throw new Error('Phương thức thanh toán chưa được hỗ trợ');
-        const formWrap=$('#chk-form-wrap'),revWrap=$('#chk-rev-wrap');
-        if(!formWrap||!revWrap)return;
-        const promoRevName=latestTotals.appliedPromos.length
-          ?latestTotals.appliedPromos.map(p=>p.name).join(', ')
-          :(latestTotals.chosen?latestTotals.chosen.name:'');
-        formWrap.hidden=true;
-        revWrap.hidden=false;
-        revWrap.innerHTML=`<h2 style="margin:0 0 12px;font-size:22px;color:var(--leaf-d)">Kiểm tra thông tin &amp; Thanh toán</h2>
-          <div class="chk-review-box">
-            <div class="chk-review-row"><span>Người đặt</span><b>${esc(raw.buyer_name)} · ${esc(raw.buyer_phone)}</b></div>
-            <div class="chk-review-row"><span>Người nhận</span><b>${esc(raw.rcv_name)} · ${esc(raw.rcv_phone)}</b></div>
-            <div class="chk-review-row"><span>Địa chỉ giao</span><b>${esc(raw.rcv_address)}</b></div>
-            <div class="chk-review-row"><span>Thời gian nhận</span><b>${esc(raw.deliver_time||'')} ${esc(fmtDateVN(raw.deliver_date)||'—')}</b></div>
-            ${raw.card_msg?`<div class="chk-review-row"><span>Lời chúc thiệp</span><b>${esc(raw.card_msg)}</b></div>`:''}
-            ${raw.note?`<div class="chk-review-row"><span>Ghi chú</span><b>${esc(raw.note)}</b></div>`:''}
-            ${latestTotals.promoDiscount>0?`<div class="chk-review-row"><span>Tạm tính</span><span>${vnd(latestTotals.sellSub)}</span></div><div class="chk-review-row"><span>Khuyến mãi${promoRevName?` (${esc(promoRevName)})`:''}</span><b style="color:var(--leaf-d)">-${vnd(latestTotals.promoDiscount)}</b></div>`:`<div class="chk-review-row"><span>Tạm tính</span><span>${vnd(latestTotals.sellSub)}</span></div>`}
-            <div class="chk-review-row"><span>Phí giao hàng</span><b>${ship===0?'Miễn phí':vnd(ship)}</b></div>
-            <div class="chk-review-row"><span>Phương thức thanh toán</span><b>Chuyển khoản ngân hàng</b></div>
-            <div class="chk-review-row"><span>Tổng thanh toán</span><b style="color:var(--rose);font-size:16px">${vnd(sub+ship)}</b></div>
-          </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button type="button" class="btn ghost" id="rev-back">← Quay lại chỉnh sửa</button>
-            <button type="button" class="btn" id="rev-order">Đặt hàng</button>
-          </div>
-          <div id="rev-out"></div>`;
-        $('#rev-back').onclick=()=>{revWrap.hidden=true;formWrap.hidden=false};
-        $('#rev-order').onclick=async ev=>{
-          const btn=ev.target;btn.disabled=true;
-          const rOut=$('#rev-out');if(rOut)rOut.innerHTML='';
-          try{
-            const d=await api('/api/orders',payload);
-            if(typeof trackEv==='function')trackEv('order_done',{target_label:d.code||''});
-            if(buyId){directBuy=null}else{cart=[];save()}
-            if(d.qr_emv||d.qr_url||d.bank_qr||d.payment_status==='pending'){renderQrStep(d,raw.buyer_phone)}
-            else renderPaidSuccess(d.code,d.total);
-          }catch(x){
-            if(rOut)rOut.innerHTML=`<div class="msg err">${esc(x.message)}</div>`;
-            btn.disabled=false;
-          }
-        };
+        subBtn.disabled=true;
+        subBtn.textContent='Đang tạo mã QR thanh toán...';
+        const d=await api('/api/orders',buildPayload());
+        pendingBankOrder={code:d.code,draft_token:d.draft_token||''};
+        subBtn.disabled=false;
+        syncPayUI();
+        renderBankReviewAndQr(d,raw,latestTotals,buildPayload);
         return;
       }
-      subBtn.disabled=true;
-      const d=await api('/api/orders',payload);
-      if(typeof trackEv==='function')trackEv('order_done',{target_label:d.code||''});
-      if(buyId){directBuy=null}else{cart=[];save()}
-      renderPaidSuccess(d.code,d.total,'Hãy lưu mã này cùng số điện thoại để tra cứu trạng thái đơn hàng.');
+      const formWrap=$('#chk-form-wrap'),revWrap=$('#chk-rev-wrap');
+      if(!formWrap||!revWrap)return;
+      formWrap.hidden=true;
+      revWrap.hidden=false;
+      revWrap.innerHTML=`<h2 style="margin:0 0 12px;font-size:22px;color:var(--leaf-d)">Kiểm tra và xác nhận thông tin</h2>
+        ${buildReviewBoxHtml(raw,latestTotals,'Thanh toán khi nhận hàng')}
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button type="button" class="btn ghost" id="rev-back">← Quay lại chỉnh sửa</button>
+          <button type="button" class="btn" id="rev-order">Đặt hàng</button>
+        </div>
+        <div id="rev-out"></div>`;
+      $('#chk-left')?.scrollIntoView({behavior:'smooth',block:'start'});
+      $('#rev-back').onclick=()=>returnToStep1();
+      $('#rev-order').onclick=async ev=>{
+        const btn=ev.target;btn.disabled=true;
+        const rOut=$('#rev-out');if(rOut)rOut.innerHTML='';
+        try{
+          const d=await api('/api/orders',buildPayload());
+          pendingBankOrder=null;
+          if(typeof trackEv==='function')trackEv('order_done',{target_label:d.code||''});
+          if(buyId){directBuy=null}else{cart=[];save()}
+          renderPaidSuccess(d.code,d.total,'Hãy lưu mã này cùng số điện thoại để tra cứu trạng thái đơn hàng.');
+        }catch(x){
+          if(rOut)rOut.innerHTML=`<div class="msg err">${esc(x.message)}</div>`;
+          btn.disabled=false;
+        }
+      };
     }catch(x){
       out.innerHTML=`<div class="msg err">${esc(x.message)}</div>`;
       subBtn.disabled=false;
+      syncPayUI();
     }
   };
 },
@@ -2272,6 +2505,7 @@ const trackEv=(evType,extra={})=>{
 
 async function router(){
   clearInterval(R.payPoll);
+  clearInterval(R.qrTimer);
   cancelAnimationFrame(R.catRaf);
   cancelAnimationFrame(R.prRaf);
   cancelAnimationFrame(R.ptRaf);

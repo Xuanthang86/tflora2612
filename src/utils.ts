@@ -77,10 +77,23 @@ export const vnParts = () => {
 
 export const nowVN = () => vnParts().stamp;
 
-export const minHourTodayVN = () => {
+const EPHEMERAL_ORD_KEY = rnd(32);
+
+export async function signOrderDraftToken(env: Env, code: string, phone: string): Promise<string> {
+  const secret = String((env as any).SESSION_SECRET || (env as any).CRON_SECRET || EPHEMERAL_ORD_KEY);
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', k, enc.encode(`${code}:${phone}`));
+  return hex(sig).slice(0, 32);
+}
+
+export const vnNowMins = () => {
   const v = vnParts();
-  return Math.ceil((v.hour * 60 + v.min + 240) / 60);
+  return v.hour * 60 + v.min;
 };
+
+export const isSameDayCutoffVN = () => vnNowMins() > 17 * 60 + 30;
+
+export const minHourTodayVN = () => Math.min(20, Math.max(8, Math.ceil((vnNowMins() + 240) / 60)));
 
 export function validateSchedule(dateRaw: any, timeRaw: any) {
   const ds = s(dateRaw, 20);
@@ -90,8 +103,8 @@ export function validateSchedule(dateRaw: any, timeRaw: any) {
   const today = vnParts().date;
   if (ds < today) throw bad('Không được chọn ngày nhận trước ngày hiện tại');
   if (ds === today) {
+    if (isSameDayCutoffVN()) throw bad('Hôm nay đã hết khung giờ nhận đơn mới, vui lòng chọn từ ngày mai');
     const minH = minHourTodayVN();
-    if (minH > 20) throw bad('Hôm nay đã hết khung giờ nhận mới, vui lòng chọn từ ngày mai');
     if (ts) {
       const m = /\b(\d{1,2})(?:[:hH](\d{2}))?/.exec(ts);
       if (m && Number(m[1]) < minH) {

@@ -37,6 +37,7 @@ import {
   rnd,
   s,
   sha,
+  signOrderDraftToken,
   slugify,
   strongPw,
   validateSchedule,
@@ -345,6 +346,61 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     });
   }
 
+  if (m === 'GET' && p === '/api/address-suggest') {
+    await limit(env, 'addr:' + ip, 45, 1);
+    const qAddr = s(u.searchParams.get('q'), 140).trim();
+    if (qAddr.length < 2) return J({ items: [] });
+    try {
+      const apiUrl = new URL('https://nominatim.openstreetmap.org/search');
+      apiUrl.searchParams.set('format', 'jsonv2');
+      apiUrl.searchParams.set('addressdetails', '1');
+      apiUrl.searchParams.set('countrycodes', 'vn');
+      apiUrl.searchParams.set('accept-language', 'vi');
+      apiUrl.searchParams.set('limit', '6');
+      apiUrl.searchParams.set('q', qAddr);
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 2200) : null;
+      try {
+        const res = await fetch(apiUrl.toString(), {
+          headers: { 'user-agent': 'TFloraStorefront/1.0 (+https://tflora.xuanthang.io.vn)' },
+          signal: ctrl?.signal,
+        });
+        if (!res.ok) return J({ items: [] });
+        const rows = (await res.json()) as any[];
+        const seen = new Set<string>();
+        const items = (Array.isArray(rows) ? rows : [])
+          .map((row) => {
+            const addr = row?.address || {};
+            const streetPart = [addr.house_number, addr.road || addr.pedestrian || addr.residential].filter(Boolean).join(' ').trim();
+            const ward = addr.suburb || addr.quarter || addr.neighbourhood || addr.village || addr.hamlet || '';
+            const district = addr.city_district || addr.county || addr.town || addr.district || '';
+            const province = addr.city || addr.state || addr.province || '';
+            const parts = [streetPart || row?.name || '', ward, district, province]
+              .map((x) => String(x || '').trim())
+              .filter(Boolean);
+            const dedupParts = parts.filter((x, idx) => parts.indexOf(x) === idx);
+            const rawDisp = String(row?.display_name || '')
+              .replace(/,\s*Việt Nam$/i, '')
+              .replace(/,\s*\d{5,6}(?=,|$)/g, '')
+              .trim();
+            const label = (dedupParts.length >= 2 ? dedupParts.join(', ') : rawDisp || dedupParts.join(', ')).slice(0, 260);
+            return label ? { label, street: streetPart, ward, district, province } : null;
+          })
+          .filter((it): it is { label: string; street: string; ward: string; district: string; province: string } => {
+            if (!it || !it.label || seen.has(it.label.toLowerCase())) return false;
+            seen.add(it.label.toLowerCase());
+            return true;
+          })
+          .slice(0, 6);
+        return J({ items });
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    } catch {
+      return J({ items: [] });
+    }
+  }
+
   if (m === 'POST' && p === '/api/orders') {
     await limit(env, 'order:' + ip, 10, 60);
     const b = await body(req);
@@ -400,7 +456,29 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       pay === 'bank' && bankCode && bankAccount
         ? `https://img.vietqr.io/image/${encodeURIComponent(bankCode)}-${encodeURIComponent(bankAccount)}-compact2.jpg?amount=${total}&addInfo=${encodeURIComponent(code)}${bankOwner ? '&accountName=' + encodeURIComponent(bankOwner) : ''}`
         : '';
+    const replaceCode = s(b.replace_code, 30).toUpperCase();
+    const replaceToken = s(b.replace_token, 80);
+    const replaceStmts: D1PreparedStatement[] = [];
+    if (replaceCode && replaceToken) {
+      const oldOrder = await db
+        .prepare("SELECT code,buyer_phone,payment,payment_status,status FROM orders WHERE code=?")
+        .bind(replaceCode)
+        .first<Row>();
+      if (oldOrder && oldOrder.payment === 'bank' && oldOrder.payment_status === 'pending' && oldOrder.status === 'pending') {
+        const expectedTok = await signOrderDraftToken(env, replaceCode, String(oldOrder.buyer_phone || ''));
+        if (replaceToken === expectedTok) {
+          replaceStmts.push(
+            db.prepare('DELETE FROM order_items WHERE order_code=?').bind(replaceCode),
+            db.prepare('DELETE FROM order_status_history WHERE order_code=?').bind(replaceCode),
+            db.prepare("DELETE FROM orders WHERE code=? AND payment='bank' AND payment_status='pending' AND status='pending'").bind(replaceCode)
+          );
+        }
+      }
+    }
+    const qrExpiresAt = Date.now() + 20 * 60 * 1000;
+    const draftToken = pay === 'bank' ? await signOrderDraftToken(env, code, f.buyer_phone) : '';
     await db.batch([
+      ...replaceStmts,
       db
         .prepare(
           'INSERT INTO orders(code,buyer_name,buyer_phone,buyer_email,rcv_name,rcv_phone,rcv_address,deliver_date,deliver_time,card_msg,anonymous,note,payment,payment_status,subtotal,ship_fee,total) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
@@ -443,28 +521,45 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         bank_account: bankAccount,
         bank_owner: bankOwner,
         bank: bankText,
+        qr: {
+          bank_code: bankCode,
+          bank_account: bankAccount,
+          bank_owner: bankOwner,
+          transfer_content: code,
+          amount: total,
+        },
+        qr_ttl_sec: 1200,
+        qr_expires_at: pay === 'bank' ? qrExpiresAt : 0,
+        draft_token: draftToken,
       },
       201
     );
   }
 
   if (m === 'GET' && p === '/api/orders/payment-status') {
-    await limit(env, 'payst:' + ip, 45, 5);
+    await limit(env, 'payst:' + ip, 120, 5);
     const code = s(u.searchParams.get('code'), 30).toUpperCase();
     const phone = s(u.searchParams.get('phone'), 15);
     if (!code || !phone) return bad('Thiếu mã đơn hoặc số điện thoại');
     const o = await db
-      .prepare('SELECT code,total,payment,payment_status,status,paid_at FROM orders WHERE code=? AND buyer_phone=?')
+      .prepare('SELECT code,total,payment,payment_status,status,paid_at,created_at FROM orders WHERE code=? AND buyer_phone=?')
       .bind(code, phone)
       .first<Row>();
     if (!o) return bad('Không tìm thấy đơn hàng phù hợp', 404);
+    const createdStr = String(o.created_at || '').trim();
+    const createdMs = createdStr ? Date.parse(createdStr.includes('T') ? createdStr : createdStr.replace(' ', 'T') + 'Z') : NaN;
+    const expiresAt = Number.isFinite(createdMs) ? createdMs + 20 * 60 * 1000 : Date.now() + 20 * 60 * 1000;
+    const paySt = String(o.payment_status || 'unpaid');
+    const expired = paySt !== 'paid' && Date.now() > expiresAt;
     return J({
       code: o.code,
       total: o.total,
       payment: o.payment,
-      payment_status: o.payment_status || 'unpaid',
+      payment_status: paySt,
       status: o.status,
       paid_at: o.paid_at || '',
+      expires_at: expiresAt,
+      expired,
     });
   }
 

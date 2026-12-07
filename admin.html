@@ -182,8 +182,18 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a #gg-cfg-f{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(360px,1.55fr);align-items:start}
 #a #gg-cfg-f .gg-f-sheets{grid-column:3;grid-row:1/span 2;align-self:stretch;align-content:start;gap:6px}
 #a #gg-cfg-f .gg-f-sheets small{font-weight:500;line-height:1.55;color:var(--mut)}
-@media(max-width:1100px){#a #gg-cfg-f{grid-template-columns:repeat(2,minmax(0,1fr))}#a #gg-cfg-f .gg-f-sheets{grid-column:1/-1;grid-row:auto}}
+#a #gg-cfg-f .f-act{flex-direction:column;align-items:stretch;gap:8px;padding-top:6px}
+#a .gg-act-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%}
+#a .gg-act-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1 1 auto;min-width:0}
+#a .gg-act-row #gg-disc-btn{margin-left:auto;flex-shrink:0}
+#a .gg-act-meta{font-size:12.5px;color:var(--mut);line-height:1.45}
+#a #par-f,#a #m-par-f{grid-template-columns:minmax(0,1.25fr) minmax(0,1.45fr) minmax(110px,.5fr);align-items:end}
+#a #par-f>label:not(.rem-row),#a #m-par-f>label:not(.rem-row){align-self:stretch;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+#a #par-f>.rem-row,#a #m-par-f>.rem-row{grid-column:1/-1}
+@media(max-width:1100px){#a #gg-cfg-f{grid-template-columns:repeat(2,minmax(0,1fr))}#a #gg-cfg-f .gg-f-sheets{grid-column:1/-1;grid-row:auto}#a .gg-act-row #gg-disc-btn{margin-left:0}}
+@media(max-width:900px){#a #par-f,#a #m-par-f{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){#a #gg-cfg-f{grid-template-columns:1fr}}
+@media(max-width:640px){#a #par-f,#a #m-par-f{grid-template-columns:1fr}}
 #a .flt-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:var(--surface);padding:12px 14px;border-radius:12px;border:1px solid var(--line);margin-bottom:14px;min-width:0;max-width:100%}
 #a .flt-bar input,#a .flt-bar select{width:auto;min-width:150px;flex:1 1 150px;max-width:100%}
 #a .flt-bar button{flex-shrink:0}
@@ -349,7 +359,7 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .gi-acts button{flex:1 1 0;min-width:0;padding:7px 6px;font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 #a .alpha-bg{background-image:linear-gradient(45deg,#ebe6de 25%,transparent 25%),linear-gradient(-45deg,#ebe6de 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ebe6de 75%),linear-gradient(-45deg,transparent 75%,#ebe6de 75%);background-size:14px 14px;background-position:0 0,0 7px,7px -7px,-7px 0;background-color:#faf7f2}
 #a .par-circ{width:54px;height:54px;border-radius:10px;background:var(--stone);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;padding:4px;overflow:hidden;flex-shrink:0}
-#a .par-circ.lg{width:76px;height:76px;padding:6px}
+#a .par-circ.par-lg{width:76px;height:76px;padding:6px;flex:0 0 76px}
 #a .par-circ.alpha-bg{background-image:linear-gradient(45deg,#ebe6de 25%,transparent 25%),linear-gradient(-45deg,#ebe6de 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ebe6de 75%),linear-gradient(-45deg,transparent 75%,#ebe6de 75%);background-size:14px 14px;background-position:0 0,0 7px,7px -7px,-7px 0;background-color:#faf7f2}
 #a .par-circ img{width:100%;height:100%;object-fit:contain;display:block;border:0;background:transparent}
 #a textarea{min-height:90px}
@@ -682,7 +692,7 @@ const fmtDateTimeVN=(raw,withSec=false)=>{
   }
   const m=/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
   if(!m)return s;
-  const tm=m[4]?`${m[4]}:${m[5]}${withSec&&m[6]?':'+m[6]:''} `:'';
+  const tm=m[4]?`${m[4]}:${m[5]}${withSec&&m[6]?':'+m[6]:''} · `:'';
   return`${tm}${m[3]}/${m[2]}/${m[1]}`;
 };
 const LOG_KEY_LBL={ok:'Kết quả',task:'Tác vụ',ran_at:'Lúc chạy',week_key:'Tuần',month_key:'Tháng',weekly_plan_action:'Kế hoạch tuần',due_items_processed:'Mục xử lý',due_items_ok:'Thành công',due_items_failed:'Lỗi',social_synced:'Đồng bộ FB',monthly_report:'Báo cáo tháng',error:'Lỗi',status:'Trạng thái'};
@@ -1809,7 +1819,7 @@ async par(editId){
         ${canUp?'<label>Hoặc tải logo từ thiết bị (PNG/WebP/JPG)<input type="file" class="j-par-fi" accept="image/jpeg,image/png,image/webp"></label>':''}
       </div>
       ${canUp?'<label class="rem-row"><input type="checkbox" class="j-par-cleanbg" checked><span>Tự động tách nền đơn sắc quanh logo (đen / trắng) &amp; giữ nền trong suốt</span></label>':''}
-      <div class="img-field-prev"><span class="par-circ lg alpha-bg"><img class="j-par-prev" data-pt-orig="${esc(cur.logo||'')}" src="${esc(cur.logo||'')}" alt="" style="${cur.logo?'':'display:none'}"></span><small class="j-par-note">${cur.logo?'Xem trước logo đã tách nền hiển thị trên trang chủ (rê chuột hiện tên đơn vị)':'Chưa chọn ảnh logo'}</small></div>
+      <div class="img-field-prev"><span class="par-circ par-lg alpha-bg"><img class="j-par-prev" data-pt-orig="${esc(cur.logo||'')}" src="${esc(cur.logo||'')}" alt="" style="${cur.logo?'':'display:none'}"></span><small class="j-par-note">${cur.logo?'Xem trước logo đã tách nền hiển thị trên trang chủ (rê chuột hiện tên đơn vị)':'Chưa chọn ảnh logo'}</small></div>
     </div>
     <label class="rem-row"><input type="checkbox" name="active" ${cur.active!==0?'checked':''}><span>Hiển thị trên trang chủ</span></label>
     ${isModal?'<span class="j-par-o"></span>':'<div class="f-act"><button>Thêm đơn vị đối tác</button><span class="j-par-o"></span></div>'}
@@ -3939,13 +3949,17 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       <label class="gg-f-sheets">Google Sheets ID (bảng tính nguồn sản phẩm)<input name="sheets_spreadsheet_id" id="gg-sheets-id" value="${esc(c.sheets_spreadsheet_id||'')}" placeholder="1NIRlTkQcKdPQUC0mmNIlsHLirlO_Nc5mRfGrg9HR8fc" ${canGoogleEdit?'':'disabled'}><small>Chỉ cần ID, không cần công khai bảng tính. Mỗi tab là một danh mục và tên tab phải trùng tên danh mục website. Dùng các cột Giá gốc và Giá giảm (có thể để trống nếu không giảm); hệ thống tự đồng bộ lại Sheet trước khi tạo kế hoạch tuần.</small></label>
       <label>Gemini AI Model<select name="gemini_model" ${canGoogleEdit?'':'disabled'}><option value="gemini-4-hydrogen" ${c.gemini_model==='gemini-4-hydrogen'?'selected':''}>gemini-4-hydrogen</option><option value="gemini-2.5-flash" ${c.gemini_model==='gemini-2.5-flash'?'selected':''}>gemini-2.5-flash</option><option value="gemini-2.5-flash-lite" ${c.gemini_model==='gemini-2.5-flash-lite'?'selected':''}>gemini-2.5-flash-lite</option></select></label>
       <div class="f-act">
-        ${canGoogleEdit?'<button type="submit">Lưu cấu hình không bí mật</button>':''}
-        ${canGoogleEdit?'<button type="button" class="g" id="gg-test-btn">Kiểm tra kết nối</button>':''}
-        ${canGoogleEdit?'<button type="button" class="g" id="gg-sync-btn">Đồng bộ dữ liệu ngay</button>':''}
-        ${canGoogleEdit?'<button type="button" class="g" id="gg-sheets-preview">Đọc thử Google Sheets</button>':''}
-        ${canGoogleEdit?'<button type="button" class="g" id="gg-sheets-sync">Đồng bộ sản phẩm từ Sheets</button>':''}
-        ${canGoogleEdit?'<button type="button" class="dg" id="gg-disc-btn">Ngắt kết nối Google</button>':''}
-        <small>${c.last_checked_at?`Kiểm tra gần nhất: ${esc(fmtDateTimeVN(c.last_checked_at))}`:''}${c.last_sync_at?` · Đồng bộ: ${esc(fmtDateTimeVN(c.last_sync_at))}`:''}</small>
+        <div class="gg-act-row">
+          <div class="gg-act-main">
+            ${canGoogleEdit?'<button type="submit">Lưu cấu hình không bí mật</button>':''}
+            ${canGoogleEdit?'<button type="button" class="g" id="gg-test-btn">Kiểm tra kết nối</button>':''}
+            ${canGoogleEdit?'<button type="button" class="g" id="gg-sync-btn">Đồng bộ dữ liệu ngay</button>':''}
+            ${canGoogleEdit?'<button type="button" class="g" id="gg-sheets-preview">Đọc thử Google Sheets</button>':''}
+            ${canGoogleEdit?'<button type="button" class="g" id="gg-sheets-sync">Đồng bộ sản phẩm từ Sheets</button>':''}
+          </div>
+          ${canGoogleEdit?'<button type="button" class="dg" id="gg-disc-btn">Ngắt kết nối Google</button>':''}
+        </div>
+        ${(c.last_checked_at||c.last_sync_at)?`<div class="gg-act-meta">${c.last_checked_at?`Kiểm tra gần nhất: <b>${esc(fmtDateTimeVN(c.last_checked_at))}</b>`:''}${c.last_checked_at&&c.last_sync_at?' · ':''}${c.last_sync_at?`Đồng bộ: <b>${esc(fmtDateTimeVN(c.last_sync_at))}</b>`:''}</div>`:''}
       </div>
     </form>
     <details style="margin-bottom:16px"><summary style="cursor:pointer;font-weight:700;color:var(--leaf-d);font-size:13.5px">Hướng dẫn cấu hình Secrets Google Cloud an toàn (OAuth2 Refresh Token hoặc Service Account)</summary>
