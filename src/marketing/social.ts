@@ -126,7 +126,7 @@ export async function verifyMetaConnection(env: Env): Promise<Row> {
   }
   try {
     const res = await fetch(
-      `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}?fields=id,name,fan_count&access_token=${encodeURIComponent(token)}`
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(pageId)}?fields=id,name&access_token=${encodeURIComponent(token)}`
     );
     const data = (await res.json().catch(() => ({}))) as Row;
     if (!res.ok || !data.id) {
@@ -143,7 +143,7 @@ export async function verifyMetaConnection(env: Env): Promise<Row> {
       status_label: 'Đã kết nối Meta Graph API v21.0',
       page_id: data.id,
       page_name: data.name || '',
-      fan_count: Number(data.fan_count || 0),
+      fan_count: 0,
     };
   } catch (err) {
     return {
