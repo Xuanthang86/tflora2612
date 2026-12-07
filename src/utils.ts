@@ -249,24 +249,61 @@ export function parsePromoBounds(x: Row) {
   };
 }
 
+export function isPromoExpired(x: Row, now = nowVN()): boolean {
+  const { e1 } = parsePromoBounds(x);
+  return Boolean(e1 && e1 < now);
+}
+
+export async function deactivateExpiredPromotions(db: D1Database): Promise<number> {
+  const now = nowVN();
+  const rows = (await db.prepare('SELECT id, starts, ends FROM promotions WHERE active=1').all<Row>()).results;
+  const expiredIds = rows
+    .filter((x) => isPromoExpired(x, now))
+    .map((x) => Number(x.id))
+    .filter((id) => id > 0);
+  if (!expiredIds.length) return 0;
+  await db
+    .prepare(`UPDATE promotions SET active=0 WHERE id IN (${expiredIds.map(() => '?').join(',')})`)
+    .bind(...expiredIds)
+    .run();
+  return expiredIds.length;
+}
+
 export async function promos(db: D1Database) {
   const now = nowVN();
   const rows = (await db.prepare('SELECT * FROM promotions WHERE active=1').all<Row>()).results;
-  return rows.filter((x) => {
+  const expiredIds: number[] = [];
+  const activeRows = rows.filter((x) => {
     const { s1, e1 } = parsePromoBounds(x);
+    if (e1 && e1 < now) {
+      const id = Number(x.id);
+      if (id > 0) expiredIds.push(id);
+      return false;
+    }
     if (s1 && s1 > now) return false;
-    if (e1 && e1 < now) return false;
     return true;
   });
+  if (expiredIds.length) {
+    await db
+      .prepare(`UPDATE promotions SET active=0 WHERE id IN (${expiredIds.map(() => '?').join(',')})`)
+      .bind(...expiredIds)
+      .run();
+  }
+  return activeRows;
 }
 
 export async function visiblePromos(db: D1Database) {
   const now = nowVN();
   const rows = (await db.prepare('SELECT * FROM promotions WHERE active=1 ORDER BY id DESC').all<Row>()).results;
+  const expiredIds: number[] = [];
   const out = rows
     .filter((x) => {
       const { e1 } = parsePromoBounds(x);
-      if (e1 && e1 < now) return false;
+      if (e1 && e1 < now) {
+        const id = Number(x.id);
+        if (id > 0) expiredIds.push(id);
+        return false;
+      }
       return true;
     })
     .map((x): Row => {
@@ -278,6 +315,12 @@ export async function visiblePromos(db: D1Database) {
         is_started: !upcoming,
       };
     });
+  if (expiredIds.length) {
+    await db
+      .prepare(`UPDATE promotions SET active=0 WHERE id IN (${expiredIds.map(() => '?').join(',')})`)
+      .bind(...expiredIds)
+      .run();
+  }
   out.sort((a, b) => Number(a.is_upcoming) - Number(b.is_upcoming) || String(a.starts || '').localeCompare(String(b.starts || '')));
   return out;
 }

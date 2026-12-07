@@ -6,6 +6,7 @@ import {
   cleanPostInput,
   cleanProduct,
   cleanTags,
+  deactivateExpiredPromotions,
   handleMediaUpload,
   hydrateProduct,
   isConflictErr,
@@ -1082,6 +1083,7 @@ export async function handleResourceRoutes(
   if (sub === '/promotions') {
     if (m === 'GET') {
       await requirePerm('promotions.read', 'promotions:read');
+      await deactivateExpiredPromotions(db);
       return J((await db.prepare('SELECT * FROM promotions ORDER BY id DESC').all()).results);
     }
     if (m === 'POST') {
@@ -1106,9 +1108,11 @@ export async function handleResourceRoutes(
         const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(cid).first();
         if (!cat) return bad('Danh mục áp dụng khuyến mãi không tồn tại', 400);
       }
+      const isExp = Boolean(eCmp && eCmp < nowVN());
+      const active = isExp ? 0 : (b.active === undefined || b.active ? 1 : 0);
       const res = await db
         .prepare('INSERT INTO promotions(name,discount_type,percent,discount_amount,category_id,starts,ends,active) VALUES(?,?,?,?,?,?,?,?)')
-        .bind(nm, dtype, pc, amt, cid, starts, ends, b.active === undefined || b.active ? 1 : 0)
+        .bind(nm, dtype, pc, amt, cid, starts, ends, active)
         .run();
       const newId = Number(res.meta?.last_row_id || 0);
       await record('promo.create', nm);
@@ -1121,6 +1125,7 @@ export async function handleResourceRoutes(
     const id = +mm[1];
     if (m === 'GET') {
       await requirePerm('promotions.read', 'promotions:read');
+      await deactivateExpiredPromotions(db);
       const row = await db.prepare('SELECT * FROM promotions WHERE id=?').bind(id).first<Row>();
       return row ? J(row) : bad('Không tìm thấy khuyến mãi', 404);
     }
@@ -1155,7 +1160,11 @@ export async function handleResourceRoutes(
         const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(cid).first();
         if (!cat) return bad('Danh mục áp dụng khuyến mãi không tồn tại', 400);
       }
-      const active = b.active !== undefined ? (b.active ? 1 : 0) : cur.active;
+      const isExp = Boolean(eCmp && eCmp < nowVN());
+      if (isExp && b.active !== undefined && Boolean(b.active)) {
+        return bad('Chương trình khuyến mãi đã hết hạn, vui lòng gia hạn thời gian kết thúc trước khi bật lại.', 400);
+      }
+      const active = isExp ? 0 : (b.active !== undefined ? (b.active ? 1 : 0) : cur.active);
       await db
         .prepare('UPDATE promotions SET name=?,discount_type=?,percent=?,discount_amount=?,category_id=?,starts=?,ends=?,active=? WHERE id=?')
         .bind(nm, dtype, pc, amt, cid, starts, ends, active, id)

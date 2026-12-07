@@ -1515,6 +1515,23 @@ async products(q,tok,catSlug=''){
     }
   };
   renderTopHeader([]);
+  const syncProdUrl=()=>{
+    const chosen=st.cat?CATS.find(c=>String(c.id)===String(st.cat)):null;
+    const base=chosen?('/danh-muc/'+encodeURIComponent(chosen.slug)):'/san-pham';
+    const uq=new URLSearchParams();
+    if(st.q)uq.set('q',st.q);
+    if(st.mode)uq.set('mode',st.mode);
+    if(st.sort)uq.set('sort',st.sort);
+    if(st.page>1)uq.set('page',String(st.page));
+    if(isPv())uq.set('preview','1');
+    const qs=uq.toString(),nextUrl=base+(qs?'?'+qs:'');
+    if(window.PREVIEW){
+      const target='#'+nextUrl;
+      if(location.hash!==target){try{history.replaceState(0,'',target)}catch{}}
+    }else if(location.pathname+location.search!==nextUrl){
+      try{history.replaceState(0,'',nextUrl)}catch{}
+    }
+  };
   const renderPager=(curPage,totalPages)=>{
     const topEl=$('#pager-top'),botEl=$('#pager');
     const nums=pageNums(curPage,totalPages,3);
@@ -1522,7 +1539,7 @@ async products(q,tok,catSlug=''){
     [topEl,botEl].forEach(el=>{
       if(!el)return;
       el.innerHTML=html;
-      el.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{const np=+b.dataset.pg;if(np>=1&&np<=totalPages&&np!==st.page){st.page=np;scrollTo({top:0,behavior:'smooth'});load()}});
+      el.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{const np=+b.dataset.pg;if(np>=1&&np<=totalPages&&np!==st.page){st.page=np;syncProdUrl();scrollTo({top:0,behavior:'smooth'});load()}});
     });
   };
   const load=async()=>{
@@ -1542,7 +1559,7 @@ async products(q,tok,catSlug=''){
     if(tok!==navToken)return;
     const listEl=$('#list'),sumEl=$('#pg-sum'),wrapEl=$('#pg-top-wrap');if(!listEl||!sumEl)return;
     const total=Number(d.total||0),totalPages=Math.max(1,Number(d.total_pages||1));
-    if(st.page>totalPages)st.page=totalPages;
+    if(st.page>totalPages){st.page=totalPages;syncProdUrl()}
     sumEl.textContent=total>0?`Hiển thị ${d.start_index||1}-${d.end_index||total}/${total} sản phẩm`:'';
     if(wrapEl)wrapEl.style.display=total>0?'flex':'none';
     const items=Array.isArray(d.items)?d.items:[];
@@ -1558,17 +1575,15 @@ async products(q,tok,catSlug=''){
   $('#cat').onchange=e=>{
     st.cat=e.target.value;
     st.page=1;
-    const chosen=st.cat?CATS.find(c=>String(c.id)===String(st.cat)):null;
-    const nextUrl=chosen?catHref(chosen):('/san-pham'+(st.q?'?q='+encodeURIComponent(st.q)+pvQ('&'):pvQ()));
-    if(!window.PREVIEW&&location.pathname+location.search!==nextUrl){try{history.replaceState(0,'',nextUrl)}catch{}}
+    syncProdUrl();
     load();
   };
-  $('#q').oninput=e=>{clearTimeout(R.t);R.t=setTimeout(()=>{st.q=e.target.value;st.page=1;load()},300)};
-  $('#mode').onchange=e=>{st.mode=e.target.value;st.page=1;load()};
-  $('#sort').onchange=e=>{st.sort=e.target.value;st.page=1;load()};
+  $('#q').oninput=e=>{clearTimeout(R.t);R.t=setTimeout(()=>{st.q=e.target.value;st.page=1;syncProdUrl();load()},300)};
+  $('#mode').onchange=e=>{st.mode=e.target.value;st.page=1;syncProdUrl();load()};
+  $('#sort').onchange=e=>{st.sort=e.target.value;st.page=1;syncProdUrl();load()};
   clearTimeout(R.prodRsT);
   if(R.prodRsFn)removeEventListener('resize',R.prodRsFn);
-  R.prodRsFn=()=>{clearTimeout(R.prodRsT);R.prodRsT=setTimeout(()=>{if(tok!==navToken||!$('#list'))return;if(getProdLim()!==lastLim){st.page=1;load()}},240)};
+  R.prodRsFn=()=>{clearTimeout(R.prodRsT);R.prodRsT=setTimeout(()=>{if(tok!==navToken||!$('#list'))return;if(getProdLim()!==lastLim){st.page=1;syncProdUrl();load()}},240)};
   addEventListener('resize',R.prodRsFn,{passive:true});
   await load();
 },
@@ -1590,6 +1605,19 @@ async posts(q,tok){
     <div id="posts-pager" class="pager" aria-label="Phân trang bài viết"></div>`;
   const getPostLim=()=>innerWidth>=1024?9:(innerWidth>760?8:6);
   let lastPostLim=getPostLim();
+  const syncPostsUrl=()=>{
+    const uq=new URLSearchParams();
+    if(st.cat)uq.set('cat',st.cat);
+    if(st.page>1)uq.set('page',String(st.page));
+    if(isPv())uq.set('preview','1');
+    const qs=uq.toString(),nextUrl='/bai-viet'+(qs?'?'+qs:'');
+    if(window.PREVIEW){
+      const target='#'+nextUrl;
+      if(location.hash!==target){try{history.replaceState(0,'',target)}catch{}}
+    }else if(location.pathname+location.search!==nextUrl){
+      try{history.replaceState(0,'',nextUrl)}catch{}
+    }
+  };
   const renderPager=(curPage,totalPages)=>{
     const topEl=$('#posts-pager-top'),botEl=$('#posts-pager');
     const nums=pageNums(curPage,totalPages,3);
@@ -1597,7 +1625,7 @@ async posts(q,tok){
     [topEl,botEl].forEach(el=>{
       if(!el)return;
       el.innerHTML=html;
-      el.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{const np=+b.dataset.pg;if(np>=1&&np<=totalPages&&np!==st.page){st.page=np;scrollTo({top:0,behavior:'smooth'});loadPosts()}});
+      el.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{const np=+b.dataset.pg;if(np>=1&&np<=totalPages&&np!==st.page){st.page=np;syncPostsUrl();scrollTo({top:0,behavior:'smooth'});loadPosts()}});
     });
   };
   const loadPosts=async()=>{
@@ -1609,7 +1637,7 @@ async posts(q,tok){
     if(tok!==navToken)return;
     const pl=$('#pl'),sumEl=$('#posts-pg-sum'),wrapEl=$('#posts-pg-wrap');if(!pl)return;
     const total=Number(d.total||0),totalPages=Math.max(1,Number(d.total_pages||1));
-    if(st.page>totalPages)st.page=totalPages;
+    if(st.page>totalPages){st.page=totalPages;syncPostsUrl()}
     if(sumEl)sumEl.textContent=total>0?`Hiển thị ${d.start_index||1}-${d.end_index||total}/${total} bài viết`:'';
     if(wrapEl)wrapEl.style.display=total>0?'flex':'none';
     const items=Array.isArray(d.items)?d.items:[];
@@ -1618,7 +1646,7 @@ async posts(q,tok){
   };
   clearTimeout(R.postRsT);
   if(R.postRsFn)removeEventListener('resize',R.postRsFn);
-  R.postRsFn=()=>{clearTimeout(R.postRsT);R.postRsT=setTimeout(()=>{if(tok!==navToken||!$('#pl'))return;if(getPostLim()!==lastPostLim){st.page=1;loadPosts()}},240)};
+  R.postRsFn=()=>{clearTimeout(R.postRsT);R.postRsT=setTimeout(()=>{if(tok!==navToken||!$('#pl'))return;if(getPostLim()!==lastPostLim){st.page=1;syncPostsUrl();loadPosts()}},240)};
   addEventListener('resize',R.postRsFn,{passive:true});
   await loadPosts();
 },
