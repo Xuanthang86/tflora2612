@@ -1222,6 +1222,10 @@ export async function handleMarketingRoutes(
       if (['published', 'scheduled'].includes(String(it.status))) continue;
 
       if (it.item_type === 'product') {
+        if (/^(mẫu sản phẩm|sản phẩm mẫu)\b/i.test(String(it.title || '').trim())) {
+          blockedProducts.push({ id: it.id, item_order: it.item_order, title: it.title, reason: 'Tên sản phẩm vẫn là tên mẫu nội bộ; cần đổi thành tên sản phẩm thực tế trước khi duyệt' });
+          continue;
+        }
         if (Number(it.specs_verified || 0) !== 1) {
           blockedProducts.push({ id: it.id, item_order: it.item_order, title: it.title, reason: 'Chưa xác minh thông số (specs_verified=0)' });
           continue;
@@ -1458,6 +1462,9 @@ export async function handleMarketingRoutes(
     const item = await db.prepare('SELECT * FROM marketing_items WHERE id=?').bind(itemId).first<Row>();
     if (!item) return bad('Không tìm thấy nội dung', 404);
     const b = (await req.json().catch(() => ({}))) as Row;
+    if (item.item_type === 'product' && /^(mẫu sản phẩm|sản phẩm mẫu)\b/i.test(String(item.title || '').trim())) {
+      return bad('Tên sản phẩm vẫn là tên mẫu nội bộ. Hãy sửa thành tên sản phẩm thực tế trước khi duyệt.', 409);
+    }
 
     let specsOk = Number(item.specs_verified || 0);
     if (b.specs_verified === true) specsOk = 1;
