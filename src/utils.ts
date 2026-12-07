@@ -41,6 +41,19 @@ export async function pbkdf2(pw: string, salt: string) {
 
 export const s = (v: any, max = 500) => String(v ?? '').trim().slice(0, max);
 export const n = (v: any) => Math.max(0, Math.floor(Number(v) || 0));
+export function parseMoney(v: unknown): number {
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.max(0, Math.floor(v)) : 0;
+  const raw = String(v ?? '').trim().replace(/(?:vnđ|vnd|đ)/gi, '').trim();
+  if (!raw || raw.startsWith('-')) return 0;
+  if (/^\d+(?:[.,]\d{3})+$/.test(raw)) {
+    return Math.max(0, Math.floor(Number(raw.replace(/[.,]/g, '')) || 0));
+  }
+  if (/^\d+[.,]\d{1,2}$/.test(raw)) {
+    return Math.max(0, Math.floor(Number(raw.replace(',', '.')) || 0));
+  }
+  const digits = raw.replace(/\D/g, '');
+  return digits ? Math.max(0, Math.floor(Number(digits) || 0)) : 0;
+}
 
 export const body = async (req: Request) => {
   try {
@@ -257,6 +270,35 @@ export async function auth(req: Request, env: Env, perm?: string): Promise<Row> 
   const nextExp = now + IDLE_MS;
   if (nextExp - Number(u.expires || 0) > 60_000) {
     await env.DB.prepare('UPDATE sessions SET expires=? WHERE token_hash=?').bind(nextExp, th).run();
+  }
+  const { expires: _expires, ...safeUser } = u;
+  return { ...safeUser, permissions: perms };
+}
+
+export async function optionalAuthUser(req: Request, env: Env): Promise<Row | null> {
+  const c = /(?:^|; )s=([^;]+)/.exec(req.headers.get('cookie') || '');
+  const bh = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') || '');
+  const tok = bh?.[1] || c?.[1];
+  if (!tok || tok.startsWith('tf_ai_')) return null;
+  if (!bh && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    try {
+      checkCookieOrigin(req);
+    } catch {
+      return null;
+    }
+  }
+  const th = await sha(tok);
+  const now = Date.now();
+  const u = await env.DB.prepare(
+    'SELECT u.id,u.email,u.name,u.role,u.locked,u.permissions,u.last_login_at,x.expires FROM sessions x JOIN users u ON u.id=x.user_id WHERE x.token_hash=? AND x.expires>?'
+  )
+    .bind(th, now)
+    .first<Row>();
+  if (!u || u.locked) return null;
+  const perms = resolveUserPerms(u.role, u.permissions);
+  const nextExp = now + IDLE_MS;
+  if (nextExp - Number(u.expires || 0) > 60_000) {
+    await env.DB.prepare('UPDATE sessions SET expires=? WHERE token_hash=?').bind(nextExp, th).run().catch(() => {});
   }
   const { expires: _expires, ...safeUser } = u;
   return { ...safeUser, permissions: perms };

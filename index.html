@@ -752,12 +752,13 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const vnd=n=>new Intl.NumberFormat('vi-VN').format(n)+'đ';
 const isPv=()=>new URLSearchParams(location.search).get('preview')==='1';
 const pvQ=(sep='?')=>isPv()?sep+'preview=1':'';
-const api=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Có lỗi xảy ra, vui lòng thử lại');return d};
+const getAcctTok=()=>{try{return sessionStorage.getItem('tf_adm_tok')||''}catch{return''}};
+const api=async(u,b)=>{const tok=getAcctTok(),hdrs={};if(tok)hdrs.authorization='Bearer '+tok;if(b)hdrs['content-type']='application/json';const r=await fetch(u,b?{method:'POST',credentials:'same-origin',headers:hdrs,body:JSON.stringify(b)}:{cache:'no-store',credentials:'same-origin',headers:hdrs});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Có lỗi xảy ra, vui lòng thử lại');return d};
 const eff=p=>p.sale_price>0&&p.sale_price<p.price?p.sale_price:p.price;
 const MAX_CART_ITEMS=25,MAX_CART_QTY=99,CART_TTL_MS=7*24*3600000;
 const showToast=msg=>{let t=$('#tf-toast');if(!t){t=document.createElement('div');t.id='tf-toast';t.className='tf-toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=msg;t.classList.add('on');clearTimeout(showToast.tm);showToast.tm=setTimeout(()=>t.classList.remove('on'),2600)};
 const normCart=raw=>{const arr=Array.isArray(raw)?raw:(raw&&Array.isArray(raw.items)?raw.items:[]);const out=[];for(const x of arr){const id=Math.floor(Number(x?.id)||0),qty=Math.max(1,Math.min(MAX_CART_QTY,Math.floor(Number(x?.qty)||0))),price=Math.max(0,Math.floor(Number(x?.price)||0));const name=String(x?.name||'').trim().slice(0,120);if(!id||!name)continue;const prev=out.find(i=>i.id===id);if(prev)prev.qty=Math.min(MAX_CART_QTY,prev.qty+qty);else if(out.length<MAX_CART_ITEMS)out.push({id,name,price,qty})}return out};
-let S={},CATS=[],PROD_HINTS=[],navToken=0,directBuy=null,cart=[];
+let S={},CATS=[],PROD_HINTS=[],navToken=0,directBuy=null,cart=[],admMe=null,openAcctLogin=()=>{},syncAcctSession=async()=>{};
 try{const raw=JSON.parse(localStorage.getItem('cart')||'null');if(raw&&!Array.isArray(raw)&&raw.updatedAt&&Date.now()-Number(raw.updatedAt)>CART_TTL_MS){localStorage.removeItem('cart');cart=[]}else{cart=normCart(raw);if(Array.isArray(raw)&&raw.length)localStorage.setItem('cart',JSON.stringify({items:cart,updatedAt:Date.now()}))}}catch{cart=[]}
 const save=()=>{cart=normCart(cart);try{if(!cart.length){localStorage.removeItem('cart')}else{const payload=JSON.stringify({items:cart,updatedAt:Date.now()});try{localStorage.setItem('cart',payload)}catch{cart=cart.slice(-15);localStorage.setItem('cart',JSON.stringify({items:cart,updatedAt:Date.now()}))}}}catch{}const cnt=cart.reduce((a,x)=>a+x.qty,0);const cl=$('#cartlink'),cc=$('#cart-cnt');if(cl){const lbl=`Giỏ hàng (${cnt})`;cl.setAttribute('aria-label',lbl);cl.setAttribute('title',lbl)}if(cc){cc.textContent=cnt>99?'99+':String(cnt);cc.hidden=cnt<=0}const ncc=$('#nav-cart-cnt');if(ncc)ncc.textContent=String(cnt)};
 const fitImg=el=>{if(!el||!el.naturalWidth||!el.naturalHeight)return;const r=el.naturalWidth/el.naturalHeight;el.style.objectFit='cover';el.style.objectPosition=r<0.85?'center 30%':'center'};
@@ -2010,8 +2011,8 @@ async cart(q='',tok=navToken){
         <div id="chk-form-wrap">
           <h2 style="margin:0 0 14px;font-size:22px;color:var(--leaf-d)">Thông tin đặt hàng</h2>
           <form class="f" id="of">
-            <div class="r2"><label><span class="lt">Họ tên người đặt<span class="req">*</span></span><input name="buyer_name" required placeholder="Nguyễn Văn A"></label><label><span class="lt">Số điện thoại<span class="req">*</span></span><input name="buyer_phone" inputmode="tel" required placeholder="Ví dụ: 0912345678"></label></div>
-            <label><span class="lt">Email</span><input name="buyer_email" type="email"></label>
+            <div class="r2"><label><span class="lt">Họ tên người đặt<span class="req">*</span></span><input name="buyer_name" required placeholder="Nguyễn Văn A" value="${esc(admMe?.name||'')}"></label><label><span class="lt">Số điện thoại<span class="req">*</span></span><input name="buyer_phone" inputmode="tel" required placeholder="Ví dụ: 0912345678"></label></div>
+            <label><span class="lt">Email</span><input name="buyer_email" type="email" value="${esc(admMe?.email||'')}"></label>
             <div class="r2"><label><span class="lt">Họ tên người nhận<span class="req">*</span></span><input name="rcv_name" required placeholder="Nguyễn Thị B"></label><label><span class="lt">Số điện thoại người nhận<span class="req">*</span></span><input name="rcv_phone" inputmode="tel" required placeholder="Ví dụ: 0912345678"></label></div>
             <label><span class="lt">Địa chỉ giao hàng (số nhà, đường, phường/xã, tỉnh/thành phố)<span class="req">*</span></span><span class="addr-wrap"><input name="rcv_address" id="of-addr" required autocomplete="off" placeholder="VD: 123 Lê Lợi, Phường Bến Thành, TP. Hồ Chí Minh"><span class="addr-dd" id="addr-dd" role="listbox" hidden></span></span></label>
             <div class="r2">
@@ -2518,7 +2519,7 @@ tra_cuu(){
       const map=new Map(cur.map(x=>[String(x.code).toUpperCase(),x]));
       list.forEach(o=>{
         const code=String(o.code||'').toUpperCase();
-        const phone=String(o.phone||phoneFallback||'');
+        const phone=String(o.buyer_phone||o.phone||phoneFallback||'');
         const token=String(o.receipt_token||o.token||'');
         if(code&&phone&&token)map.set(code,{code,phone,token,saved_at:Date.now()});
       });
@@ -2530,6 +2531,7 @@ tra_cuu(){
       const next=getSavedOrders().filter(x=>String(x.code).toUpperCase()!==String(code).toUpperCase());
       localStorage.setItem(MY_ORD_KEY,JSON.stringify(next));
     }catch{}
+    if(admMe){api('/api/orders/my-orders/hide',{code}).catch(()=>{})}
   };
   const fmtOrdCreated=raw=>{
     const s=String(raw||'').trim();if(!s)return'';
@@ -2541,12 +2543,14 @@ tra_cuu(){
     const paySt=o.payment_status==='paid'
       ?'<span class="ord-st">Đã thanh toán</span>'
       :(o.payment==='bank'?'<span class="ord-st warn">Chờ chuyển khoản</span>':'<span class="ord-st mut">Thanh toán khi nhận (COD)</span>');
+    const syncBadge=o.synced_account?'<span class="ord-st" style="background:#edf7ee;color:var(--leaf-d);border:1px solid #cce3d0">Đồng bộ tài khoản</span>':'';
+    const allowHide=canHide&&o.can_hide!==false;
     const delivParts=[o.deliver_time,fmtDateVN(o.deliver_date)].filter(Boolean).join(' · ');
     const itemsHtml=(Array.isArray(o.items)?o.items:[]).map(i=>`<div>• ${esc(i.name)} × <b>${i.qty}</b>${i.unit_price?` <small style="color:var(--mut)">(${vnd(i.unit_price)})</small>`:''}</div>`).join('');
     return`<div class="ord-hist-card">
       <div class="ord-hist-hd">
         <div><b>${esc(o.code)}</b>${o.created_at?` <small style="color:var(--mut);margin-left:6px">${esc(fmtOrdCreated(o.created_at))}</small>`:''}</div>
-        <div class="ord-hist-badges"><span class="ord-st ${ST_CLS[o.status]||''}">${esc(L[o.status]||o.status)}</span>${paySt}</div>
+        <div class="ord-hist-badges">${syncBadge}<span class="ord-st ${ST_CLS[o.status]||''}">${esc(L[o.status]||o.status)}</span>${paySt}</div>
       </div>
       <div class="ord-hist-items">${itemsHtml||'<small style="color:var(--mut)">Không có chi tiết sản phẩm</small>'}</div>
       <div class="ord-hist-meta">
@@ -2555,7 +2559,7 @@ tra_cuu(){
       </div>
       <div class="ord-hist-ft">
         <div style="font-size:15px">Tổng cộng: <b style="color:var(--rose)">${vnd(o.total)}</b></div>
-        ${canHide?`<button type="button" class="vietqr-cp-btn" data-rm-ord="${esc(o.code)}">Ẩn khỏi thiết bị</button>`:''}
+        ${allowHide?`<button type="button" class="vietqr-cp-btn" data-rm-ord="${esc(o.code)}">Ẩn khỏi danh sách</button>`:''}
       </div>
     </div>`;
   };
@@ -2568,7 +2572,8 @@ tra_cuu(){
             <h1 style="margin:0;font-size:26px;color:var(--leaf-d)">Đơn hàng của bạn</h1>
             <button type="button" class="vietqr-cp-btn" id="my-ord-ref" hidden>Làm mới</button>
           </div>
-          <p style="margin:0 0 14px;color:var(--mut);font-size:14px">Xem lại các đơn hàng bạn đã đặt hoặc tra cứu nhanh theo số điện thoại và mã đơn.</p>
+          <p style="margin:0 0 12px;color:var(--mut);font-size:14px">Xem lại các đơn hàng bạn đã đặt hoặc tra cứu nhanh theo số điện thoại và mã đơn.</p>
+          <div id="my-ord-sync-bar"></div>
           <div id="my-ord-body"></div>
         </div>
         <div class="panel">
@@ -2607,21 +2612,33 @@ tra_cuu(){
       </div>
     </div>`;
 
-  const myBody=$('#my-ord-body'),refBtn=$('#my-ord-ref');
+  const myBody=$('#my-ord-body'),syncBar=$('#my-ord-sync-bar'),refBtn=$('#my-ord-ref');
+  const renderSyncBanner=()=>{
+    if(!syncBar)return;
+    if(admMe){
+      syncBar.innerHTML=`<div class="msg" style="margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Đang đồng bộ đơn hàng theo tài khoản <b>${esc(admMe.email)}</b> trên mọi thiết bị.</span></div>`;
+    }else{
+      syncBar.innerHTML=`<div class="msg" style="margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Đăng nhập tài khoản để tự động đồng bộ đơn hàng khi xem trên nhiều thiết bị.</span><button type="button" class="vietqr-cp-btn" id="tra-cuu-login">Đăng nhập đồng bộ</button></div>`;
+      $('#tra-cuu-login')?.addEventListener('click',()=>openAcctLogin());
+    }
+  };
   const loadSavedOrders=async()=>{
+    renderSyncBanner();
     const saved=getSavedOrders();
-    if(!saved.length){
+    if(!admMe&&!saved.length){
       if(refBtn)refBtn.hidden=true;
-      myBody.innerHTML='<div class="msg" style="margin:0">Chưa có đơn hàng nào được lưu trên thiết bị này. Nếu bạn đặt trên thiết bị khác, hãy dùng mục <b>Xem tất cả đơn theo SĐT</b> bên dưới.</div>';
+      myBody.innerHTML='<div class="msg" style="margin:0">Chưa có đơn hàng nào được lưu trên thiết bị này. Bạn có thể đăng nhập tài khoản ở trên hoặc dùng mục <b>Xem tất cả đơn theo SĐT</b> bên dưới.</div>';
       return;
     }
     if(refBtn)refBtn.hidden=false;
-    myBody.innerHTML='<p style="margin:0;color:var(--mut);font-size:13.5px">Đang tải danh sách đơn hàng đã đặt...</p>';
+    myBody.innerHTML='<p style="margin:0;color:var(--mut);font-size:13.5px">Đang tải danh sách đơn hàng...</p>';
     try{
       const d=await api('/api/orders/my-orders',{items:saved});
       const list=Array.isArray(d?.orders)?d.orders:[];
       if(!list.length){
-        myBody.innerHTML='<div class="msg" style="margin:0">Không tìm thấy đơn hàng nào còn hiệu lực trên thiết bị này. Bạn có thể kiểm tra bằng số điện thoại bên dưới.</div>';
+        myBody.innerHTML=admMe
+          ?'<div class="msg" style="margin:0">Tài khoản của bạn chưa có đơn hàng nào. Bạn có thể tra cứu theo SĐT bên dưới để liên kết các đơn cũ vào tài khoản.</div>'
+          :'<div class="msg" style="margin:0">Không tìm thấy đơn hàng nào còn hiệu lực trên thiết bị này. Bạn có thể kiểm tra bằng số điện thoại bên dưới.</div>';
         return;
       }
       myBody.innerHTML=`<div class="ord-hist-list">${list.map(o=>renderOrderCard(o,true)).join('')}</div>`;
@@ -2653,7 +2670,7 @@ tra_cuu(){
       const d=await api('/api/orders/my-orders',{phone,verifier});
       const orders=Array.isArray(d?.orders)?d.orders:[];
       saveReceipts(orders,phone);
-      o.innerHTML=`<div class="msg" style="margin-bottom:10px">Tìm thấy <b>${orders.length}</b> đơn hàng cho SĐT <b>${esc(phone)}</b> và đã lưu trên thiết bị để bạn tiện theo dõi lại.</div><div class="ord-hist-list">${orders.map(it=>renderOrderCard(it,false)).join('')}</div>`;
+      o.innerHTML=`<div class="msg" style="margin-bottom:10px">Tìm thấy <b>${orders.length}</b> đơn hàng cho SĐT <b>${esc(phone)}</b>${admMe?' và đã đồng bộ vào tài khoản của bạn.': ' và đã lưu trên thiết bị để bạn tiện theo dõi lại.'}</div><div class="ord-hist-list">${orders.map(it=>renderOrderCard(it,false)).join('')}</div>`;
       loadSavedOrders();
     }catch(x){
       o.innerHTML=`<div class="msg err">${esc(x.message)}</div>`;
@@ -3009,7 +3026,7 @@ async function router(){
   const getAdmLast=()=>{try{return Number(sessionStorage.getItem('tf_adm_last')||0)}catch{return 0}};
   const setAdmLast=(ts=Date.now())=>{try{sessionStorage.setItem('tf_adm_last',String(ts))}catch{}};
   const RL_MAP={super_admin:'Super Admin',sub_admin:'Phó quản trị',admin:'Quản lý',content_manager:'Quản lý nội dung',product_manager:'Quản lý sản phẩm',editor:'Biên tập viên',orders:'Nhân viên đơn hàng',content:'Nhân viên nội dung'};
-  let admMe=null,admOutBusy=false;
+  let admOutBusy=false;
   const doAdmLogout=async()=>{
     if(admOutBusy)return;
     admOutBusy=true;
@@ -3018,6 +3035,7 @@ async function router(){
     clrAdmTok();
     admMe=null;
     renderAcctMenu();
+    if(ROUTE().split('?')[0]==='/tra-cuu')R.tra_cuu();
     admOutBusy=false;
   };
   const checkAdmIdle=()=>{
@@ -3133,6 +3151,7 @@ async function router(){
     btn.title=(admMe.name||admMe.email)+' · '+(RL_MAP[admMe.role]||admMe.role);
     btn.setAttribute('aria-expanded',String(!menu.hidden));
     const icGrid='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>';
+    const icOrders='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>';
     const icUser='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="9.5" r="3" fill="currentColor" stroke="none"/><path d="M6.8 18.4a6.2 6.2 0 0 1 10.4 0" fill="currentColor" stroke="none"/></svg>';
     const icKey='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>';
     const icOut='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
@@ -3146,9 +3165,11 @@ async function router(){
         </div>
       </div>
       ${canAdminPortal?`<a class="acct-item" href="/admin">${icGrid}<span>Quản trị</span></a>`:''}
+      <a class="acct-item" href="/tra-cuu" id="cus-orders">${icOrders}<span>Đơn hàng của tôi</span></a>
       <button type="button" class="acct-item" id="cus-profile">${icUser}<span>Thông tin tài khoản</span></button>
       <button type="button" class="acct-item" id="cus-pw">${icKey}<span>Đổi mật khẩu</span></button>
       <button type="button" class="acct-item danger" id="cus-logout">${icOut}<span>Đăng xuất</span></button>`;
+    $('#cus-orders')?.addEventListener('click',()=>{menu.hidden=true;$('#acct')?.setAttribute('aria-expanded','false')});
     $('#cus-profile')?.addEventListener('click',()=>{menu.hidden=true;$('#acct')?.setAttribute('aria-expanded','false');openAccountModal()});
     $('#cus-pw')?.addEventListener('click',()=>{menu.hidden=true;$('#acct')?.setAttribute('aria-expanded','false');openPasswordModal()});
     $('#cus-logout')?.addEventListener('click',doAdmLogout);
@@ -3179,15 +3200,24 @@ async function router(){
         renderAcctMenu();
         m.classList.remove('open');
         showToast('Đăng nhập thành công!');
+        const curPath=ROUTE().split('?')[0];
+        if(curPath==='/tra-cuu'){R.tra_cuu()}
+        else if(curPath==='/gio-hang'){
+          const bn=$('#of [name=buyer_name]'),be=$('#of [name=buyer_email]');
+          if(bn&&!bn.value.trim()&&admMe.name)bn.value=admMe.name;
+          if(be&&!be.value.trim()&&admMe.email)be.value=admMe.email;
+        }
       }catch(x){out.innerHTML=`<div class="msg err">${esc(x.message)}</div>`}
     };
   };
+  openAcctLogin=openLoginModal;
   $('#acct')?.addEventListener('click',async e=>{
     e.preventDefault();
     if(!admMe){
       try{
-        const r=await fetch('/api/admin/me',{credentials:'same-origin'});
-        if(r.ok){admMe=await r.json();setAdmLast();renderAcctMenu()}
+        const r=await fetch('/api/account/session',{cache:'no-store',credentials:'same-origin'});
+        const d=r.ok?await r.json().catch(()=>null):null;
+        if(d?.logged_in&&d.user){admMe=d.user;setAdmLast();renderAcctMenu()}
       }catch{}
     }
     if(!admMe){openLoginModal();return}
@@ -3203,17 +3233,17 @@ async function router(){
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){const menu=$('#acct-menu');if(menu&&!menu.hidden){menu.hidden=true;$('#acct')?.setAttribute('aria-expanded','false')}}
   });
-  (async()=>{
+  syncAcctSession=async()=>{
     try{
-      const t=getAdmTok();
-      if(!t)return;
-      const last=getAdmLast();
-      if(last&&Date.now()-last>=IDLE_MS){await doAdmLogout();return}
-      const r=await fetch('/api/admin/me',{credentials:'same-origin',headers:{authorization:'Bearer '+t}});
-      if(r.ok){admMe=await r.json();setAdmLast();renderAcctMenu()}
-      else{clrAdmTok()}
+      const t=getAdmTok(),last=getAdmLast();
+      if(t&&last&&Date.now()-last>=IDLE_MS){await doAdmLogout();return}
+      const r=await fetch('/api/account/session',{cache:'no-store',credentials:'same-origin',headers:t?{authorization:'Bearer '+t}:{}});
+      const d=r.ok?await r.json().catch(()=>null):null;
+      if(d?.logged_in&&d.user){admMe=d.user;setAdmLast();renderAcctMenu()}
+      else{if(t)clrAdmTok();admMe=null;renderAcctMenu()}
     }catch{}
-  })();
+  };
+  await syncAcctSession();
   save();
   addEventListener('scroll',syncQuickPos,{passive:true});
   addEventListener('resize',()=>{syncQuickPos();const curIm=$('#bn .slide.on img');if(curIm&&curIm.complete&&curIm.naturalWidth)fitBanner(curIm);else if(innerWidth>760&&$('#bn')){$('#bn').style.aspectRatio='';$('#bn').style.minHeight=''}},{passive:true});

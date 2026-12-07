@@ -30,8 +30,10 @@ import {
   norm,
   normImg,
   nowVN,
+  optionalAuthUser,
   parseAndValidateBudget,
   parseEmvBankInfo,
+  parseMoney,
   pbkdf2,
   PF,
   promos,
@@ -405,6 +407,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
 
   if (m === 'POST' && p === '/api/orders') {
     await limit(env, 'order:' + ip, 10, 60);
+    const authUser = await optionalAuthUser(req, env);
     const b = await body(req);
     const it = Array.isArray(b.items) ? b.items.slice(0, 50) : [];
     if (!it.length) return bad('Giỏ hàng trống');
@@ -415,6 +418,8 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       rcv_phone: s(b.rcv_phone, 15),
       rcv_address: s(b.rcv_address, 300),
     };
+    const buyerEmail = s(b.buyer_email, 120) || s(authUser?.email, 120);
+    const orderUserId = authUser ? Number(authUser.id) : null;
     if (!f.buyer_name || !f.rcv_name || !f.rcv_address) return bad('Vui lòng điền đủ họ tên và địa chỉ nhận hàng');
     if (!/^0\d{9,10}$/.test(f.buyer_phone) || !/^0\d{9,10}$/.test(f.rcv_phone)) return bad('Số điện thoại không hợp lệ');
     validateSchedule(b.deliver_date, b.deliver_time);
@@ -470,6 +475,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         const expectedTok = await signOrderDraftToken(env, replaceCode, String(oldOrder.buyer_phone || ''));
         if (replaceToken === expectedTok) {
           replaceStmts.push(
+            db.prepare('DELETE FROM account_saved_orders WHERE order_code=?').bind(replaceCode),
             db.prepare('DELETE FROM order_items WHERE order_code=?').bind(replaceCode),
             db.prepare('DELETE FROM order_status_history WHERE order_code=?').bind(replaceCode),
             db.prepare("DELETE FROM orders WHERE code=? AND payment='bank' AND payment_status='pending' AND status='pending'").bind(replaceCode)
@@ -486,13 +492,14 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       ...replaceStmts,
       db
         .prepare(
-          'INSERT INTO orders(code,buyer_name,buyer_phone,buyer_email,rcv_name,rcv_phone,rcv_address,deliver_date,deliver_time,card_msg,anonymous,note,payment,payment_status,subtotal,ship_fee,total) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+          'INSERT INTO orders(code,user_id,buyer_name,buyer_phone,buyer_email,rcv_name,rcv_phone,rcv_address,deliver_date,deliver_time,card_msg,anonymous,note,payment,payment_status,subtotal,ship_fee,total) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
         )
         .bind(
           code,
+          orderUserId,
           f.buyer_name,
           f.buyer_phone,
-          s(b.buyer_email, 120),
+          buyerEmail,
           f.rcv_name,
           f.rcv_phone,
           f.rcv_address,
@@ -509,9 +516,10 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         ),
       ...lines.map((l) => db.prepare('INSERT INTO order_items(order_code,product_id,name,unit_price,qty) VALUES(?,?,?,?,?)').bind(code, l.id, l.name, l.up, l.qty)),
       db.prepare('INSERT INTO order_status_history(order_code,status,by_user) VALUES(?,?,?)').bind(code, 'pending', 'khách'),
+      ...(orderUserId ? [db.prepare('INSERT OR IGNORE INTO account_saved_orders(user_id,order_code) VALUES(?,?)').bind(orderUserId, code)] : []),
       db
         .prepare('INSERT INTO customers(phone,name,email,address) VALUES(?,?,?,?) ON CONFLICT(phone) DO UPDATE SET name=excluded.name,address=excluded.address')
-        .bind(f.buyer_phone, f.buyer_name, s(b.buyer_email, 120), f.rcv_address),
+        .bind(f.buyer_phone, f.buyer_name, buyerEmail, f.rcv_address),
     ]);
     return J(
       {
@@ -573,25 +581,67 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
 
   if (m === 'GET' && p === '/api/orders/lookup') {
     await limit(env, 'lookup:' + ip, 20, 15);
+    const authUser = await optionalAuthUser(req, env);
     const code = s(u.searchParams.get('code'), 30).toUpperCase();
     const phone = s(u.searchParams.get('phone'), 15);
     const o = await db
       .prepare(
-        'SELECT code,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address FROM orders WHERE code=? AND buyer_phone=?'
+        'SELECT code,user_id,buyer_email,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address FROM orders WHERE code=? AND buyer_phone=?'
       )
       .bind(code, phone)
       .first<Row>();
     if (!o) return bad('Không tìm thấy đơn hàng phù hợp', 404);
+    if (authUser) {
+      await db
+        .prepare('INSERT OR IGNORE INTO account_saved_orders(user_id,order_code) VALUES(?,?)')
+        .bind(Number(authUser.id), String(o.code || ''))
+        .run()
+        .catch(() => {});
+    }
     o.items = (await db.prepare('SELECT name,qty,unit_price FROM order_items WHERE order_code=?').bind(o.code).all()).results;
     o.receipt_token = await signOrderReceiptToken(env, String(o.code || ''), phone);
+    o.synced_account = Boolean(authUser);
+    delete o.user_id;
+    delete o.buyer_email;
     return J(o);
   }
 
-  if (m === 'POST' && p === '/api/orders/my-orders') {
-    await limit(env, 'myord:' + ip, 25, 15);
-    const b = await body(req);
+  if (m === 'GET' && p === '/api/account/session') {
+    const u2 = await optionalAuthUser(req, env);
+    if (!u2) return J({ logged_in: false, user: null });
+    return J({
+      logged_in: true,
+      user: {
+        id: u2.id,
+        email: u2.email,
+        name: u2.name || '',
+        role: u2.role,
+        permissions: u2.permissions,
+        last_login_at: u2.last_login_at || '',
+      },
+    });
+  }
 
-    const hydrateOrderRows = async (rows: Row[], phoneForTok?: string) => {
+  if (p === '/api/orders/my-orders/hide' && m === 'POST') {
+    await limit(env, 'myord:' + ip, 30, 15);
+    const authUser = await optionalAuthUser(req, env);
+    const b = await body(req);
+    const code = s(b.code, 30).toUpperCase();
+    if (authUser && code) {
+      await db
+        .prepare('DELETE FROM account_saved_orders WHERE user_id=? AND order_code=?')
+        .bind(Number(authUser.id), code)
+        .run()
+        .catch(() => {});
+    }
+    return J({ ok: true });
+  }
+
+  if (p === '/api/orders/my-orders' && (m === 'GET' || m === 'POST')) {
+    await limit(env, 'myord:' + ip, 30, 15);
+    const authUser = await optionalAuthUser(req, env);
+
+    const hydrateOrderRows = async (rows: Row[], phoneForTok?: string, syncedSet?: Set<string>) => {
       if (!rows.length) return [];
       const codes = rows.map((r) => String(r.code || '')).filter(Boolean);
       const itemsByCode = new Map<string, Row[]>();
@@ -610,11 +660,21 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
           itemsByCode.set(k, arr);
         }
       }
+      const authUid = authUser ? Number(authUser.id) : 0;
+      const authEmail = authUser ? String(authUser.email || '').trim().toLowerCase() : '';
       return Promise.all(
         rows.map(async (r) => {
           const ph = phoneForTok || String(r.buyer_phone || '');
+          const codeKey = String(r.code || '').toUpperCase();
+          const ownedByAccount = Boolean(
+            authUser &&
+              ((r.user_id !== null && r.user_id !== undefined && Number(r.user_id) === authUid) ||
+                (authEmail && String(r.buyer_email || '').trim().toLowerCase() === authEmail))
+          );
+          const isSynced = Boolean(authUser && (ownedByAccount || syncedSet?.has(codeKey)));
           return {
             code: r.code,
+            buyer_phone: r.buyer_phone || '',
             status: r.status,
             payment: r.payment,
             payment_status: r.payment_status,
@@ -629,10 +689,41 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
             rcv_address: r.rcv_address || '',
             items: itemsByCode.get(String(r.code || '')) || [],
             receipt_token: ph ? await signOrderReceiptToken(env, String(r.code || ''), ph) : '',
+            synced_account: isSynced,
+            can_hide: !ownedByAccount,
           };
         })
       );
     };
+
+    const fetchAccountOrders = async (uid: number, email: string) => {
+      return (
+        await db
+          .prepare(
+            `SELECT code,user_id,buyer_phone,buyer_email,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address
+             FROM orders
+             WHERE user_id=?
+                OR (COALESCE(buyer_email,'')!='' AND LOWER(buyer_email)=LOWER(?))
+                OR code IN (SELECT order_code FROM account_saved_orders WHERE user_id=?)
+             ORDER BY created_at DESC LIMIT 100`
+          )
+          .bind(uid, email, uid)
+          .all<Row>()
+      ).results;
+    };
+
+    if (m === 'GET') {
+      if (!authUser) return J({ logged_in: false, orders: [] });
+      const acctRows = await fetchAccountOrders(Number(authUser.id), String(authUser.email || ''));
+      const acctCodes = new Set(acctRows.map((r) => String(r.code || '').toUpperCase()));
+      return J({
+        logged_in: true,
+        user_email: authUser.email,
+        orders: await hydrateOrderRows(acctRows, undefined, acctCodes),
+      });
+    }
+
+    const b = await body(req);
 
     if (Array.isArray(b.items)) {
       const seen = new Set<string>();
@@ -648,18 +739,56 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
           validPairs.push({ code, phone });
         }
       }
-      if (!validPairs.length) return J({ orders: [] });
-      const codes = validPairs.map((x) => x.code);
-      const pairSet = new Set(validPairs.map((x) => `${x.code}|${x.phone}`));
-      const rows = (
+
+      let pairRows: Row[] = [];
+      if (validPairs.length) {
+        const codes = validPairs.map((x) => x.code);
+        const pairSet = new Set(validPairs.map((x) => `${x.code}|${x.phone}`));
+        pairRows = (
+          await db
+            .prepare(
+              `SELECT code,user_id,buyer_phone,buyer_email,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address FROM orders WHERE code IN (${codes.map(() => '?').join(',')}) ORDER BY created_at DESC`
+            )
+            .bind(...codes)
+            .all<Row>()
+        ).results.filter((r) => pairSet.has(`${String(r.code || '').toUpperCase()}|${String(r.buyer_phone || '')}`));
+      }
+
+      if (authUser && pairRows.length) {
         await db
-          .prepare(
-            `SELECT code,buyer_phone,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address FROM orders WHERE code IN (${codes.map(() => '?').join(',')}) ORDER BY created_at DESC`
+          .batch(
+            pairRows.map((r) =>
+              db
+                .prepare('INSERT OR IGNORE INTO account_saved_orders(user_id,order_code) VALUES(?,?)')
+                .bind(Number(authUser.id), String(r.code || ''))
+            )
           )
-          .bind(...codes)
-          .all<Row>()
-      ).results.filter((r) => pairSet.has(`${String(r.code || '').toUpperCase()}|${String(r.buyer_phone || '')}`));
-      return J({ orders: await hydrateOrderRows(rows) });
+          .catch(() => {});
+      }
+
+      let mergedRows: Row[] = pairRows;
+      const syncedCodes = new Set<string>();
+      if (authUser) {
+        const acctRows = await fetchAccountOrders(Number(authUser.id), String(authUser.email || ''));
+        const byCode = new Map<string, Row>();
+        for (const r of acctRows) {
+          const ck = String(r.code || '').toUpperCase();
+          if (!ck) continue;
+          byCode.set(ck, r);
+          syncedCodes.add(ck);
+        }
+        for (const r of pairRows) {
+          const ck = String(r.code || '').toUpperCase();
+          if (ck && !byCode.has(ck)) byCode.set(ck, r);
+        }
+        mergedRows = [...byCode.values()].sort((a, b2) => String(b2.created_at || '').localeCompare(String(a.created_at || '')));
+      }
+
+      return J({
+        logged_in: Boolean(authUser),
+        user_email: authUser?.email || '',
+        orders: await hydrateOrderRows(mergedRows, undefined, syncedCodes),
+      });
     }
 
     const phone = s(b.phone, 15);
@@ -673,7 +802,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const rows = (
       await db
         .prepare(
-          'SELECT code,buyer_name,buyer_phone,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address FROM orders WHERE buyer_phone=? ORDER BY created_at DESC LIMIT 50'
+          'SELECT code,user_id,buyer_name,buyer_phone,buyer_email,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address FROM orders WHERE buyer_phone=? ORDER BY created_at DESC LIMIT 50'
         )
         .bind(phone)
         .all<Row>()
@@ -686,7 +815,24 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     if (!rows.length || !authorized) {
       return bad('Không tìm thấy đơn hàng khớp với số điện thoại và thông tin xác minh', 404);
     }
-    return J({ orders: await hydrateOrderRows(rows, phone) });
+    const syncedSet = new Set<string>();
+    if (authUser) {
+      await db
+        .batch(
+          rows.map((r) => {
+            const ck = String(r.code || '').toUpperCase();
+            if (ck) syncedSet.add(ck);
+            return db
+              .prepare('INSERT OR IGNORE INTO account_saved_orders(user_id,order_code) VALUES(?,?)')
+              .bind(Number(authUser.id), String(r.code || ''));
+          })
+        )
+        .catch(() => {});
+    }
+    return J({
+      logged_in: Boolean(authUser),
+      orders: await hydrateOrderRows(rows, phone, syncedSet),
+    });
   }
 
   if (m === 'POST' && p === '/api/consultations') {
@@ -975,7 +1121,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     await log(env, us, 'auth.login', ip);
     await logApi(env, 'user', us.email, m, p, 'auth.login', 200, ip, 'Login success');
     const isHttps = req.headers.get('x-forwarded-proto') === 'https' || u.protocol === 'https:';
-    const cAttr = isHttps ? 'HttpOnly; Secure; SameSite=None; Path=/' : 'HttpOnly; SameSite=Lax; Path=/';
+    const cAttr = isHttps ? 'HttpOnly; Secure; SameSite=None; Partitioned; Path=/' : 'HttpOnly; SameSite=Lax; Path=/';
     return J(
       {
         id: us.id,
@@ -996,7 +1142,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const tok = bh?.[1] || c?.[1];
     if (tok) await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha(tok)).run();
     const isHttps = req.headers.get('x-forwarded-proto') === 'https' || u.protocol === 'https:';
-    const cAttr = isHttps ? 'HttpOnly; Secure; SameSite=None; Path=/' : 'HttpOnly; SameSite=Lax; Path=/';
+    const cAttr = isHttps ? 'HttpOnly; Secure; SameSite=None; Partitioned; Path=/' : 'HttpOnly; SameSite=Lax; Path=/';
     return J({ ok: true }, 200, { 'set-cookie': `s=; ${cAttr}; Max-Age=0` });
   }
 
@@ -1550,15 +1696,26 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const us = await auth(req, env, 'products.create');
     const b = await body(req);
     const rows = Array.isArray(b.rows) ? b.rows.slice(0, 500) : [];
-    const cats = (await db.prepare('SELECT id,name FROM categories').all<Row>()).results;
+    const cats = (await db.prepare('SELECT id,name,slug FROM categories').all<Row>()).results;
     let ok = 0;
     const errors: string[] = [];
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       try {
-        const c = cats.find((x) => norm(x.name) === norm(s(r.category)));
-        const pm = /lien he|contact/.test(norm(s(r.price_mode))) ? 'contact' : n(r.price) > 0 ? 'fixed' : 'contact';
-        const o = cleanProduct({ ...r, category_id: c?.id, slug: s(r.slug) || slugify(s(r.name)), price_mode: pm, visible: 1 });
+        const catNorm = norm(s(r.category));
+        const c = cats.find((x) => norm(String(x.name || '')) === catNorm || norm(String(x.slug || '')) === catNorm);
+        const parsedPrice = parseMoney(r.price);
+        const parsedSale = parseMoney(r.sale_price);
+        const pm = /lien he|contact/.test(norm(s(r.price_mode))) ? 'contact' : parsedPrice > 0 ? 'fixed' : 'contact';
+        const o = cleanProduct({
+          ...r,
+          price: parsedPrice,
+          sale_price: parsedSale,
+          category_id: c?.id,
+          slug: s(r.slug) || slugify(s(r.name)),
+          price_mode: pm,
+          visible: 1,
+        });
         const res = await db.prepare(`INSERT INTO products(${PF.join(',')}) VALUES(${PF.map(() => '?').join(',')})`).bind(...PF.map((k) => o[k])).run();
         if (o.image && res.meta?.last_row_id) {
           await db.prepare('INSERT INTO product_images(product_id,url,sort) VALUES(?,?,1)').bind(res.meta.last_row_id, o.image).run();

@@ -224,11 +224,18 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .vn-time-24 span{font-weight:700;color:var(--mut)}
 
 /* Image Picker Card Layout */
-#a .img-field-card{grid-column:1/-1;background:var(--stone);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;min-width:0}
-#a .img-field-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;align-items:end}
-@media(max-width:760px){#a .img-field-grid{grid-template-columns:1fr}}
-#a .img-field-prev{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#a .img-field-card{grid-column:1/-1;background:var(--stone);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;max-width:100%;overflow:hidden}
+#a .img-field-card>*{min-width:0;max-width:100%}
+#a .img-field-card .row{width:100%;min-width:0;max-width:100%;flex-wrap:wrap}
+#a .img-field-card .row input{flex:1 1 160px;min-width:0}
+#a .img-field-card button{white-space:normal;line-height:1.35;text-align:center;max-width:100%}
+#a input[type=file]{width:100%;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#a .img-field-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;align-items:end;min-width:0}
+#a .img-field-grid>label{min-width:0;max-width:100%}
+@media(max-width:760px){#a .img-field-grid{grid-template-columns:minmax(0,1fr)}}
+#a .img-field-prev{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
 #a .img-field-prev img{width:96px;max-height:80px;object-fit:contain;border-radius:8px;border:1px solid #d8d0c4;background:#fff;flex-shrink:0}
+#a .img-field-prev small{min-width:0;overflow-wrap:break-word}
 
 /* Badges */
 #a .bd{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:700;white-space:nowrap;background:#e4f0e7;color:var(--leaf-d)}
@@ -253,10 +260,10 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .code-pre{background:#1f2822;color:#e7efe9;padding:12px 14px;border-radius:10px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;overflow-x:auto;margin:0}
 
 /* Bulk import card & product bulk delete bar */
-#a .bulk-box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:18px;display:grid;gap:10px;box-shadow:0 2px 8px rgba(34,42,36,.03);min-width:0;max-width:100%}
-#a .bulk-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 16px;flex-wrap:wrap}
-#a .bulk-top label{flex:1 1 260px}
-#a .bulk-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0}
+#a .bulk-box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:18px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;box-shadow:0 2px 8px rgba(34,42,36,.03);min-width:0;max-width:100%}
+#a .bulk-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;min-width:0}
+#a .bulk-top label{flex:1 1 260px;min-width:0;max-width:100%}
+#a .bulk-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;max-width:100%}
 #a .bulk-note{font-size:12.5px;color:var(--mut);background:var(--stone);padding:9px 12px;border-radius:9px;border:1px solid var(--line)}
 #a .prod-bulk-bar{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;background:#faf7f2;padding:10px 14px;border-radius:12px;border:1px solid var(--line);margin-bottom:12px;font-size:13.5px}
 #a .prod-bulk-info{color:var(--mut);font-variant-numeric:tabular-nums}
@@ -342,7 +349,11 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .mm{display:block;margin-top:6px;font-size:12.5px}
 #a .mm-item{display:inline-flex;align-items:center;gap:5px;font-weight:500}
 #a .mm-item svg{flex-shrink:0}
-#a .rem-row{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink);cursor:pointer;grid-template-columns:none}
+#a .rem-row{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink);cursor:pointer;grid-template-columns:none;max-width:100%;min-width:0}
+#a .rem-row input[type=checkbox]{flex-shrink:0}
+#a .rem-row span{min-width:0;white-space:normal;overflow-wrap:break-word;line-height:1.45}
+#a .img-field-card .rem-row{align-items:flex-start}
+#a .img-field-card .rem-row input[type=checkbox]{margin-top:3px}
 
 /* Account Menu Dropdown */
 #a .am{position:relative}
@@ -556,7 +567,32 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 <div class="tf-toast-wrap" id="tf-toast" role="status" aria-live="polite"></div>
 <script>
 let _xlsxP=null;
-const loadXlsx=()=>{if(window.XLSX)return Promise.resolve(window.XLSX);if(_xlsxP)return _xlsxP;_xlsxP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>res(window.XLSX);s.onerror=()=>{_xlsxP=null;rej(new Error('Không tải được thư viện đọc Excel.'))};document.head.appendChild(s)});return _xlsxP};
+const XLSX_CDNS=[
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+  'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+  'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'
+];
+const loadXlsx=()=>{
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  if(_xlsxP)return _xlsxP;
+  _xlsxP=(async()=>{
+    for(const src of XLSX_CDNS){
+      try{
+        await new Promise((res,rej)=>{
+          const s=document.createElement('script');
+          s.src=src;
+          s.onload=()=>window.XLSX?res(window.XLSX):rej(new Error('XLSX missing'));
+          s.onerror=()=>rej(new Error('Load failed'));
+          document.head.appendChild(s);
+        });
+        if(window.XLSX)return window.XLSX;
+      }catch{}
+    }
+    _xlsxP=null;
+    throw new Error('Không tải được thư viện đọc/xuất Excel. Vui lòng kiểm tra kết nối mạng.');
+  })();
+  return _xlsxP;
+};
 const $=s=>document.querySelector(s),A=$('#a'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let toastTimer=null;
 function closeToast(){const w=$('#tf-toast');if(!w)return;w.classList.remove('open');clearTimeout(toastTimer);toastTimer=null}
@@ -2904,12 +2940,12 @@ async prod(editId){
       <label>Số lượng tồn kho<input name="stock_qty" type="number" min="0" value="${p.stock_qty??0}"></label>
       <div class="img-field-card">
         <div class="img-field-grid">
-          <label>Ảnh chính (https hoặc /assets/)<div class="row"><input name="image" class="j-im" value="${esc(p.image)}" style="flex:1"><button type="button" class="g j-pick-im">Chọn từ Thư viện</button></div></label>
+          <label>Ảnh chính (https hoặc /assets/)<div class="row"><input name="image" class="j-im" value="${esc(p.image)}" style="flex:1 1 160px;min-width:0"><button type="button" class="g j-pick-im">Chọn từ Thư viện</button></div></label>
           ${canUp?'<label>Hoặc tải ảnh từ thiết bị (tự căn chỉnh 5:4)<input type="file" class="j-fi" accept="image/jpeg,image/png,image/webp"></label>':''}
         </div>
         ${canUp?'<label class="rem-row"><input type="checkbox" class="j-add-logo" checked><span>Tự động gắn Logo T Flora đã tách nền vào góc phải trên khi tải ảnh lên</span></label>':''}
         <div class="img-field-prev"><img class="j-im-prev" src="${esc(p.image||'')}" alt="" style="width:90px;aspect-ratio:5/4;object-fit:cover;${p.image?'':'display:none'}"><small class="j-im-note">${p.image?'Ảnh được tự động căn chỉnh hiển thị 5:4':'Chưa chọn ảnh'}</small></div>
-        ${!isModal?`<div><button type="button" class="g j-pick-gal">+ Chọn nhiều ảnh phụ (Gallery) từ Thư viện T Flora</button><div class="gal-strip j-gal-strip"></div></div>`:''}
+        ${!isModal?`<div style="min-width:0;max-width:100%"><button type="button" class="g j-pick-gal">+ Chọn nhiều ảnh phụ (Gallery) từ Thư viện T Flora</button><div class="gal-strip j-gal-strip"></div></div>`:''}
       </div>
       <label style="grid-column:1/-1">Mô tả ngắn<input name="short_desc" value="${esc(p.short_desc)}"></label>
       <label style="grid-column:1/-1">Mô tả chi tiết<textarea name="description" rows="4">${esc(p.description)}</textarea></label>
@@ -2986,7 +3022,7 @@ async prod(editId){
   };
 
   const BULK=canCreate?`<div class="bulk-box"><div class="bulk-top"><label>Thêm hàng loạt từ file Excel (.xlsx, .xls, .csv)<input type="file" id="bf" accept=".xlsx,.xls,.csv"></label><div class="bulk-acts"><button type="button" class="g" id="bf-tpl">Tải file Excel mẫu (.xlsx)</button></div></div><div id="bo"></div><div class="bulk-note">Sheet 1 là mẫu nhập liệu với các cột: <b>Mã</b>, <b>Tên</b>, <b>Danh mục</b>, <b>Loại giá</b> (<i>Giá cụ thể</i> hoặc <i>Liên hệ</i>), <b>Giá bán</b>, <b>Giá khuyến mãi</b>, <b>Mô tả ngắn</b>, <b>Ảnh (https)</b>, <b>Slug</b> (có thể bỏ trống). File mẫu có kèm các sheet tra cứu mã sản phẩm hiện có theo từng danh mục để tránh trùng mã. Tối đa 500 dòng.</div></div>`:'';
-  const HM={'ma':'code','ma san pham':'code','ten':'name','ten san pham':'name','danh muc':'category','loai gia':'price_mode','gia':'price','gia ban':'price','gia khuyen mai':'sale_price','mo ta ngan':'short_desc','anh':'image','hinh anh':'image','slug':'slug'};
+  const HM={'ma':'code','ma sp':'code','ma san pham':'code','code':'code','ten':'name','ten sp':'name','ten san pham':'name','name':'name','danh muc':'category','category':'category','loai gia':'price_mode','gia':'price','gia ban':'price','gia goc':'price','gia khuyen mai':'sale_price','gia giam':'sale_price','mo ta':'short_desc','mo ta ngan':'short_desc','anh':'image','anh (https)':'image','anh chinh':'image','hinh anh':'image','hinh anh chinh':'image','image':'image','image url':'image','slug':'slug'};
 
   const flt=`<div class="flt-bar">
     <input id="f-q" placeholder="Tìm tên hoặc mã SP..." value="${esc(prodFilter.q)}">
@@ -3056,21 +3092,72 @@ async prod(editId){
     </div></td>
   </tr>`).join('')||`<tr><td colspan="${canDelete?6:5}">Chưa có sản phẩm phù hợp.</td></tr>`}</tbody></table></div>`+pgBotBar;
 
-  if($('#bf'))$('#bf').onchange=async e=>{const f=e.target.files[0],o=$('#bo');if(!f)return;o.textContent='Đang đọc file...';if(!window.XLSX)await loadXlsx().catch(()=>null);if(!window.XLSX){o.textContent='';toast('Không tải được thư viện đọc Excel. Hãy kiểm tra kết nối mạng.','err');return}try{const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(r=>{const x={};for(const k in r)if(HM[norm(k)])x[HM[norm(k)]]=r[k];if(x.image)x.image=normImgClient(x.image);return x});if(!rows.length)throw new Error('File không có dữ liệu');const d=await call('/api/admin/products/bulk','POST',{rows});o.innerHTML=d.errors.length?'<span class="e">'+d.errors.map(esc).join('<br>')+'</span>':'';toast(`Đã thêm ${d.created}/${rows.length} sản phẩm!`,d.errors.length&&!d.created?'err':'ok');if(d.created)setTimeout(()=>V.prod(),1600)}catch(x){o.textContent='';toast(x.message,'err')}};
+  if($('#bf'))$('#bf').onchange=async e=>{
+    const f=e.target.files[0],o=$('#bo');
+    if(!f)return;
+    o.textContent='Đang đọc file...';
+    try{
+      if(!window.XLSX)await loadXlsx();
+      const wb=XLSX.read(await f.arrayBuffer());
+      const firstSheet=wb.SheetNames[0];
+      if(!firstSheet||!wb.Sheets[firstSheet])throw new Error('Không tìm thấy sheet dữ liệu trong file Excel');
+      const rows=XLSX.utils.sheet_to_json(wb.Sheets[firstSheet],{defval:''}).map(r=>{
+        const x={};
+        for(const k in r){
+          const key=HM[norm(String(k||''))];
+          if(key)x[key]=r[k];
+        }
+        if(x.image)x.image=normImgClient(x.image);
+        return x;
+      }).filter(x=>Object.values(x).some(v=>String(v??'').trim()!==''));
+      if(!rows.length)throw new Error('File không có dữ liệu');
+      const d=await call('/api/admin/products/bulk','POST',{rows});
+      o.innerHTML=d.errors.length?'<span class="e">'+d.errors.map(esc).join('<br>')+'</span>':'';
+      toast(`Đã thêm ${d.created}/${rows.length} sản phẩm!`,d.errors.length&&!d.created?'err':'ok');
+      if(d.created)setTimeout(()=>V.prod(),1600);
+    }catch(x){
+      o.textContent='';
+      toast(x.message||'Không đọc được file Excel','err');
+    }finally{
+      e.target.value='';
+    }
+  };
   if($('#bf-tpl'))$('#bf-tpl').onclick=async()=>{
     const btn=$('#bf-tpl');
     btn.disabled=true;
     const prevTxt=btn.textContent;
     btn.textContent='Đang tạo file mẫu...';
+    const xlCell=v=>{
+      if(typeof v==='number')return Number.isFinite(v)?v:0;
+      const str=String(v??'');
+      return str.length>32000?str.slice(0,31985)+'... (còn nữa)':str;
+    };
+    const triggerXlsxDownload=(wb,filename)=>{
+      const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+      const blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;
+      a.download=filename;
+      a.style.display='none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(()=>{a.remove();URL.revokeObjectURL(url)},10000);
+    };
     try{
       if(!window.XLSX)await loadXlsx();
-      const firstPage=await call('/api/admin/products?limit=100&page=1&paginated=1&deleted=all');
-      const allProds=[...(firstPage.items||[])];
-      const totAll=Number(firstPage.total||allProds.length);
-      const totPgs=Math.ceil(totAll/100);
-      if(totPgs>1){
-        const more=await Promise.all(Array.from({length:totPgs-1},(_,i)=>call(`/api/admin/products?limit=100&page=${i+2}&paginated=1&deleted=all`)));
-        more.forEach(r=>{if(Array.isArray(r?.items))allProds.push(...r.items)});
+      const allProds=[];
+      if(can('products.read')){
+        try{
+          const firstPage=await call('/api/admin/products?limit=100&page=1&paginated=1&deleted=all');
+          if(Array.isArray(firstPage?.items))allProds.push(...firstPage.items);
+          const totAll=Number(firstPage?.total||allProds.length);
+          const totPgs=Math.min(50,Math.ceil(totAll/100));
+          if(totPgs>1){
+            const more=await Promise.all(Array.from({length:totPgs-1},(_,i)=>call(`/api/admin/products?limit=100&page=${i+2}&paginated=1&deleted=all`).catch(()=>null)));
+            more.forEach(r=>{if(Array.isArray(r?.items))allProds.push(...r.items)});
+          }
+        }catch{}
       }
       const catMap=new Map(cats.map(c=>[Number(c.id),c.name]));
       const usedCodes=new Set(allProds.map(p=>String(p.code||'').trim().toUpperCase()).filter(Boolean));
@@ -3117,11 +3204,11 @@ async prod(editId){
         const codesList=list.map(p=>String(p.code||'').trim()).filter(Boolean).sort((a,b)=>a.localeCompare(b));
         catSuggestions.push({cat:c.name,nextCode});
         catSummaryRows.push({
-          'Danh mục':c.name,
+          'Danh mục':xlCell(c.name),
           'Số SP hiện có':list.length,
-          'Tiền tố mã':prefix,
-          'Mã gợi ý tiếp theo':nextCode,
-          'Các mã sản phẩm hiện có':codesList.join(', ')||'(Chưa có sản phẩm)'
+          'Tiền tố mã':xlCell(prefix),
+          'Mã gợi ý tiếp theo':xlCell(nextCode),
+          'Các mã sản phẩm hiện có':xlCell(codesList.join(', ')||'(Chưa có sản phẩm)')
         });
       }
       const uncat=catCodes.get(0)||[];
@@ -3131,7 +3218,7 @@ async prod(editId){
           'Số SP hiện có':uncat.length,
           'Tiền tố mã':'—',
           'Mã gợi ý tiếp theo':'—',
-          'Các mã sản phẩm hiện có':uncat.map(p=>String(p.code||'').trim()).filter(Boolean).join(', ')
+          'Các mã sản phẩm hiện có':xlCell(uncat.map(p=>String(p.code||'').trim()).filter(Boolean).join(', '))
         });
       }
       const s1Cat1=catSuggestions[0]?.cat||'Hoa tươi';
@@ -3147,19 +3234,19 @@ async prod(editId){
         const cb=catMap.get(Number(b.category_id))||'zzz';
         return ca.localeCompare(cb)||String(a.code||'').localeCompare(String(b.code||''));
       }).map(p=>({
-        'Mã':p.code||'',
-        'Tên sản phẩm':p.name||'',
-        'Danh mục':catMap.get(Number(p.category_id))||'(Chưa phân danh mục)',
+        'Mã':xlCell(p.code||''),
+        'Tên sản phẩm':xlCell(p.name||''),
+        'Danh mục':xlCell(catMap.get(Number(p.category_id))||'(Chưa phân danh mục)'),
         'Loại giá':p.price_mode==='fixed'?'Giá cụ thể':'Liên hệ',
-        'Giá bán':p.price_mode==='fixed'?(p.price||0):'',
-        'Giá khuyến mãi':p.price_mode==='fixed'?(p.sale_price||''):'',
+        'Giá bán':p.price_mode==='fixed'?(Number(p.price)||0):'',
+        'Giá khuyến mãi':p.price_mode==='fixed'?(p.sale_price?Number(p.sale_price):''):'',
         'Trạng thái':p.deleted_at?'Thùng rác':(PST[p.status]||(p.visible?'Đang bán':'Đang ẩn')),
-        'Slug':p.slug||''
+        'Slug':xlCell(p.slug||'')
       }));
       const guideRows=[
         {'Trường cột':'Mã','Bắt buộc':'Bắt buộc','Mô tả & định dạng':'Mã sản phẩm duy nhất (không trùng với các mã ở sheet Ma_SP_theo_danh_muc / Danh_sach_ma_SP).'},
         {'Trường cột':'Tên','Bắt buộc':'Bắt buộc','Mô tả & định dạng':'Tên hiển thị của sản phẩm (tối đa 200 ký tự).'},
-        {'Trường cột':'Danh mục','Bắt buộc':'Nên điền','Mô tả & định dạng':'Điền đúng tên danh mục trên website: '+cats.map(c=>c.name).join(' | ')},
+        {'Trường cột':'Danh mục','Bắt buộc':'Nên điền','Mô tả & định dạng':xlCell('Điền đúng tên danh mục trên website: '+cats.map(c=>c.name).join(' | '))},
         {'Trường cột':'Loại giá','Bắt buộc':'Bắt buộc','Mô tả & định dạng':'Nhập "Giá cụ thể" hoặc "Liên hệ".'},
         {'Trường cột':'Giá bán','Bắt buộc':'Nếu Giá cụ thể','Mô tả & định dạng':'Số nguyên VNĐ (ví dụ: 650000). Để trống nếu Loại giá là "Liên hệ".'},
         {'Trường cột':'Giá khuyến mãi','Bắt buộc':'Không bắt buộc','Mô tả & định dạng':'Số nguyên VNĐ nhỏ hơn Giá bán (ví dụ: 590000). Bỏ trống nếu không giảm giá.'},
@@ -3173,7 +3260,7 @@ async prod(editId){
       wsTpl['!cols']=[{wch:14},{wch:36},{wch:22},{wch:14},{wch:14},{wch:16},{wch:38},{wch:36},{wch:24}];
       XLSX.utils.book_append_sheet(wb,wsTpl,'Mau_nhap_san_pham');
 
-      const wsCat=XLSX.utils.json_to_sheet(catSummaryRows);
+      const wsCat=XLSX.utils.json_to_sheet(catSummaryRows.length?catSummaryRows:[{'Danh mục':'Chưa có danh mục','Số SP hiện có':0,'Tiền tố mã':'—','Mã gợi ý tiếp theo':'SP-001','Các mã sản phẩm hiện có':'(Chưa có sản phẩm)'}]);
       wsCat['!cols']=[{wch:26},{wch:14},{wch:16},{wch:20},{wch:70}];
       XLSX.utils.book_append_sheet(wb,wsCat,'Ma_SP_theo_danh_muc');
 
@@ -3185,7 +3272,11 @@ async prod(editId){
       wsGuide['!cols']=[{wch:18},{wch:16},{wch:84}];
       XLSX.utils.book_append_sheet(wb,wsGuide,'Huong_dan_dien');
 
-      XLSX.writeFile(wb,'tflora-mau-nhap-san-pham.xlsx');
+      try{
+        triggerXlsxDownload(wb,'tflora-mau-nhap-san-pham.xlsx');
+      }catch{
+        XLSX.writeFile(wb,'tflora-mau-nhap-san-pham.xlsx');
+      }
       toast(`Đã tải file Excel mẫu (kèm ${allProds.length} mã SP hiện có)!`);
     }catch(x){
       toast(x.message||'Không tạo được file Excel mẫu','err');
