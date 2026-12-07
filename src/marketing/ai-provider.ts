@@ -418,6 +418,9 @@ export async function generateWeekly22PlanWithGemini(
       const galArr = requestedGallery.map((u: unknown) => { const nu = normImg(u); return nu && ownerMediaMap.has(nu) ? nu : ''; }).filter(Boolean);
       const mergedGal = Array.from(new Set([cover.url, ...galArr].filter(Boolean))).slice(0, 6);
       const title = s(source?.name || pr.title, 200);
+      if (/^(mẫu sản phẩm|sản phẩm mẫu)\b/i.test(title)) {
+        throw new Error(`Gemini trả về tên mẫu nội bộ "${title}" thay vì tên sản phẩm thật. Vui lòng kiểm tra dữ liệu Google Sheets và yêu cầu AI tạo lại tên sản phẩm theo tên trong nguồn.`);
+      }
       const slug = makeUniqueSlug(s(pr.slug) || title, existingProdSlugs);
 
       // Sheet data is owner-approved; publishing still waits for the single weekly plan approval.
