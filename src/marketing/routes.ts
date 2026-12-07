@@ -1433,6 +1433,22 @@ export async function handleMarketingRoutes(
       const updated = await db.prepare('SELECT * FROM marketing_items WHERE id=?').bind(itemId).first<Row>();
       return J({ ok: true, item: hydrateMarketingItem(updated!) });
     }
+
+    if (m === 'DELETE') {
+      if (isAi) return bad('AI Token không được phép xóa nội dung Marketing', 403);
+      await requirePerm('marketing.write', 'marketing:draft');
+      if (!['draft', 'pending_review'].includes(String(item.status)) ||
+          Number(item.approved_revision || 0) > 0 ||
+          Number(item.target_id || 0) > 0 ||
+          String(item.external_post_id || '').trim() ||
+          String(item.published_at || '').trim()) {
+        return bad('Chỉ được xóa nội dung nháp hoặc chờ duyệt chưa từng được duyệt, lên lịch hay xuất bản.', 409);
+      }
+      await db.prepare('DELETE FROM marketing_items WHERE id=? AND plan_id=?').bind(itemId, item.plan_id).run();
+      await recomputePlanStatus(db, Number(item.plan_id));
+      await record(Number(item.plan_id), itemId, 'item.delete', 'Quản trị viên đã xóa mục nháp/chờ duyệt riêng lẻ');
+      return J({ ok: true, deleted_id: itemId, plan_id: Number(item.plan_id) });
+    }
   }
 
   if ((mm = /^\/marketing\/items\/(\d+)\/approve$/.exec(sub)) && m === 'POST') {
