@@ -1,6 +1,6 @@
 import { GoogleGenAI, Type } from '@google/genai/web';
 import type { Env, Row } from '../types';
-import { addDaysToDate, DEFAULT_GEMINI_MODEL, resolveGeminiModel, selectOwnerMedia } from './helpers';
+import { addDaysToDate, DEFAULT_GEMINI_MODEL, isMarketingMediaEligible, resolveGeminiModel, selectOwnerMedia } from './helpers';
 import { readMarketingConfigMap } from './google';
 import { cleanImgArr, cleanTags, norm, normImg, s, slugify } from '../utils';
 
@@ -102,7 +102,7 @@ export async function generateWeekly22PlanWithGemini(
 
   const ownerMediaMap = new Map<string, Row>();
   for (const m of mediaList) {
-    if (Number(m.is_owner_photo ?? 1) === 1 && m.url) {
+    if (Number(m.is_owner_photo ?? 1) === 1 && isMarketingMediaEligible(m)) {
       ownerMediaMap.set(String(m.url), m);
     }
   }
@@ -115,10 +115,7 @@ export async function generateWeekly22PlanWithGemini(
         return { url: u, warning: '', alt: s(mRow.alt, 180) };
       }
     }
-    if (u && u.startsWith('/assets/')) {
-      return { url: u, warning: '', alt: '' };
-    }
-    const sel = selectOwnerMedia(mediaList, fallbackUsage, catId, offset);
+        const sel = selectOwnerMedia(mediaList, fallbackUsage, catId, offset);
     const matchedRow = sel.url ? ownerMediaMap.get(sel.url) : null;
     return { url: sel.url, warning: sel.warning, alt: s(matchedRow?.alt, 180) };
   };
@@ -139,7 +136,7 @@ export async function generateWeekly22PlanWithGemini(
     existing_posts_sample: existingPosts.slice(0, 15).map((p) => ({ title: p.title, slug: p.slug })),
     google_sheets_catalog: sheetProducts.map((p) => ({ source_key: p.source_key, source_tab: p.source_tab, code: p.code, name: p.name, short_desc: s(p.short_desc, 500), description: s(p.description, 1500), price: p.price, price_text: p.price_text, sale_price: p.sale_price, sale_price_text: p.sale_price_text, price_valid: p.price_valid, image_url: p.image_url, gallery_urls: p.gallery_urls, flower_type: p.flower_type, color: p.color, size: p.size, basket_items: p.basket_items, fruit_types: p.fruit_types, occasion: p.occasion, custom_note: p.custom_note, tags: s(p.tags, 200) })).slice(0, 60),
     real_media_library: mediaList
-      .filter((m) => Number(m.is_owner_photo ?? 1) === 1)
+      .filter((m) => Number(m.is_owner_photo ?? 1) === 1 && isMarketingMediaEligible(m))
       .map((m) => ({
         url: m.url,
         filename: m.filename,
