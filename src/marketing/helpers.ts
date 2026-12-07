@@ -1,5 +1,5 @@
 import type { D1Database, Row } from '../types';
-import { cleanImgArr, cleanTags, isImgUrl, n, normImg, s, slugify, vnParts } from '../utils';
+import { cleanImgArr, cleanTags, isImgUrl, n, norm, normImg, s, slugify, vnParts } from '../utils';
 
 export const ITEM_TYPES = ['product', 'post', 'care_guide', 'fanpage'] as const;
 export type MarketingItemType = (typeof ITEM_TYPES)[number];
@@ -121,6 +121,20 @@ export function parseJsonArr(raw: unknown): string[] {
   return [];
 }
 
+const EXCLUDED_MARKETING_MEDIA_ROLES = new Set(['banner', 'brand_logo', 'partner_logo', 'cover']);
+const EXCLUDED_MARKETING_MEDIA_TEXT = /\\b(banner|cover|logo|partner|doi tac|thuong hieu|brand|header|footer)\\b/i;
+
+/** Only real shop/product imagery may be selected for marketing content. */
+export function isMarketingMediaEligible(media: Row): boolean {
+  if (!media || !media.url) return false;
+  const role = s(media.usage_type, 40).toLowerCase();
+  if (EXCLUDED_MARKETING_MEDIA_ROLES.has(role)) return false;
+  const descriptive = [media.filename, media.alt, media.caption, media.tags, media.keywords]
+    .map((v) => norm(String(v || '')))
+    .join(' ');
+  return !EXCLUDED_MARKETING_MEDIA_TEXT.test(descriptive);
+}
+
 /**
  * 4-tier strict owner-photo selection:
  * 1) is_owner_photo=1 & exact category_id match
@@ -134,7 +148,7 @@ export function selectOwnerMedia(
   catId?: number | null,
   offset = 0
 ): { url: string; warning: string } {
-  const ownerPhotos = mediaList.filter((m) => Number(m.is_owner_photo ?? 1) === 1 && m.url);
+  const ownerPhotos = mediaList.filter((m) => Number(m.is_owner_photo ?? 1) === 1 && isMarketingMediaEligible(m));
   if (!ownerPhotos.length) {
     return {
       url: '',
@@ -157,7 +171,7 @@ export function selectOwnerMedia(
     };
   }
 
-  const t3 = ownerPhotos.filter((m) => m.usage_type === 'general' || !m.category_id);
+  const t3 = ownerPhotos.filter((m) => m.usage_type === 'general' && (!catId || !m.category_id || Number(m.category_id) === Number(catId)));
   if (t3.length) {
     return {
       url: String(t3[offset % t3.length].url),
