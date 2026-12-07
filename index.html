@@ -1095,6 +1095,106 @@ const supportActsHtml=(ctxTitle='Hỗ trợ T Flora',note='Chọn kênh liên h�
   const ph=String(S.phone||'0357377164').trim(),zl=zaloHref(S.zalo),phUrl=telHref(ph);
   return`<div class="tra-acts">${zl?`<a class="btn zalo" href="${esc(zl)}" target="_blank" rel="noopener noreferrer">${IC_ZALO}<span>Nhắn Zalo hỗ trợ</span></a>`:`<button type="button" class="btn zalo" data-support-zalo="${esc(ctxTitle)}" data-support-note="${esc(note)}">${IC_ZALO}<span>Nhắn Zalo hỗ trợ</span></button>`}${phUrl?`<a class="btn ghost" href="${esc(phUrl)}" target="_top">${IC_PHONE}<span>Gọi Hotline: ${esc(ph)}</span></a>`:''}</div>`;
 };
+const _ptLogoCache=new Map();
+const stripMonoCornersToPng=srcImg=>{
+  const sw=srcImg.naturalWidth||srcImg.width,sh=srcImg.naturalHeight||srcImg.height;
+  if(!sw||!sh)return '';
+  const maxDim=320,scale=Math.max(sw,sh)>maxDim?maxDim/Math.max(sw,sh):1;
+  const w=Math.max(2,Math.round(sw*scale)),h=Math.max(2,Math.round(sh*scale));
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const ctx=c.getContext('2d',{willReadFrequently:true});
+  if(!ctx)return '';
+  ctx.clearRect(0,0,w,h);
+  ctx.drawImage(srcImg,0,0,w,h);
+  const id=ctx.getImageData(0,0,w,h),d=id.data;
+  const sampleCorner=(cx,cy)=>{
+    const xs=[cx,cx===0?Math.min(w-1,1):Math.max(0,cx-1)],ys=[cy,cy===0?Math.min(h-1,1):Math.max(0,cy-1)];
+    let r=0,g=0,b=0,a=0,cnt=0;
+    for(const x of xs)for(const y of ys){const i=(y*w+x)*4;r+=d[i];g+=d[i+1];b+=d[i+2];a+=d[i+3];cnt++}
+    return[Math.round(r/cnt),Math.round(g/cnt),Math.round(b/cnt),Math.round(a/cnt)];
+  };
+  const cPts=[sampleCorner(0,0),sampleCorner(w-1,0),sampleCorner(0,h-1),sampleCorner(w-1,h-1)];
+  if(cPts.filter(p=>p[3]<35).length>=3)return '';
+  const opq=cPts.filter(p=>p[3]>=200);
+  if(opq.length<3)return '';
+  const isDark=p=>p[0]<62&&p[1]<62&&p[2]<62&&(Math.max(p[0],p[1],p[2])-Math.min(p[0],p[1],p[2]))<30;
+  const isLight=p=>p[0]>222&&p[1]>222&&p[2]>222&&(Math.max(p[0],p[1],p[2])-Math.min(p[0],p[1],p[2]))<30;
+  const darkRef=opq.filter(isDark),lightRef=opq.filter(isLight);
+  const useDark=darkRef.length>=3,useLight=!useDark&&lightRef.length>=3;
+  if(!useDark&&!useLight)return '';
+  const ref=useDark?darkRef:lightRef;
+  const bgR=Math.round(ref.reduce((s,p)=>s+p[0],0)/ref.length);
+  const bgG=Math.round(ref.reduce((s,p)=>s+p[1],0)/ref.length);
+  const bgB=Math.round(ref.reduce((s,p)=>s+p[2],0)/ref.length);
+  const tol=useDark?56:40;
+  const matchBg=idx=>{
+    const a=d[idx+3];if(a<20)return true;
+    const r=d[idx],g=d[idx+1],b=d[idx+2];
+    if(Math.max(r,g,b)-Math.min(r,g,b)>34)return false;
+    return Math.abs(r-bgR)<=tol&&Math.abs(g-bgG)<=tol&&Math.abs(b-bgB)<=tol;
+  };
+  const vis=new Uint8Array(w*h),q=new Int32Array(w*h);
+  let qh=0,qt=0,removed=0;
+  const push=(x,y)=>{
+    if(x<0||y<0||x>=w||y>=h)return;
+    const p=y*w+x;if(vis[p]||!matchBg(p*4))return;
+    vis[p]=1;q[qt++]=p;
+  };
+  for(let x=0;x<w;x++){push(x,0);push(x,h-1)}
+  for(let y=1;y<h-1;y++){push(0,y);push(w-1,y)}
+  while(qh<qt){
+    const p=q[qh++],x=p%w,y=(p/w)|0;
+    if(d[p*4+3]>0){d[p*4+3]=0;removed++}
+    push(x+1,y);push(x-1,y);push(x,y+1);push(x,y-1);
+  }
+  if(removed<Math.floor(w*h*0.02))return '';
+  for(let y=1;y<h-1;y++){
+    for(let x=1;x<w-1;x++){
+      const p=y*w+x;if(vis[p]||d[p*4+3]===0)continue;
+      if(vis[p-1]||vis[p+1]||vis[p-w]||vis[p+w]){
+        const idx=p*4,chr=Math.max(d[idx],d[idx+1],d[idx+2])-Math.min(d[idx],d[idx+1],d[idx+2]);
+        const dist=Math.max(Math.abs(d[idx]-bgR),Math.abs(d[idx+1]-bgG),Math.abs(d[idx+2]-bgB));
+        if(chr<36&&dist<tol*1.45)d[idx+3]=Math.round(d[idx+3]*0.32);
+      }
+    }
+  }
+  ctx.putImageData(id,0,0);
+  return c.toDataURL('image/png');
+};
+const cleanPartnerLogoImg=im=>{
+  if(!im||im.dataset.ptCleaned==='1')return;
+  const orig=im.dataset.ptOrig||im.getAttribute('src')||'';
+  if(!orig||orig.startsWith('data:image/svg+xml')||/\.svg(\?|$)/i.test(orig))return;
+  im.dataset.ptCleaned='1';
+  let prom=_ptLogoCache.get(orig);
+  if(!prom){
+    prom=(async()=>{
+      try{
+        let blobUrl='',probe=null;
+        const sameOrig=orig.startsWith('data:')||new URL(orig,location.href).origin===location.origin;
+        if(sameOrig){
+          probe=new Image();
+          await new Promise((res,rej)=>{probe.onload=res;probe.onerror=rej;probe.src=orig});
+        }else{
+          const resp=await fetch(orig,{mode:'cors',credentials:'omit',cache:'no-store'});
+          if(!resp.ok)return '';
+          const blob=await resp.blob();
+          blobUrl=URL.createObjectURL(blob);
+          probe=new Image();
+          await new Promise((res,rej)=>{probe.onload=res;probe.onerror=rej;probe.src=blobUrl});
+        }
+        const out=stripMonoCornersToPng(probe)||'';
+        if(blobUrl)URL.revokeObjectURL(blobUrl);
+        return out;
+      }catch{return ''}
+    })();
+    _ptLogoCache.set(orig,prom);
+  }
+  prom.then(out=>{
+    if(!out||!document.body.contains(im))return;
+    if((im.dataset.ptOrig||im.getAttribute('src')||'')===orig)im.src=out;
+  });
+};
 
 const R={
 async home(tok){
@@ -1107,8 +1207,8 @@ async home(tok){
     <div class="sec-head"><h2>Danh mục sản phẩm</h2><a class="sec-link" href="/san-pham${pvQ()}">Xem tất cả sản phẩm →</a></div>
     <div id="cat-marq"></div>
     <div id="promos"></div>
-    <div id="secs"></div>
     <div id="best"></div>
+    <div id="secs"></div>
     <div id="pt"></div>
     <div id="ps"></div>`;
   let h=null;
@@ -1290,14 +1390,14 @@ async home(tok){
       bindMarquee($('#promo-box'),$('#promo-track'),'prRaf',0.036,-1);
     }else prEl.innerHTML='';
   }
-  secsEl.innerHTML=CATS.map(c=>{const list=byCat[String(c.id)]||[];return list.length?`<div class="sec-head"><h2>${esc(c.name)}</h2><a class="sec-link" href="${catHref(c)}">Xem tất cả →</a></div>${grid(list)}`:''}).join('');
   bestEl.innerHTML=best.items.length?`<div class="sec-head"><h2>Sản phẩm bán chạy</h2><a class="sec-link" href="/san-pham?sort=best${pvQ('&')}">Xem tất cả →</a></div>${grid(best.items)}`:'';
+  secsEl.innerHTML=CATS.map(c=>{const list=byCat[String(c.id)]||[];return list.length?`<div class="sec-head"><h2>${esc(c.name)}</h2><a class="sec-link" href="${catHref(c)}">Xem tất cả →</a></div>${grid(list)}`:''}).join('');
   if(pt.length){
     const rep=pt.length<6?Math.ceil(8/pt.length):1;
     const oneSet=Array.from({length:rep},()=>pt).flat();
     const renderItem=x=>{
       const pUrl=safeHttpUrl(x.link);
-      const inner=`<img loading="lazy" draggable="false" referrerpolicy="no-referrer" src="${esc(x.logo)}" alt="${esc(x.name)}">`;
+      const inner=`<img loading="lazy" draggable="false" referrerpolicy="no-referrer" data-pt-orig="${esc(x.logo)}" src="${esc(x.logo)}" alt="${esc(x.name)}">`;
       return pUrl
         ?`<a class="partner-item" draggable="false" href="${esc(pUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(x.name)}" data-pt-name="${esc(x.name)}">${inner}</a>`
         :`<div class="partner-item" tabindex="0" aria-label="${esc(x.name)}" data-pt-name="${esc(x.name)}">${inner}</div>`;
@@ -1305,6 +1405,7 @@ async home(tok){
     const grpHtml=`<div class="partners-group">${oneSet.map(renderItem).join('')}</div>`;
     ptEl.innerHTML=`<div class="sec-head"><h2>Đơn vị đồng hành cùng ${esc(S.brand||'T Flora')}</h2></div><div class="partners-wrap" id="pt-wrap"><div class="partners-box" id="partners-box" aria-label="Logo các đơn vị đồng hành"><div class="partners-track" id="partners-track">${grpHtml}${grpHtml}</div></div><div class="pt-tip" id="pt-tip" role="tooltip" hidden></div></div>`;
     const ptBox=$('#partners-box'),ptWrap=$('#pt-wrap'),ptTip=$('#pt-tip');
+    ptEl.querySelectorAll('.partner-item img').forEach(cleanPartnerLogoImg);
     bindMarquee(ptBox,$('#partners-track'),'ptRaf',0.036,1);
     if(ptBox&&ptWrap&&ptTip){
       const showTip=item=>{

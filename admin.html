@@ -348,13 +348,18 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .gi-acts{margin-top:auto;display:flex;flex-wrap:nowrap;gap:6px;width:100%}
 #a .gi-acts button{flex:1 1 0;min-width:0;padding:7px 6px;font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 #a .alpha-bg{background-image:linear-gradient(45deg,#ebe6de 25%,transparent 25%),linear-gradient(-45deg,#ebe6de 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ebe6de 75%),linear-gradient(-45deg,transparent 75%,#ebe6de 75%);background-size:14px 14px;background-position:0 0,0 7px,7px -7px,-7px 0;background-color:#faf7f2}
-#a .par-circ{width:54px;height:54px;border-radius:50%;background:#fff;border:1.5px solid var(--line);display:inline-flex;align-items:center;justify-content:center;padding:5px;overflow:hidden;box-shadow:0 2px 8px rgba(34,42,36,.07);flex-shrink:0}
+#a .par-circ{width:54px;height:54px;border-radius:10px;background:var(--stone);border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;padding:4px;overflow:hidden;flex-shrink:0}
 #a .par-circ.lg{width:76px;height:76px;padding:6px}
-#a .par-circ img{width:100%;height:100%;object-fit:contain;border-radius:50%;display:block;border:0}
+#a .par-circ.alpha-bg{background-image:linear-gradient(45deg,#ebe6de 25%,transparent 25%),linear-gradient(-45deg,#ebe6de 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ebe6de 75%),linear-gradient(-45deg,transparent 75%,#ebe6de 75%);background-size:14px 14px;background-position:0 0,0 7px,7px -7px,-7px 0;background-color:#faf7f2}
+#a .par-circ img{width:100%;height:100%;object-fit:contain;display:block;border:0;background:transparent}
 #a textarea{min-height:90px}
 #a .tbar{display:flex;gap:6px;flex-wrap:wrap}
 #a .lg{display:grid;place-items:center;flex:1;padding:24px}
 #a .lg .f{width:min(460px,100%);grid-template-columns:1fr;padding:24px}
+#a .lg-acts{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap;margin-top:2px}
+#a .lg-acts .lk-btn,#a .lg-acts button{min-height:40px}
+#a .lg-acts button{flex-shrink:0}
+@media(max-width:400px){#a .lg-acts{flex-wrap:wrap}#a .lg-acts .lk-btn,#a .lg-acts button{flex:1 1 100%;justify-content:center}}
 #a .lg-head{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:2px}
 #a .lg-head img{width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--leaf);background:var(--stone)}
 #a .lg-head b{font-family:'Playfair Display',Georgia,serif;font-size:20px;color:var(--leaf-d);display:block;line-height:1.15}
@@ -840,9 +845,11 @@ async function login(msg=''){
       <label>${reqLbl('Email')}<input name="email" type="email" autocomplete="username" required placeholder="admin@tflora.vn" value="${esc(savedEmail)}"></label>
       ${pwField('password','Mật khẩu','','current-password',true)}
       <label class="rem-row"><input type="checkbox" name="remember" value="1" ${savedRem?'checked':''}><span>Ghi nhớ tài khoản</span></label>
-      <div style="display:flex;justify-content:center"><button>Đăng nhập</button></div>
+      <div class="lg-acts">
+        <a class="lk-btn" href="${CUS}">← Về giao diện khách hàng</a>
+        <button type="submit">Đăng nhập</button>
+      </div>
       ${msg?`<span class="e">${esc(msg)}</span>`:''}
-      <a class="lk-btn" href="${CUS}" style="justify-self:center">← Về giao diện khách hàng</a>
     </form>
     ${firstRun?`<details open style="margin-top:8px">
       <summary style="cursor:pointer;color:var(--leaf-d);font-weight:600;font-size:14px">Khởi tạo tài khoản Super Admin (chỉ lần đầu)</summary>
@@ -892,25 +899,31 @@ const loadLogoOverlay=()=>{
 const cleanMonochromeBg=(ctx,w,h)=>{
   try{
     const id=ctx.getImageData(0,0,w,h),d=id.data;
-    let transCount=0;
-    const stepSample=Math.max(1,Math.floor((w*h)/2500));
-    for(let i=0;i<w*h;i+=stepSample){if(d[i*4+3]<250)transCount++}
-    if(transCount>8)return true;
-    const corners=[[0,0],[w-1,0],[0,h-1],[w-1,h-1],[Math.floor(w/2),0],[Math.floor(w/2),h-1],[0,Math.floor(h/2)],[w-1,Math.floor(h/2)]];
-    const pts=corners.map(([x,y])=>{const idx=(y*w+x)*4;return[d[idx],d[idx+1],d[idx+2],d[idx+3]]}).filter(c=>c[3]>230);
-    if(pts.length<4)return false;
-    const isDark=c=>c[0]<45&&c[1]<45&&c[2]<45&&Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2])<26;
-    const isLight=c=>c[0]>232&&c[1]>232&&c[2]>232&&Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2])<26;
-    const darkN=pts.filter(isDark).length,lightN=pts.filter(isLight).length;
-    if(darkN<Math.ceil(pts.length*0.6)&&lightN<Math.ceil(pts.length*0.6))return false;
-    const ref=pts.filter(darkN>=lightN?isDark:isLight);
+    const sampleCorner=(cx,cy)=>{
+      const xs=[cx,cx===0?Math.min(w-1,1):Math.max(0,cx-1)],ys=[cy,cy===0?Math.min(h-1,1):Math.max(0,cy-1)];
+      let r=0,g=0,b=0,a=0,cnt=0;
+      for(const x of xs)for(const y of ys){const i=(y*w+x)*4;r+=d[i];g+=d[i+1];b+=d[i+2];a+=d[i+3];cnt++}
+      return[Math.round(r/cnt),Math.round(g/cnt),Math.round(b/cnt),Math.round(a/cnt)];
+    };
+    const cPts=[sampleCorner(0,0),sampleCorner(w-1,0),sampleCorner(0,h-1),sampleCorner(w-1,h-1)];
+    if(cPts.filter(c=>c[3]<35).length>=3)return true;
+    const opq=cPts.filter(c=>c[3]>=200);
+    if(opq.length<3)return false;
+    const isDark=c=>c[0]<62&&c[1]<62&&c[2]<62&&Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2])<30;
+    const isLight=c=>c[0]>222&&c[1]>222&&c[2]>222&&Math.max(c[0],c[1],c[2])-Math.min(c[0],c[1],c[2])<30;
+    const darkRef=opq.filter(isDark),lightRef=opq.filter(isLight);
+    const useDark=darkRef.length>=3,useLight=!useDark&&lightRef.length>=3;
+    if(!useDark&&!useLight)return false;
+    const ref=useDark?darkRef:lightRef;
     const bgR=Math.round(ref.reduce((a,c)=>a+c[0],0)/ref.length);
     const bgG=Math.round(ref.reduce((a,c)=>a+c[1],0)/ref.length);
     const bgB=Math.round(ref.reduce((a,c)=>a+c[2],0)/ref.length);
-    const tol=darkN>=lightN?56:40;
+    const tol=useDark?56:40;
     const matchBg=idx=>{
       const a=d[idx+3];if(a<20)return true;
-      return Math.abs(d[idx]-bgR)<=tol&&Math.abs(d[idx+1]-bgG)<=tol&&Math.abs(d[idx+2]-bgB)<=tol;
+      const r=d[idx],g=d[idx+1],b=d[idx+2];
+      if(Math.max(r,g,b)-Math.min(r,g,b)>34)return false;
+      return Math.abs(r-bgR)<=tol&&Math.abs(g-bgG)<=tol&&Math.abs(b-bgB)<=tol;
     };
     const vis=new Uint8Array(w*h);
     const q=new Int32Array(w*h);
@@ -935,9 +948,9 @@ const cleanMonochromeBg=(ctx,w,h)=>{
           let adj=0;
           if(vis[p-1])adj++;if(vis[p+1])adj++;if(vis[p-w])adj++;if(vis[p+w])adj++;
           if(adj>0){
-            const idx=p*4;
+            const idx=p*4,chr=Math.max(d[idx],d[idx+1],d[idx+2])-Math.min(d[idx],d[idx+1],d[idx+2]);
             const dist=Math.max(Math.abs(d[idx]-bgR),Math.abs(d[idx+1]-bgG),Math.abs(d[idx+2]-bgB));
-            if(dist<tol*1.45)d[idx+3]=Math.round(d[idx+3]*0.38);
+            if(chr<36&&dist<tol*1.45)d[idx+3]=Math.round(d[idx+3]*0.32);
           }
         }
       }
@@ -946,6 +959,52 @@ const cleanMonochromeBg=(ctx,w,h)=>{
     }
   }catch{}
   return false;
+};
+const _admParLogoCache=new Map();
+const cleanAdminParLogo=im=>{
+  if(!im)return;
+  const orig=im.dataset.ptOrig||im.getAttribute('src')||'';
+  if(!orig||orig.startsWith('data:image/svg+xml')||/\.svg(\?|$)/i.test(orig))return;
+  if(im.dataset.ptDone===orig)return;
+  im.dataset.ptDone=orig;
+  let prom=_admParLogoCache.get(orig);
+  if(!prom){
+    prom=(async()=>{
+      try{
+        let blobUrl='',probe=null;
+        const sameOrig=orig.startsWith('data:')||new URL(orig,location.href).origin===location.origin;
+        if(sameOrig){
+          probe=new Image();
+          await new Promise((res,rej)=>{probe.onload=res;probe.onerror=rej;probe.src=orig});
+        }else{
+          const resp=await fetch(orig,{mode:'cors',credentials:'omit',cache:'no-store'});
+          if(!resp.ok)return '';
+          const blob=await resp.blob();
+          blobUrl=URL.createObjectURL(blob);
+          probe=new Image();
+          await new Promise((res,rej)=>{probe.onload=res;probe.onerror=rej;probe.src=blobUrl});
+        }
+        const sw=probe.naturalWidth||probe.width,sh=probe.naturalHeight||probe.height;
+        if(!sw||!sh){if(blobUrl)URL.revokeObjectURL(blobUrl);return ''}
+        const maxD=240,sc=Math.max(sw,sh)>maxD?maxD/Math.max(sw,sh):1;
+        const w=Math.max(2,Math.round(sw*sc)),h=Math.max(2,Math.round(sh*sc));
+        const c=document.createElement('canvas');c.width=w;c.height=h;
+        const ctx=c.getContext('2d',{willReadFrequently:true});
+        let out='';
+        if(ctx){
+          ctx.clearRect(0,0,w,h);ctx.drawImage(probe,0,0,w,h);
+          if(cleanMonochromeBg(ctx,w,h))out=c.toDataURL('image/png');
+        }
+        if(blobUrl)URL.revokeObjectURL(blobUrl);
+        return out;
+      }catch{return ''}
+    })();
+    _admParLogoCache.set(orig,prom);
+  }
+  prom.then(out=>{
+    if(!out||!document.body.contains(im))return;
+    if((im.dataset.ptOrig||im.getAttribute('src')||'')===orig)im.src=out;
+  });
 };
 const prepImageFile=(file,opts={})=>new Promise(resolve=>{
   if(!file||!file.type.startsWith('image/')||file.type==='image/svg+xml'||file.type==='image/gif')return resolve(file);
@@ -1630,14 +1689,15 @@ async par(editId){
         ${canUp?'<label>Hoặc tải logo từ thiết bị (PNG/WebP/JPG)<input type="file" class="j-par-fi" accept="image/jpeg,image/png,image/webp"></label>':''}
       </div>
       ${canUp?'<label class="rem-row"><input type="checkbox" class="j-par-cleanbg" checked><span>Tự động tách nền đơn sắc quanh logo (đen / trắng) &amp; giữ nền trong suốt</span></label>':''}
-      <div class="img-field-prev"><span class="par-circ lg alpha-bg"><img class="j-par-prev" src="${esc(cur.logo||'')}" alt="" style="${cur.logo?'':'display:none'}"></span><small class="j-par-note">${cur.logo?'Xem trước hiển thị tròn trên trang chủ (rê chuột hiện tên đơn vị)':'Chưa chọn ảnh logo'}</small></div>
+      <div class="img-field-prev"><span class="par-circ lg alpha-bg"><img class="j-par-prev" data-pt-orig="${esc(cur.logo||'')}" src="${esc(cur.logo||'')}" alt="" style="${cur.logo?'':'display:none'}"></span><small class="j-par-note">${cur.logo?'Xem trước logo đã tách nền hiển thị trên trang chủ (rê chuột hiện tên đơn vị)':'Chưa chọn ảnh logo'}</small></div>
     </div>
     <label class="rem-row"><input type="checkbox" name="active" ${cur.active!==0?'checked':''}><span>Hiển thị trên trang chủ</span></label>
     ${isModal?'<span class="j-par-o"></span>':'<div class="f-act"><button>Thêm đơn vị đối tác</button><span class="j-par-o"></span></div>'}
   </form>`;
   const bindParForm=(root,cur,isModal,wrapEl)=>{
     const frm=root.querySelector('form'),im=root.querySelector('.j-par-im'),pv=root.querySelector('.j-par-prev'),nt=root.querySelector('.j-par-note'),pk=root.querySelector('.j-par-pick'),fi=root.querySelector('.j-par-fi'),cbClean=root.querySelector('.j-par-cleanbg'),po=root.querySelector('.j-par-o');
-    const sync=()=>{const val=normImgClient(im.value,true);if(!pv)return;if(val){pv.src=val;pv.style.display='block';if(nt)nt.textContent='Logo xem trước dạng khung tròn đồng bộ trang chủ'}else{pv.style.display='none';if(nt)nt.textContent='Chưa chọn ảnh logo'}};
+    const sync=()=>{const val=normImgClient(im.value,true);if(!pv)return;if(val){pv.dataset.ptOrig=val;pv.dataset.ptDone='';pv.src=val;pv.style.display='block';cleanAdminParLogo(pv);if(nt)nt.textContent='Logo xem trước đã tách nền đồng bộ trang chủ'}else{pv.dataset.ptOrig='';pv.dataset.ptDone='';pv.style.display='none';if(nt)nt.textContent='Chưa chọn ảnh logo'}};
+    if(pv&&cur.logo)cleanAdminParLogo(pv);
     im.oninput=sync;
     if(pk)pk.onclick=()=>openMediaPicker({stack:isModal,onSelect:url=>{im.value=normImgClient(url,true);sync();if(isModal)modalDirty=true;else formDirty=true;toast('Đã chọn logo từ thư viện!')}});
     if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;if(po)po.textContent='Đang xử lý nền & tải logo...';try{const url=await ikUpload(f,{keepRatio:true,preserveAlpha:true,cleanBg:cbClean?cbClean.checked:true,maxW:600,alt:frm.querySelector('[name=name]')?.value?.trim()||cur.name||'Logo đối tác T Flora',reuseOnDuplicate:true});im.value=url;sync();if(isModal)modalDirty=true;else formDirty=true;if(po)po.textContent='';toast('Đã xử lý & tải logo lên!')}catch(x){if(po)po.textContent='';toast(x.message,'err')}};
@@ -1651,15 +1711,16 @@ async par(editId){
     wrap.querySelector('#m-par-save').onclick=()=>{const f=wrap.querySelector('form');if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true}))};
   };
   const blankPar={name:'',logo:'',link:'',sort:rows.length+1,active:1};
-  $('#v').innerHTML=`${pageHd('Đơn vị đối tác','Quản lý logo tròn các đơn vị đồng hành hiển thị trên trang chủ (rê chuột hiện tên, click mở website đối tác).')}${canW?parFormHtml(blankPar,false):''}
+  $('#v').innerHTML=`${pageHd('Đơn vị đối tác','Quản lý logo các đơn vị đồng hành hiển thị trên trang chủ (rê chuột hiện tên, click mở website đối tác).')}${canW?parFormHtml(blankPar,false):''}
   <div class="tw"><table><thead><tr><th>Logo</th><th>Tên đơn vị</th><th>Website</th><th>Thứ tự</th><th>Hiển thị</th>${canW?'<th class="col-act">Thao tác</th>':''}</tr></thead><tbody>${rows.map(r=>`<tr data-id="${r.id}">
-    <td>${r.logo?`<span class="par-circ"><img src="${esc(r.logo)}" alt="${esc(r.name)}"></span>`:'—'}</td>
+    <td>${r.logo?`<span class="par-circ"><img data-pt-orig="${esc(r.logo)}" src="${esc(r.logo)}" alt="${esc(r.name)}"></span>`:'—'}</td>
     <td><b>${esc(r.name)}</b></td>
     <td>${r.link?`<a href="${esc(/^https?:\/\//i.test(r.link)?r.link:'https://'+r.link)}" target="_blank" rel="noopener noreferrer">${esc(r.link)} ↗</a>`:'—'}</td>
     <td>${r.sort??0}</td>
     <td>${canW?swHtml(r.active,r.active?'Hiển thị':'Đang ẩn','data-sw="par"'):(r.active?'<span class="bd">Hiển thị</span>':'<span class="bd mut">Đang ẩn</span>')}</td>
     ${canW?'<td class="col-act"><div class="row"><button class="g" data-a="e">Sửa</button><button class="g" data-a="d">Xóa</button></div></td>':''}
   </tr>`).join('')||`<tr><td colspan="${canW?6:5}">Chưa có đơn vị đối tác nào.</td></tr>`}</tbody></table></div>`;
+  $('#v').querySelectorAll('.par-circ img').forEach(cleanAdminParLogo);
   if(canW){
     bindParForm($('#par-f').parentElement,blankPar,false,null);
     $('#v').onchange=async e=>{
