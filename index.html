@@ -498,6 +498,19 @@ input.inp-err{border-color:#b3261e !important;background:#fff8f8 !important}
 .ord-hist-items{display:grid;gap:4px;font-size:13.5px}
 .ord-hist-meta{font-size:12.5px;color:var(--mut);line-height:1.45}
 .ord-hist-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:6px;border-top:1px dashed var(--line)}
+.ord-search-row{display:flex;align-items:stretch;gap:10px;width:100%}
+.ord-search-inp-wrap{position:relative;flex:1 1 auto;min-width:0}
+.ord-search-inp-wrap input{width:100%;height:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--surface);font-size:14px;color:var(--ink)}
+.ord-search-inp-wrap input:focus{outline:none;border-color:var(--leaf);box-shadow:0 0 0 3px rgba(53,94,67,.12)}
+#ord-q-btn{flex-shrink:0;min-height:44px;padding:10px 20px}
+.ord-sugg-dd{position:absolute;left:0;right:0;top:calc(100% + 5px);z-index:46;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 28px rgba(18,26,21,.16);max-height:260px;overflow:auto;padding:4px;display:grid;gap:2px}
+.ord-sugg-dd[hidden]{display:none}
+.ord-sugg-opt{width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px;color:var(--ink)}
+.ord-sugg-opt:hover,.ord-sugg-opt.act{background:#eef4ef;color:var(--leaf-d)}
+.ord-sugg-opt b{font-weight:600;line-height:1.35;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ord-sugg-opt small{font-size:12px;color:var(--mut);flex-shrink:0;white-space:nowrap}
+.ord-empty-hl{margin:4px 0 0;padding:16px 18px;border-radius:14px;background:linear-gradient(135deg,#fff8fa 0%,#fdf2f5 100%);border:1.5px solid rgba(199,75,104,.48);box-shadow:0 4px 14px rgba(199,75,104,.09);display:flex;align-items:center;gap:12px;color:var(--rose);font-size:15px;font-weight:700;line-height:1.45}
+.ord-empty-hl svg{flex-shrink:0;color:var(--rose)}
 
 /* Compact Contact Modal for unpriced items */
 .cmodal-bg{position:fixed;inset:0;z-index:60;background:rgba(18,26,21,.52);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:16px}
@@ -533,6 +546,7 @@ input.inp-err{border-color:#b3261e !important;background:#fff8f8 !important}
 /* Mid-desktop tightness + Tablet breakpoint: 4 products per row, homepage shows 4 items */
 @media(min-width:1024px){
   .bar{flex-wrap:nowrap}
+  #cus-orders{display:none}
 }
 @media(max-width:1280px) and (min-width:1024px){
   .logo-img{width:38px;height:38px}
@@ -2563,46 +2577,79 @@ tra_cuu(){
       </div>
     </div>`;
   };
+  const editDist=(a,b,maxDist=3)=>{
+    const m=a.length,nLen=b.length;
+    if(Math.abs(m-nLen)>maxDist)return maxDist+1;
+    if(!m)return nLen;if(!nLen)return m;
+    let prev=Array.from({length:nLen+1},(_,j)=>j),curr=new Array(nLen+1);
+    for(let i=1;i<=m;i++){
+      curr[0]=i;let rMin=curr[0];const ca=a.charCodeAt(i-1);
+      for(let j=1;j<=nLen;j++){
+        curr[j]=Math.min(prev[j]+1,curr[j-1]+1,prev[j-1]+(ca===b.charCodeAt(j-1)?0:1));
+        if(curr[j]<rMin)rMin=curr[j];
+      }
+      if(rMin>maxDist)return maxDist+1;
+      const t=prev;prev=curr;curr=t;
+    }
+    return prev[nLen];
+  };
+  const fuzzyOrdScore=(qRaw,tRaw)=>{
+    const nq=normTxt(qRaw).replace(/\s+/g,' '),nt=normTxt(tRaw).replace(/\s+/g,' ');
+    if(!nq||!nt)return 0;
+    if(nt===nq)return 120;
+    if(nt.startsWith(nq))return 100;
+    if(nt.includes(nq))return 88;
+    const cq=nq.replace(/[^a-z0-9]/g,''),ct=nt.replace(/[^a-z0-9]/g,'');
+    if(cq.length>=3&&ct.includes(cq))return 82;
+    const qToks=nq.split(/\s+/).filter(Boolean),tToks=nt.split(/\s+/).filter(Boolean);
+    if(!qToks.length||!tToks.length)return 0;
+    let hits=0,sc=0;
+    for(const qt of qToks){
+      let best=0;const mD=qt.length>=6?2:qt.length>=3?1:0;
+      for(const tt of tToks){
+        if(tt===qt){best=24;break}
+        if(qt.length>=2&&(tt.startsWith(qt)||tt.includes(qt)))best=Math.max(best,18);
+        else if(qt.length>=3&&mD>0){
+          const d=editDist(qt,tt,mD);
+          if(d<=mD)best=Math.max(best,d===1?13:9);
+          else if(tt.length>qt.length+1&&editDist(qt,tt.slice(0,qt.length),1)<=1)best=Math.max(best,11);
+        }
+      }
+      if(best>0){hits++;sc+=best}
+    }
+    if(cq.length>=4&&ct.length>=4){
+      const pD=Math.min(3,Math.max(1,Math.floor(cq.length/4)));
+      if(Math.abs(cq.length-ct.length)<=pD){const d=editDist(cq,ct,pD);if(d<=pD)sc=Math.max(sc,76-d*10)}
+    }
+    const ratio=hits/qToks.length;
+    if(!hits||(qToks.length>=2&&ratio<0.5))return 0;
+    return sc+Math.round(ratio*20);
+  };
 
   app.innerHTML=`${bc([['Đơn hàng']])}
     <div class="split-2">
       <div style="display:grid;gap:18px;min-width:0">
         <div class="panel">
+          <h2 style="margin:0 0 12px;font-size:22px;color:var(--leaf-d)">Tra cứu đơn hàng</h2>
+          <form id="ord-q-f" autocomplete="off">
+            <div class="ord-search-row">
+              <div class="ord-search-inp-wrap">
+                <input type="search" id="ord-q-inp" name="q" placeholder="Tìm kiếm đơn hàng..." aria-label="Tra cứu đơn hàng" autocomplete="off">
+                <div class="ord-sugg-dd" id="ord-q-sugg" role="listbox" hidden></div>
+              </div>
+              <button type="submit" class="btn" id="ord-q-btn">Tìm kiếm</button>
+            </div>
+          </form>
+          <div id="ord-q-out"></div>
+        </div>
+        <div class="panel">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
             <h1 style="margin:0;font-size:26px;color:var(--leaf-d)">Đơn hàng của bạn</h1>
             <button type="button" class="vietqr-cp-btn" id="my-ord-ref" hidden>Làm mới</button>
           </div>
-          <p style="margin:0 0 12px;color:var(--mut);font-size:14px">Xem lại các đơn hàng bạn đã đặt hoặc tra cứu nhanh theo số điện thoại và mã đơn.</p>
+          <p style="margin:0 0 12px;color:var(--mut);font-size:14px">Xem các đơn hàng bạn đã đặt hoặc tra cứu nhanh theo số điện thoại và mã đơn.</p>
           <div id="my-ord-sync-bar"></div>
           <div id="my-ord-body"></div>
-        </div>
-        <div class="panel">
-          <div class="ord-tabs" role="tablist">
-            <button type="button" class="ord-tab-btn on" data-otab="all">Xem tất cả đơn theo SĐT</button>
-            <button type="button" class="ord-tab-btn" data-otab="code">Tra cứu 1 mã đơn</button>
-          </div>
-          <div id="otab-all">
-            <p style="margin:0 0 12px;color:var(--mut);font-size:13.5px">Nhập số điện thoại đặt hàng kèm họ tên người đặt hoặc 1 mã đơn của bạn để xem toàn bộ lịch sử đơn hàng.</p>
-            <form class="f" id="mf">
-              <div class="r2">
-                <label><span class="lt">Số điện thoại đặt hàng<span class="req">*</span></span><input name="phone" inputmode="tel" required placeholder="Ví dụ: 0912345678"></label>
-                <label><span class="lt">Họ tên hoặc 1 mã đơn đã đặt<span class="req">*</span></span><input name="verifier" required placeholder="Ví dụ: Nguyễn Văn A hoặc TF..."></label>
-              </div>
-              <button class="btn">Xem đơn hàng đã đặt</button>
-              <div id="m-out"></div>
-            </form>
-          </div>
-          <div id="otab-code" hidden>
-            <p style="margin:0 0 12px;color:var(--mut);font-size:13.5px">Nhập mã đơn hàng (ví dụ TF...) và số điện thoại đặt hàng để kiểm tra chi tiết tiến độ.</p>
-            <form class="f" id="lf">
-              <div class="r2">
-                <label><span class="lt">Mã đơn hàng<span class="req">*</span></span><input name="code" required placeholder="TF..."></label>
-                <label><span class="lt">Số điện thoại đặt hàng<span class="req">*</span></span><input name="phone" inputmode="tel" required placeholder="Ví dụ: 0912345678"></label>
-              </div>
-              <button class="btn">Tra cứu</button>
-              <div id="out"></div>
-            </form>
-          </div>
         </div>
       </div>
       <div class="panel soft">
@@ -2613,32 +2660,42 @@ tra_cuu(){
     </div>`;
 
   const myBody=$('#my-ord-body'),syncBar=$('#my-ord-sync-bar'),refBtn=$('#my-ord-ref');
+  let loadedOrders=[];
   const renderSyncBanner=()=>{
     if(!syncBar)return;
     if(admMe){
-      syncBar.innerHTML=`<div class="msg" style="margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Đang đồng bộ đơn hàng theo tài khoản <b>${esc(admMe.email)}</b> trên mọi thiết bị.</span></div>`;
+      syncBar.innerHTML='';
     }else{
       syncBar.innerHTML=`<div class="msg" style="margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Đăng nhập tài khoản để tự động đồng bộ đơn hàng khi xem trên nhiều thiết bị.</span><button type="button" class="vietqr-cp-btn" id="tra-cuu-login">Đăng nhập đồng bộ</button></div>`;
       $('#tra-cuu-login')?.addEventListener('click',()=>openAcctLogin());
     }
   };
+  const emptyAcctHtml='<div class="ord-empty-hl"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span>Tài khoản của bạn chưa có đơn hàng nào.</span></div>';
   const loadSavedOrders=async()=>{
     renderSyncBanner();
     const saved=getSavedOrders();
     if(!admMe&&!saved.length){
+      loadedOrders=[];
       if(refBtn)refBtn.hidden=true;
-      myBody.innerHTML='<div class="msg" style="margin:0">Chưa có đơn hàng nào được lưu trên thiết bị này. Bạn có thể đăng nhập tài khoản ở trên hoặc dùng mục <b>Xem tất cả đơn theo SĐT</b> bên dưới.</div>';
+      myBody.innerHTML='<div class="msg" style="margin:0">Chưa có đơn hàng nào được lưu trên thiết bị này. Bạn có thể đăng nhập tài khoản để đồng bộ hoặc tìm ở mục <b>Tra cứu đơn hàng</b> phía trên.</div>';
       return;
     }
     if(refBtn)refBtn.hidden=false;
     myBody.innerHTML='<p style="margin:0;color:var(--mut);font-size:13.5px">Đang tải danh sách đơn hàng...</p>';
     try{
       const d=await api('/api/orders/my-orders',{items:saved});
+      if(admMe&&d&&d.logged_in===false){
+        admMe=null;
+        try{sessionStorage.removeItem('tf_adm_tok');sessionStorage.removeItem('tf_adm_last')}catch{}
+        renderSyncBanner();
+        syncAcctSession().catch(()=>{});
+      }
       const list=Array.isArray(d?.orders)?d.orders:[];
+      loadedOrders=list;
       if(!list.length){
         myBody.innerHTML=admMe
-          ?'<div class="msg" style="margin:0">Tài khoản của bạn chưa có đơn hàng nào. Bạn có thể tra cứu theo SĐT bên dưới để liên kết các đơn cũ vào tài khoản.</div>'
-          :'<div class="msg" style="margin:0">Không tìm thấy đơn hàng nào còn hiệu lực trên thiết bị này. Bạn có thể kiểm tra bằng số điện thoại bên dưới.</div>';
+          ?emptyAcctHtml
+          :'<div class="msg" style="margin:0">Không tìm thấy đơn hàng nào còn hiệu lực trên thiết bị này.</div>';
         return;
       }
       myBody.innerHTML=`<div class="ord-hist-list">${list.map(o=>renderOrderCard(o,true)).join('')}</div>`;
@@ -2653,44 +2710,133 @@ tra_cuu(){
   loadSavedOrders();
   if(refBtn)refBtn.onclick=()=>loadSavedOrders();
 
-  document.querySelectorAll('[data-otab]').forEach(btn=>btn.onclick=()=>{
-    const tab=btn.dataset.otab;
-    document.querySelectorAll('[data-otab]').forEach(b=>b.classList.toggle('on',b.dataset.otab===tab));
-    $('#otab-all').hidden=tab!=='all';
-    $('#otab-code').hidden=tab!=='code';
-  });
-
-  $('#mf').onsubmit=async e=>{
-    e.preventDefault();
-    const f=new FormData(e.target),o=$('#m-out');
-    o.innerHTML='<p style="margin:6px 0 0;color:var(--mut);font-size:13.5px">Đang tải đơn hàng...</p>';
-    try{
-      const phone=String(f.get('phone')||'').trim();
-      const verifier=String(f.get('verifier')||'').trim();
-      const d=await api('/api/orders/my-orders',{phone,verifier});
-      const orders=Array.isArray(d?.orders)?d.orders:[];
-      saveReceipts(orders,phone);
-      o.innerHTML=`<div class="msg" style="margin-bottom:10px">Tìm thấy <b>${orders.length}</b> đơn hàng cho SĐT <b>${esc(phone)}</b>${admMe?' và đã đồng bộ vào tài khoản của bạn.': ' và đã lưu trên thiết bị để bạn tiện theo dõi lại.'}</div><div class="ord-hist-list">${orders.map(it=>renderOrderCard(it,false)).join('')}</div>`;
-      loadSavedOrders();
-    }catch(x){
-      o.innerHTML=`<div class="msg err">${esc(x.message)}</div>`;
-    }
-  };
-
-  $('#lf').onsubmit=async e=>{
-    e.preventDefault();
-    const f=new FormData(e.target),o=$('#out');
-    o.innerHTML='';
-    try{
-      const code=String(f.get('code')||'').trim();
-      const phone=String(f.get('phone')||'').trim();
-      const d=await api('/api/orders/lookup?'+new URLSearchParams({code,phone}));
-      if(d.receipt_token){saveReceipts([d],phone);loadSavedOrders()}
-      o.innerHTML=renderOrderCard(d,false);
-    }catch(x){
-      o.innerHTML=`<div class="msg err">${esc(x.message)}</div>`;
-    }
-  };
+  const qForm=$('#ord-q-f'),qInp=$('#ord-q-inp'),qSugg=$('#ord-q-sugg'),qOut=$('#ord-q-out'),qBtn=$('#ord-q-btn');
+  if(qForm&&qInp&&qSugg&&qOut){
+    let curSuggs=[],actIdx=-1,suggTimer=null;
+    const closeSuggs=()=>{qSugg.hidden=true;qSugg.innerHTML='';curSuggs=[];actIdx=-1};
+    const localSuggestions=rawQ=>{
+      const q=String(rawQ||'').trim();
+      if(!q||!loadedOrders.length)return[];
+      const map=new Map();
+      const add=(label,sub,sc)=>{
+        const lbl=String(label||'').trim();if(!lbl||sc<13)return;
+        const k=normTxt(lbl),prev=map.get(k);
+        if(!prev||sc>prev.score)map.set(k,{label:lbl,value:lbl,sub,score:sc});
+      };
+      for(const o of loadedOrders){
+        const cSc=fuzzyOrdScore(q,o.code||'');
+        const bSc=fuzzyOrdScore(q,o.buyer_name||'');
+        const rSc=fuzzyOrdScore(q,o.rcv_name||'');
+        (Array.isArray(o.items)?o.items:[]).forEach(it=>{
+          const iSc=fuzzyOrdScore(q,it.name||'');
+          if(iSc>=13)add(it.name,o.code||'',iSc);
+        });
+        if(cSc>=13)add(o.code,o.items?.[0]?.name||o.rcv_name||'',cSc+2);
+        if(bSc>=18)add(o.buyer_name,o.code||'',bSc);
+        if(rSc>=18)add(o.rcv_name,o.code||'',rSc);
+      }
+      return[...map.values()].sort((a,b)=>b.score-a.score||a.label.localeCompare(b.label)).slice(0,8).map(({label,value,sub})=>({label,value,sub}));
+    };
+    const renderSuggs=list=>{
+      curSuggs=Array.isArray(list)?list.slice(0,8):[];
+      actIdx=-1;
+      if(!curSuggs.length){closeSuggs();return}
+      qSugg.innerHTML=curSuggs.map((it,idx)=>`<button type="button" class="ord-sugg-opt" role="option" data-idx="${idx}"><b>${esc(it.label)}</b>${it.sub?`<small>${esc(it.sub)}</small>`:''}</button>`).join('');
+      qSugg.hidden=false;
+    };
+    const runSearch=async rawQuery=>{
+      const q=String(rawQuery!==undefined?rawQuery:qInp.value||'').trim();
+      closeSuggs();
+      if(!q){qOut.innerHTML='<div class="msg err" style="margin:12px 0 0">Vui lòng nhập thông tin cần tìm kiếm.</div>';return}
+      if(qBtn)qBtn.disabled=true;
+      qOut.innerHTML='<p style="margin:12px 0 0;color:var(--mut);font-size:13.5px">Đang tìm kiếm đơn hàng...</p>';
+      try{
+        const saved=getSavedOrders();
+        const res=await api('/api/orders/search',{q,mode:'search',items:saved});
+        const orders=Array.isArray(res?.orders)?res.orders:[];
+        const locked=res?.locked_match||null;
+        if(orders.length){
+          qOut.innerHTML=`<div style="margin-top:14px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <span style="font-size:13.5px;color:var(--leaf-d);font-weight:700">Tìm thấy ${orders.length} đơn hàng phù hợp</span>
+              <button type="button" class="vietqr-cp-btn" id="ord-q-clr">Xóa kết quả</button>
+            </div>
+            <div class="ord-hist-list">${orders.map(o=>renderOrderCard(o,false)).join('')}</div>
+          </div>`;
+          $('#ord-q-clr')?.addEventListener('click',()=>{qOut.innerHTML='';qInp.value='';closeSuggs()});
+        }else if(locked){
+          const payTxt=locked.payment_status==='paid'?'<span class="ord-st">Đã thanh toán</span>':(locked.payment==='bank'?'<span class="ord-st warn">Chờ chuyển khoản</span>':'<span class="ord-st mut">Thanh toán khi nhận (COD)</span>');
+          qOut.innerHTML=`<div class="ord-hist-card" style="margin-top:14px">
+            <div class="ord-hist-hd">
+              <div><b>${esc(locked.code)}</b>${locked.created_at?` <small style="color:var(--mut);margin-left:6px">${esc(fmtOrdCreated(locked.created_at))}</small>`:''}</div>
+              <div class="ord-hist-badges"><span class="ord-st ${ST_CLS[locked.status]||''}">${esc(L[locked.status]||locked.status)}</span>${payTxt}</div>
+            </div>
+            <div style="font-size:13.5px">Tổng cộng: <b style="color:var(--rose)">${vnd(locked.total)}</b></div>
+            <form id="ord-unlock-f" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px">
+              <input name="phone" inputmode="tel" required placeholder="Nhập SĐT đặt hàng để xem chi tiết" style="flex:1 1 200px;min-width:0;border:1px solid var(--line);border-radius:9px;padding:8px 11px;font-size:13.5px;background:var(--surface)">
+              <button type="submit" class="btn sm">Xác nhận</button>
+            </form>
+            <div id="ord-unlock-out"></div>
+          </div>`;
+          $('#ord-unlock-f')?.addEventListener('submit',async ev=>{
+            ev.preventDefault();
+            const ph=String(ev.target.phone.value||'').trim(),uOut=$('#ord-unlock-out');
+            uOut.innerHTML='';
+            try{
+              const d=await api('/api/orders/lookup?'+new URLSearchParams({code:locked.code,phone:ph}));
+              if(d.receipt_token){saveReceipts([d],ph);loadSavedOrders()}
+              qOut.innerHTML=`<div style="margin-top:14px">${renderOrderCard(d,false)}</div>`;
+            }catch(err){uOut.innerHTML=`<div class="msg err" style="margin:6px 0 0">${esc(err.message)}</div>`}
+          });
+        }else{
+          qOut.innerHTML='<div class="msg" style="margin:12px 0 0">Không tìm thấy đơn hàng nào phù hợp với từ khóa vừa nhập.</div>';
+        }
+      }catch(x){
+        qOut.innerHTML=`<div class="msg err" style="margin:12px 0 0">${esc(x.message)}</div>`;
+      }finally{
+        if(qBtn)qBtn.disabled=false;
+      }
+    };
+    const pickSugg=idx=>{
+      const it=curSuggs[idx];if(!it)return;
+      qInp.value=it.value;
+      closeSuggs();
+      runSearch(it.value);
+    };
+    qInp.addEventListener('input',()=>{
+      const val=qInp.value.trim();
+      clearTimeout(suggTimer);
+      if(!val){closeSuggs();return}
+      renderSuggs(localSuggestions(val));
+      suggTimer=setTimeout(async()=>{
+        if(qInp.value.trim()!==val)return;
+        try{
+          const res=await api('/api/orders/search',{q:val,mode:'suggest',items:getSavedOrders()});
+          if(qInp.value.trim()!==val)return;
+          const remote=Array.isArray(res?.suggestions)?res.suggestions:[];
+          if(remote.length)renderSuggs(remote);
+        }catch{}
+      },180);
+    });
+    qInp.addEventListener('keydown',e=>{
+      if(qSugg.hidden||!curSuggs.length)return;
+      if(e.key==='ArrowDown'){e.preventDefault();actIdx=(actIdx+1)%curSuggs.length}
+      else if(e.key==='ArrowUp'){e.preventDefault();actIdx=(actIdx-1+curSuggs.length)%curSuggs.length}
+      else if(e.key==='Enter'&&actIdx>=0){e.preventDefault();pickSugg(actIdx);return}
+      else if(e.key==='Escape'){closeSuggs();return}
+      else return;
+      qSugg.querySelectorAll('.ord-sugg-opt').forEach((el,i)=>el.classList.toggle('act',i===actIdx));
+      qSugg.querySelector('.ord-sugg-opt.act')?.scrollIntoView({block:'nearest'});
+    });
+    qSugg.addEventListener('mousedown',e=>{
+      const opt=e.target.closest?.('.ord-sugg-opt');
+      if(!opt)return;
+      e.preventDefault();
+      pickSugg(Number(opt.dataset.idx));
+    });
+    qInp.addEventListener('blur',()=>setTimeout(closeSuggs,150));
+    qForm.onsubmit=e=>{e.preventDefault();runSearch()};
+  }
 },
 
 chinh_sach(k){
@@ -3174,6 +3320,14 @@ async function router(){
     $('#cus-pw')?.addEventListener('click',()=>{menu.hidden=true;$('#acct')?.setAttribute('aria-expanded','false');openPasswordModal()});
     $('#cus-logout')?.addEventListener('click',doAdmLogout);
   };
+  const syncSavedOrdersToAccount=async()=>{
+    if(!admMe)return;
+    try{
+      const raw=JSON.parse(localStorage.getItem('tf_my_orders')||'[]');
+      const saved=Array.isArray(raw)?raw.filter(x=>x&&x.code&&x.phone&&x.token):[];
+      if(saved.length)await api('/api/orders/my-orders',{items:saved});
+    }catch{}
+  };
   const openLoginModal=()=>{
     const m=$('#cmodal');if(!m)return;
     m.innerHTML=`<div class="acct-modal">
@@ -3202,10 +3356,13 @@ async function router(){
         showToast('Đăng nhập thành công!');
         const curPath=ROUTE().split('?')[0];
         if(curPath==='/tra-cuu'){R.tra_cuu()}
-        else if(curPath==='/gio-hang'){
-          const bn=$('#of [name=buyer_name]'),be=$('#of [name=buyer_email]');
-          if(bn&&!bn.value.trim()&&admMe.name)bn.value=admMe.name;
-          if(be&&!be.value.trim()&&admMe.email)be.value=admMe.email;
+        else{
+          syncSavedOrdersToAccount();
+          if(curPath==='/gio-hang'){
+            const bn=$('#of [name=buyer_name]'),be=$('#of [name=buyer_email]');
+            if(bn&&!bn.value.trim()&&admMe.name)bn.value=admMe.name;
+            if(be&&!be.value.trim()&&admMe.email)be.value=admMe.email;
+          }
         }
       }catch(x){out.innerHTML=`<div class="msg err">${esc(x.message)}</div>`}
     };
@@ -3215,7 +3372,8 @@ async function router(){
     e.preventDefault();
     if(!admMe){
       try{
-        const r=await fetch('/api/account/session',{cache:'no-store',credentials:'same-origin'});
+        const t=getAdmTok();
+        const r=await fetch('/api/account/session',{cache:'no-store',credentials:'same-origin',headers:t?{authorization:'Bearer '+t}:{}});
         const d=r.ok?await r.json().catch(()=>null):null;
         if(d?.logged_in&&d.user){admMe=d.user;setAdmLast();renderAcctMenu()}
       }catch{}
@@ -3239,7 +3397,7 @@ async function router(){
       if(t&&last&&Date.now()-last>=IDLE_MS){await doAdmLogout();return}
       const r=await fetch('/api/account/session',{cache:'no-store',credentials:'same-origin',headers:t?{authorization:'Bearer '+t}:{}});
       const d=r.ok?await r.json().catch(()=>null):null;
-      if(d?.logged_in&&d.user){admMe=d.user;setAdmLast();renderAcctMenu()}
+      if(d?.logged_in&&d.user){admMe=d.user;setAdmLast();renderAcctMenu();syncSavedOrdersToAccount()}
       else{if(t)clrAdmTok();admMe=null;renderAcctMenu()}
     }catch{}
   };

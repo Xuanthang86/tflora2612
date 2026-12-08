@@ -23,6 +23,8 @@ export interface Env {
   IMAGEKIT_URL_ENDPOINT?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  GEMINI_BASE_URL?: string;
+  CF_AIG_TOKEN?: string;
   FB_PAGE_ID?: string;
   FB_PAGE_ACCESS_TOKEN?: string;
   WINDSOR_API_KEY?: string;

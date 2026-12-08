@@ -21,7 +21,7 @@ import {
   s,
   slugify,
 } from '../utils';
-import { generateWeekly22PlanWithGemini } from './ai-provider';
+import { generateWeekly22PlanWithGemini, verifyGeminiConnection } from './ai-provider';
 import {
   checkDriveFolderAccess,
   exportDocumentToGoogleDrive,
@@ -786,6 +786,7 @@ export async function handleMarketingRoutes(
   const db = env.DB;
   const m = req.method;
   const sub = p.slice(prefix.length);
+  const runtimeColo = s((req as Row)?.cf?.colo || req.headers.get('cf-ray')?.split('-')[1] || '', 24);
 
   const isAi = ctx.kind === 'ai';
   const actorLabel = isAi ? `${ctx.token.name} (${ctx.token.prefix})` : String(ctx.user.email);
@@ -840,7 +841,12 @@ export async function handleMarketingRoutes(
       if (b.gsc_site_url !== undefined) updates.gsc_site_url = s(b.gsc_site_url, 250);
       if (b.drive_folder_id !== undefined) updates.google_drive_folder_id = s(b.drive_folder_id, 120);
       if (b.sheets_spreadsheet_id !== undefined) updates.google_sheets_spreadsheet_id = s(b.sheets_spreadsheet_id, 150);
-      if (b.gemini_model !== undefined) updates.gemini_model = resolveGeminiModel(b.gemini_model);
+      if (b.gemini_model !== undefined) {
+        updates.gemini_model = resolveGeminiModel(b.gemini_model);
+        updates.gemini_last_status = '';
+        updates.gemini_last_error = '';
+        updates.gemini_last_checked_at = '';
+      }
       await setMarketingConfigValues(db, updates);
       await record(0, 0, 'google.config_update', `project=${updates.google_cloud_project_id || ''}, ga4=${updates.ga4_property_id || ''}`);
       return J({ ok: true, ...(await getGoogleStatusSummary(env, u.origin)) });
@@ -980,9 +986,30 @@ export async function handleMarketingRoutes(
     await requirePerm('marketing.approve', 'marketing:draft');
     const b = await body(req);
     const model = resolveGeminiModel(b.gemini_model || DEFAULT_GEMINI_MODEL);
-    await setMarketingConfigValues(db, { gemini_model: model });
+    await setMarketingConfigValues(db, {
+      gemini_model: model,
+      gemini_last_status: '',
+      gemini_last_error: '',
+      gemini_last_checked_at: '',
+    });
     await record(0, 0, 'marketing.config_update', `gemini_model=${model}`);
     return J({ ok: true, gemini_model: model });
+  }
+
+  if (sub === '/marketing/gemini/test' && m === 'POST') {
+    if (isAi) return bad('AI Token không được phép kiểm tra cấu hình Gemini', 403);
+    if (
+      !hasPerm(ctx.perms, 'marketing.write') &&
+      !hasPerm(ctx.perms, 'marketing.approve') &&
+      !hasPerm(ctx.perms, 'reports.read') &&
+      !hasPerm(ctx.perms, 'settings.write')
+    ) {
+      throw bad('Bạn không có quyền kiểm tra kết nối Gemini AI', 403);
+    }
+    const res = await verifyGeminiConnection(env, runtimeColo);
+    const googleCfg = await getEffectiveGoogleConfig(env);
+    await record(0, 0, 'marketing.gemini_test', `${res.status_code}${res.colo ? ` (${res.colo})` : ''}: ${res.error || res.reply || 'OK'}`, res.ok ? 'ok' : 'error');
+    return J({ ...res, providers: getSocialConfigStatus(env, googleCfg) });
   }
 
   // 2. List plans & create plan (manual skeleton or AI Agent 22-item draft)
@@ -1106,11 +1133,12 @@ export async function handleMarketingRoutes(
       'ok',
       'Using the latest active Google Sheets catalog snapshot; synchronize Sheets separately before generating if the source has changed.'
     );
-    const gen = await generateWeekly22PlanWithGemini(env, weekInfo, s(b.focus_note, 400));
+    const gen = await generateWeekly22PlanWithGemini(env, weekInfo, s(b.focus_note, 400), runtimeColo);
     if (!gen.ok || !gen.items?.length) {
       await logMarketing(db, existing?.id || 0, 0, actorLabel, 'plan.generate_gemini', 'error', gen.error || 'Gemini failed');
+      const googleCfg = await getEffectiveGoogleConfig(env);
       const codeNum = gen.code === 'GEMINI_NOT_CONFIGURED' ? 503 : gen.code === 'GEMINI_QUOTA_EXCEEDED' ? 429 : 502;
-      return J({ error: gen.error, code: gen.code, provider: gen.provider, model: gen.model }, codeNum);
+      return J({ error: gen.error, code: gen.code, provider: gen.provider, model: gen.model, providers: getSocialConfigStatus(env, googleCfg) }, codeNum);
     }
 
     let planId = existing ? Number(existing.id) : 0;
@@ -1595,7 +1623,7 @@ export async function handleMarketingRoutes(
   if (sub === '/marketing/reports/generate' && m === 'POST') {
     await requirePerm('reports.read', 'reports:read');
     const b = (await req.json().catch(() => ({}))) as Row;
-    const report = await buildMonthlyMarketingReport(env, b.month_key, actorLabel, !!b.with_ai, !!b.force_ai);
+    const report = await buildMonthlyMarketingReport(env, b.month_key, actorLabel, !!b.with_ai, !!b.force_ai, runtimeColo);
     await record(0, 0, 'report.generate', `${report.month_key} (with_ai=${!!b.with_ai}, force_ai=${!!b.force_ai})`);
     return J({ ok: true, ...report });
   }

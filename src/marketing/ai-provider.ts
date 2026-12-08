@@ -1,28 +1,66 @@
 import { GoogleGenAI, Type } from '@google/genai/web';
 import type { Env, Row } from '../types';
 import { addDaysToDate, DEFAULT_GEMINI_MODEL, isMarketingMediaEligible, resolveGeminiModel, selectOwnerMedia } from './helpers';
-import { readMarketingConfigMap } from './google';
-import { cleanImgArr, cleanTags, norm, normImg, s, slugify } from '../utils';
+import { readMarketingConfigMap, setMarketingConfigValues } from './google';
+import { cleanImgArr, cleanTags, norm, normImg, nowVN, s, slugify } from '../utils';
 
 export const GEMINI_FREE_MODEL = DEFAULT_GEMINI_MODEL;
+
+export type GeminiHealthStatus =
+  | 'connected'
+  | 'location_unsupported'
+  | 'auth_error'
+  | 'quota_exceeded'
+  | 'model_error'
+  | 'error'
+  | 'not_configured';
+
+export type GeminiErrorCode =
+  | 'GEMINI_NOT_CONFIGURED'
+  | 'GEMINI_LOCATION_UNSUPPORTED'
+  | 'GEMINI_AUTH_ERROR'
+  | 'GEMINI_MODEL_ERROR'
+  | 'GEMINI_QUOTA_EXCEEDED'
+  | 'GEMINI_VALIDATION_ERROR'
+  | 'GEMINI_ERROR';
 
 export interface AiGenerateResult {
   ok: boolean;
   provider: 'gemini';
   model: string;
-  code?: 'GEMINI_NOT_CONFIGURED' | 'GEMINI_QUOTA_EXCEEDED' | 'GEMINI_VALIDATION_ERROR' | 'GEMINI_ERROR' | 'SHEET_CATALOG_INSUFFICIENT' | 'SHEET_CATALOG_VALIDATION_ERROR' | 'SHEET_CATEGORY_MISMATCH' | 'SHEET_PRODUCT_DATA_INVALID';
+  code?: GeminiErrorCode | 'SHEET_CATALOG_INSUFFICIENT' | 'SHEET_CATALOG_VALIDATION_ERROR' | 'SHEET_CATEGORY_MISMATCH' | 'SHEET_PRODUCT_DATA_INVALID';
   error?: string;
   plan_summary?: string;
   items?: Row[];
 }
 
-function getGenAiClient(env: Env): GoogleGenAI | null {
+export function resolveGeminiBaseUrl(env: Env): string {
+  const raw = s(env.GEMINI_BASE_URL, 300).replace(/\/+$/, '');
+  if (!raw) return '';
+  if (/^https:\/\/[^\s]+$/i.test(raw) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s]*)?$/i.test(raw)) {
+    return raw;
+  }
+  return '';
+}
+
+function getGenAiClient(env: Env): { ai: GoogleGenAI; baseUrl: string } | null {
   const key = s(env.GEMINI_API_KEY, 250);
   if (!key) return null;
-  return new GoogleGenAI({
-    apiKey: key,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
+  const baseUrl = resolveGeminiBaseUrl(env);
+  const headers: Record<string, string> = { 'User-Agent': 'aistudio-build' };
+  const aigToken = s(env.CF_AIG_TOKEN, 400);
+  if (aigToken && baseUrl) {
+    headers['cf-aig-authorization'] = `Bearer ${aigToken}`;
+  }
+  const httpOptions: { headers: Record<string, string>; baseUrl?: string } = { headers };
+  if (baseUrl) httpOptions.baseUrl = baseUrl;
+  return {
+    ai: new GoogleGenAI({
+      apiKey: key,
+      httpOptions,
+    }),
+    baseUrl,
+  };
 }
 
 export async function getConfiguredGeminiModel(env: Env): Promise<string> {
@@ -30,18 +68,124 @@ export async function getConfiguredGeminiModel(env: Env): Promise<string> {
   return resolveGeminiModel(cfg.gemini_model || env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL);
 }
 
-function classifyGeminiErr(err: unknown): { code: 'GEMINI_QUOTA_EXCEEDED' | 'GEMINI_ERROR'; message: string } {
+export async function recordGeminiHealth(
+  env: Env,
+  opts: { status: GeminiHealthStatus; error?: string; colo?: string }
+): Promise<void> {
+  try {
+    await setMarketingConfigValues(env.DB, {
+      gemini_last_checked_at: nowVN(),
+      gemini_last_status: opts.status,
+      gemini_last_error: s(opts.error, 400),
+      gemini_last_colo: s(opts.colo, 24),
+    });
+  } catch {}
+}
+
+function classifyGeminiErr(
+  err: unknown,
+  colo = '',
+  viaGateway = false
+): { code: GeminiErrorCode; healthStatus: GeminiHealthStatus; statusLabel: string; message: string } {
   const msg = err instanceof Error ? err.message : String(err);
+  if (/user location is not supported|failed_precondition/i.test(msg)) {
+    const coloHint = colo ? ` (node Cloudflare: ${colo})` : '';
+    const gwHint = viaGateway
+      ? 'Gateway/Proxy hiện tại cũng đang đi qua khu vực bị Google AI Studio hạn chế.'
+      : 'Nguyên nhân thường gặp: Cloudflare Worker đang chạy ở node khu vực bị Google AI Studio chặn (ví dụ HKG) dù API Key hợp lệ. Hãy bật Smart Placement (Cloudflare Workers Paid) hoặc cấu hình GEMINI_BASE_URL trỏ qua Cloudflare AI Gateway / Proxy đặt tại Singapore, Nhật hoặc Mỹ.';
+    return {
+      code: 'GEMINI_LOCATION_UNSUPPORTED',
+      healthStatus: 'location_unsupported',
+      statusLabel: 'Lỗi vùng kết nối',
+      message: `Google Gemini API từ chối vùng IP máy chủ${coloHint}: User location is not supported (FAILED_PRECONDITION). ${gwHint}`,
+    };
+  }
+  if (/api[_\s]?key[_\s]?invalid|permission_denied|unauthenticated|\b401\b|\b403\b/i.test(msg)) {
+    return {
+      code: 'GEMINI_AUTH_ERROR',
+      healthStatus: 'auth_error',
+      statusLabel: 'Lỗi API Key',
+      message: `Gemini API Key không hợp lệ hoặc chưa được cấp quyền: ${msg.slice(0, 220)}`,
+    };
+  }
+  if (/not_found|model.*not found|\b404\b/i.test(msg)) {
+    return {
+      code: 'GEMINI_MODEL_ERROR',
+      healthStatus: 'model_error',
+      statusLabel: 'Model không hợp lệ',
+      message: `Model Gemini không khả dụng hoặc sai tên (404). Vui lòng đổi sang gemini-4-hydrogen hoặc gemini-2.5-flash. Chi tiết: ${msg.slice(0, 180)}`,
+    };
+  }
   if (/429|quota|resource_exhausted|rate/i.test(msg)) {
     return {
       code: 'GEMINI_QUOTA_EXCEEDED',
+      healthStatus: 'quota_exceeded',
+      statusLabel: 'Hết hạn mức (429)',
       message: 'Gemini API đã chạm giới hạn miễn phí (quota / 429). Vui lòng thử lại sau hoặc kiểm tra hạn mức API Key trên Google AI Studio.',
     };
   }
   return {
     code: 'GEMINI_ERROR',
+    healthStatus: 'error',
+    statusLabel: 'Lỗi kết nối',
     message: `Gemini API trả về lỗi: ${msg.slice(0, 260)}`,
   };
+}
+
+export async function verifyGeminiConnection(env: Env, runtimeColo = ''): Promise<Row> {
+  const model = await getConfiguredGeminiModel(env);
+  const client = getGenAiClient(env);
+  const checkedAt = nowVN();
+  if (!client) {
+    const err =
+      'Chưa cấu hình GEMINI_API_KEY trong Secrets của Cloudflare Worker hoặc file .env trên server.';
+    await recordGeminiHealth(env, { status: 'not_configured', error: err, colo: runtimeColo });
+    return {
+      ok: false,
+      connected: false,
+      status_code: 'GEMINI_NOT_CONFIGURED',
+      status_label: 'Chưa cấu hình',
+      model,
+      via_gateway: false,
+      colo: runtimeColo,
+      checked_at: checkedAt,
+      error: err,
+    };
+  }
+
+  try {
+    const res = await client.ai.models.generateContent({
+      model,
+      contents: 'Reply with a single word: OK',
+    });
+    const text = s(res.text, 60);
+    await recordGeminiHealth(env, { status: 'connected', error: '', colo: runtimeColo });
+    return {
+      ok: true,
+      connected: true,
+      status_code: 'CONNECTED',
+      status_label: 'Đã kết nối',
+      model,
+      via_gateway: !!client.baseUrl,
+      colo: runtimeColo,
+      checked_at: checkedAt,
+      reply: text || 'OK',
+    };
+  } catch (err) {
+    const info = classifyGeminiErr(err, runtimeColo, !!client.baseUrl);
+    await recordGeminiHealth(env, { status: info.healthStatus, error: info.message, colo: runtimeColo });
+    return {
+      ok: false,
+      connected: false,
+      status_code: info.code,
+      status_label: info.statusLabel,
+      model,
+      via_gateway: !!client.baseUrl,
+      colo: runtimeColo,
+      checked_at: checkedAt,
+      error: info.message,
+    };
+  }
 }
 
 const ADS_PATTERN = /\b(facebook ads|chạy ads|chạy quảng cáo|boost post|promoted post|sponsored ad)\b/i;
@@ -49,20 +193,24 @@ const ADS_PATTERN = /\b(facebook ads|chạy ads|chạy quảng cáo|boost post|p
 export async function generateWeekly22PlanWithGemini(
   env: Env,
   weekInfo: { weekKey: string; monthKey: string; startDate: string; endDate: string },
-  focusNote = ''
+  focusNote = '',
+  runtimeColo = ''
 ): Promise<AiGenerateResult> {
   const model = await getConfiguredGeminiModel(env);
-  const ai = getGenAiClient(env);
-  if (!ai) {
+  const client = getGenAiClient(env);
+  if (!client) {
+    const err =
+      'Chưa cấu hình GEMINI_API_KEY trong Secrets của Cloudflare Worker hoặc file .env trên server. Hệ thống không tự giả lập nội dung AI khi thiếu khóa thật.';
+    await recordGeminiHealth(env, { status: 'not_configured', error: err, colo: runtimeColo });
     return {
       ok: false,
       provider: 'gemini',
       model,
       code: 'GEMINI_NOT_CONFIGURED',
-      error:
-        'Chưa cấu hình GEMINI_API_KEY trong Secrets của Cloudflare Worker hoặc file .env trên server. Hệ thống không tự giả lập nội dung AI khi thiếu khóa thật.',
+      error: err,
     };
   }
+  const ai = client.ai;
 
   const db = env.DB;
   const [settingsRows, catRows, postCatRows, prodRows, postRows, mediaRows, sheetRows] = await Promise.all([
@@ -278,6 +426,7 @@ export async function generateWeekly22PlanWithGemini(
       },
     });
 
+    await recordGeminiHealth(env, { status: 'connected', error: '', colo: runtimeColo });
     const parsed = JSON.parse(res.text || '{}') as Row;
     const products = Array.isArray(parsed.products) ? parsed.products : [];
     const websitePosts = Array.isArray(parsed.website_posts) ? parsed.website_posts : [];
@@ -578,7 +727,8 @@ export async function generateWeekly22PlanWithGemini(
       items,
     };
   } catch (err) {
-    const info = classifyGeminiErr(err);
+    const info = classifyGeminiErr(err, runtimeColo, !!client.baseUrl);
+    await recordGeminiHealth(env, { status: info.healthStatus, error: info.message, colo: runtimeColo });
     return {
       ok: false,
       provider: 'gemini',
@@ -591,17 +741,21 @@ export async function generateWeekly22PlanWithGemini(
 
 export async function generateMonthlyReportWithGemini(
   env: Env,
-  reportPayload: Row
+  reportPayload: Row,
+  runtimeColo = ''
 ): Promise<{ ok: boolean; model?: string; ai_summary?: string; next_month_plan?: Row; error?: string }> {
   const model = await getConfiguredGeminiModel(env);
-  const ai = getGenAiClient(env);
-  if (!ai) {
+  const client = getGenAiClient(env);
+  if (!client) {
+    const err = 'Chưa cấu hình GEMINI_API_KEY trên server nên chưa thể sinh phân tích AI cho báo cáo tháng.';
+    await recordGeminiHealth(env, { status: 'not_configured', error: err, colo: runtimeColo });
     return {
       ok: false,
       model,
-      error: 'Chưa cấu hình GEMINI_API_KEY trên server nên chưa thể sinh phân tích AI cho báo cáo tháng.',
+      error: err,
     };
   }
+  const ai = client.ai;
 
   const schema = {
     type: Type.OBJECT,
@@ -650,6 +804,7 @@ export async function generateMonthlyReportWithGemini(
         responseSchema: schema,
       },
     });
+    await recordGeminiHealth(env, { status: 'connected', error: '', colo: runtimeColo });
     const parsed = JSON.parse(res.text || '{}') as Row;
     return {
       ok: true,
@@ -669,7 +824,8 @@ export async function generateMonthlyReportWithGemini(
       },
     };
   } catch (err) {
-    const info = classifyGeminiErr(err);
+    const info = classifyGeminiErr(err, runtimeColo, !!client.baseUrl);
+    await recordGeminiHealth(env, { status: info.healthStatus, error: info.message, colo: runtimeColo });
     return { ok: false, model, error: info.message };
   }
 }

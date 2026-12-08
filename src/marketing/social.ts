@@ -51,6 +51,19 @@ export function getSocialConfigStatus(env: Env, googleCfg?: EffectiveGoogleConfi
     ? !googleCfg.disconnected && !!googleCfg.drive_folder_id && googleCfg.auth_method !== 'unconfigured'
     : !!(env.GOOGLE_DRIVE_FOLDER_ID && (env.GOOGLE_REFRESH_TOKEN || env.GOOGLE_SERVICE_ACCOUNT_JSON));
   const geminiModel = googleCfg?.gemini_model || resolveGeminiModel(env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL);
+  const geminiKeySet = !!env.GEMINI_API_KEY;
+  const geminiRawStatus = geminiKeySet ? googleCfg?.gemini_last_status || 'unverified' : 'not_configured';
+  const geminiStatusLabels: Record<string, string> = {
+    connected: 'Đã kết nối',
+    location_unsupported: 'Lỗi vùng kết nối',
+    auth_error: 'Lỗi API Key',
+    quota_exceeded: 'Hết hạn mức (429)',
+    model_error: 'Model không hợp lệ',
+    error: 'Lỗi kết nối',
+    unverified: 'Đã đặt Key (chưa kiểm tra)',
+    not_configured: 'Chưa cấu hình',
+  };
+  const geminiViaGateway = /^https:\/\/[^\s]+$/i.test(s(env.GEMINI_BASE_URL, 300));
 
   return {
     meta_configured: metaConfigured,
@@ -58,7 +71,14 @@ export function getSocialConfigStatus(env: Env, googleCfg?: EffectiveGoogleConfi
     fb_page_id_set: !!env.FB_PAGE_ID,
     windsor_configured: windsorConfigured,
     windsor_export_configured: !!env.WINDSOR_EXPORT_URL,
-    gemini_configured: !!env.GEMINI_API_KEY,
+    gemini_configured: geminiKeySet,
+    gemini_connected: geminiKeySet && geminiRawStatus === 'connected',
+    gemini_status: geminiRawStatus,
+    gemini_status_label: geminiStatusLabels[geminiRawStatus] || 'Lỗi kết nối',
+    gemini_last_error: geminiKeySet ? googleCfg?.gemini_last_error || '' : '',
+    gemini_last_checked_at: googleCfg?.gemini_last_checked_at || '',
+    gemini_last_colo: googleCfg?.gemini_last_colo || '',
+    gemini_via_gateway: geminiViaGateway,
     gemini_model: geminiModel,
     ga4_configured: ga4Configured,
     gsc_configured: gscConfigured,

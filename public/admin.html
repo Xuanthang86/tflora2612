@@ -224,11 +224,18 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .vn-time-24 span{font-weight:700;color:var(--mut)}
 
 /* Image Picker Card Layout */
-#a .img-field-card{grid-column:1/-1;background:var(--stone);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:10px;min-width:0}
-#a .img-field-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;align-items:end}
-@media(max-width:760px){#a .img-field-grid{grid-template-columns:1fr}}
-#a .img-field-prev{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#a .img-field-card{grid-column:1/-1;background:var(--stone);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;max-width:100%;overflow:hidden}
+#a .img-field-card>*{min-width:0;max-width:100%}
+#a .img-field-card .row{width:100%;min-width:0;max-width:100%;flex-wrap:wrap}
+#a .img-field-card .row input{flex:1 1 160px;min-width:0}
+#a .img-field-card button{white-space:normal;line-height:1.35;text-align:center;max-width:100%}
+#a input[type=file]{width:100%;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#a .img-field-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;align-items:end;min-width:0}
+#a .img-field-grid>label{min-width:0;max-width:100%}
+@media(max-width:760px){#a .img-field-grid{grid-template-columns:minmax(0,1fr)}}
+#a .img-field-prev{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
 #a .img-field-prev img{width:96px;max-height:80px;object-fit:contain;border-radius:8px;border:1px solid #d8d0c4;background:#fff;flex-shrink:0}
+#a .img-field-prev small{min-width:0;overflow-wrap:break-word}
 
 /* Badges */
 #a .bd{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:700;white-space:nowrap;background:#e4f0e7;color:var(--leaf-d)}
@@ -253,10 +260,10 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .code-pre{background:#1f2822;color:#e7efe9;padding:12px 14px;border-radius:10px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px;overflow-x:auto;margin:0}
 
 /* Bulk import card & product bulk delete bar */
-#a .bulk-box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:18px;display:grid;gap:10px;box-shadow:0 2px 8px rgba(34,42,36,.03);min-width:0;max-width:100%}
-#a .bulk-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 16px;flex-wrap:wrap}
-#a .bulk-top label{flex:1 1 260px}
-#a .bulk-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0}
+#a .bulk-box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:18px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;box-shadow:0 2px 8px rgba(34,42,36,.03);min-width:0;max-width:100%}
+#a .bulk-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;min-width:0}
+#a .bulk-top label{flex:1 1 260px;min-width:0;max-width:100%}
+#a .bulk-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;max-width:100%}
 #a .bulk-note{font-size:12.5px;color:var(--mut);background:var(--stone);padding:9px 12px;border-radius:9px;border:1px solid var(--line)}
 #a .prod-bulk-bar{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;background:#faf7f2;padding:10px 14px;border-radius:12px;border:1px solid var(--line);margin-bottom:12px;font-size:13.5px}
 #a .prod-bulk-info{color:var(--mut);font-variant-numeric:tabular-nums}
@@ -342,7 +349,11 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .mm{display:block;margin-top:6px;font-size:12.5px}
 #a .mm-item{display:inline-flex;align-items:center;gap:5px;font-weight:500}
 #a .mm-item svg{flex-shrink:0}
-#a .rem-row{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink);cursor:pointer;grid-template-columns:none}
+#a .rem-row{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:500;color:var(--ink);cursor:pointer;grid-template-columns:none;max-width:100%;min-width:0}
+#a .rem-row input[type=checkbox]{flex-shrink:0}
+#a .rem-row span{min-width:0;white-space:normal;overflow-wrap:break-word;line-height:1.45}
+#a .img-field-card .rem-row{align-items:flex-start}
+#a .img-field-card .rem-row input[type=checkbox]{margin-top:3px}
 
 /* Account Menu Dropdown */
 #a .am{position:relative}
@@ -556,7 +567,32 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 <div class="tf-toast-wrap" id="tf-toast" role="status" aria-live="polite"></div>
 <script>
 let _xlsxP=null;
-const loadXlsx=()=>{if(window.XLSX)return Promise.resolve(window.XLSX);if(_xlsxP)return _xlsxP;_xlsxP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>res(window.XLSX);s.onerror=()=>{_xlsxP=null;rej(new Error('Không tải được thư viện đọc Excel.'))};document.head.appendChild(s)});return _xlsxP};
+const XLSX_CDNS=[
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
+  'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+  'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'
+];
+const loadXlsx=()=>{
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  if(_xlsxP)return _xlsxP;
+  _xlsxP=(async()=>{
+    for(const src of XLSX_CDNS){
+      try{
+        await new Promise((res,rej)=>{
+          const s=document.createElement('script');
+          s.src=src;
+          s.onload=()=>window.XLSX?res(window.XLSX):rej(new Error('XLSX missing'));
+          s.onerror=()=>rej(new Error('Load failed'));
+          document.head.appendChild(s);
+        });
+        if(window.XLSX)return window.XLSX;
+      }catch{}
+    }
+    _xlsxP=null;
+    throw new Error('Không tải được thư viện đọc/xuất Excel. Vui lòng kiểm tra kết nối mạng.');
+  })();
+  return _xlsxP;
+};
 const $=s=>document.querySelector(s),A=$('#a'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let toastTimer=null;
 function closeToast(){const w=$('#tf-toast');if(!w)return;w.classList.remove('open');clearTimeout(toastTimer);toastTimer=null}
@@ -2904,12 +2940,12 @@ async prod(editId){
       <label>Số lượng tồn kho<input name="stock_qty" type="number" min="0" value="${p.stock_qty??0}"></label>
       <div class="img-field-card">
         <div class="img-field-grid">
-          <label>Ảnh chính (https hoặc /assets/)<div class="row"><input name="image" class="j-im" value="${esc(p.image)}" style="flex:1"><button type="button" class="g j-pick-im">Chọn từ Thư viện</button></div></label>
+          <label>Ảnh chính (https hoặc /assets/)<div class="row"><input name="image" class="j-im" value="${esc(p.image)}" style="flex:1 1 160px;min-width:0"><button type="button" class="g j-pick-im">Chọn từ Thư viện</button></div></label>
           ${canUp?'<label>Hoặc tải ảnh từ thiết bị (tự căn chỉnh 5:4)<input type="file" class="j-fi" accept="image/jpeg,image/png,image/webp"></label>':''}
         </div>
         ${canUp?'<label class="rem-row"><input type="checkbox" class="j-add-logo" checked><span>Tự động gắn Logo T Flora đã tách nền vào góc phải trên khi tải ảnh lên</span></label>':''}
         <div class="img-field-prev"><img class="j-im-prev" src="${esc(p.image||'')}" alt="" style="width:90px;aspect-ratio:5/4;object-fit:cover;${p.image?'':'display:none'}"><small class="j-im-note">${p.image?'Ảnh được tự động căn chỉnh hiển thị 5:4':'Chưa chọn ảnh'}</small></div>
-        ${!isModal?`<div><button type="button" class="g j-pick-gal">+ Chọn nhiều ảnh phụ (Gallery) từ Thư viện T Flora</button><div class="gal-strip j-gal-strip"></div></div>`:''}
+        ${!isModal?`<div style="min-width:0;max-width:100%"><button type="button" class="g j-pick-gal">+ Chọn nhiều ảnh phụ (Gallery) từ Thư viện T Flora</button><div class="gal-strip j-gal-strip"></div></div>`:''}
       </div>
       <label style="grid-column:1/-1">Mô tả ngắn<input name="short_desc" value="${esc(p.short_desc)}"></label>
       <label style="grid-column:1/-1">Mô tả chi tiết<textarea name="description" rows="4">${esc(p.description)}</textarea></label>
@@ -2986,7 +3022,7 @@ async prod(editId){
   };
 
   const BULK=canCreate?`<div class="bulk-box"><div class="bulk-top"><label>Thêm hàng loạt từ file Excel (.xlsx, .xls, .csv)<input type="file" id="bf" accept=".xlsx,.xls,.csv"></label><div class="bulk-acts"><button type="button" class="g" id="bf-tpl">Tải file Excel mẫu (.xlsx)</button></div></div><div id="bo"></div><div class="bulk-note">Sheet 1 là mẫu nhập liệu với các cột: <b>Mã</b>, <b>Tên</b>, <b>Danh mục</b>, <b>Loại giá</b> (<i>Giá cụ thể</i> hoặc <i>Liên hệ</i>), <b>Giá bán</b>, <b>Giá khuyến mãi</b>, <b>Mô tả ngắn</b>, <b>Ảnh (https)</b>, <b>Slug</b> (có thể bỏ trống). File mẫu có kèm các sheet tra cứu mã sản phẩm hiện có theo từng danh mục để tránh trùng mã. Tối đa 500 dòng.</div></div>`:'';
-  const HM={'ma':'code','ma san pham':'code','ten':'name','ten san pham':'name','danh muc':'category','loai gia':'price_mode','gia':'price','gia ban':'price','gia khuyen mai':'sale_price','mo ta ngan':'short_desc','anh':'image','hinh anh':'image','slug':'slug'};
+  const HM={'ma':'code','ma sp':'code','ma san pham':'code','code':'code','ten':'name','ten sp':'name','ten san pham':'name','name':'name','danh muc':'category','category':'category','loai gia':'price_mode','gia':'price','gia ban':'price','gia goc':'price','gia khuyen mai':'sale_price','gia giam':'sale_price','mo ta':'short_desc','mo ta ngan':'short_desc','anh':'image','anh (https)':'image','anh chinh':'image','hinh anh':'image','hinh anh chinh':'image','image':'image','image url':'image','slug':'slug'};
 
   const flt=`<div class="flt-bar">
     <input id="f-q" placeholder="Tìm tên hoặc mã SP..." value="${esc(prodFilter.q)}">
@@ -3056,21 +3092,72 @@ async prod(editId){
     </div></td>
   </tr>`).join('')||`<tr><td colspan="${canDelete?6:5}">Chưa có sản phẩm phù hợp.</td></tr>`}</tbody></table></div>`+pgBotBar;
 
-  if($('#bf'))$('#bf').onchange=async e=>{const f=e.target.files[0],o=$('#bo');if(!f)return;o.textContent='Đang đọc file...';if(!window.XLSX)await loadXlsx().catch(()=>null);if(!window.XLSX){o.textContent='';toast('Không tải được thư viện đọc Excel. Hãy kiểm tra kết nối mạng.','err');return}try{const wb=XLSX.read(await f.arrayBuffer()),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(r=>{const x={};for(const k in r)if(HM[norm(k)])x[HM[norm(k)]]=r[k];if(x.image)x.image=normImgClient(x.image);return x});if(!rows.length)throw new Error('File không có dữ liệu');const d=await call('/api/admin/products/bulk','POST',{rows});o.innerHTML=d.errors.length?'<span class="e">'+d.errors.map(esc).join('<br>')+'</span>':'';toast(`Đã thêm ${d.created}/${rows.length} sản phẩm!`,d.errors.length&&!d.created?'err':'ok');if(d.created)setTimeout(()=>V.prod(),1600)}catch(x){o.textContent='';toast(x.message,'err')}};
+  if($('#bf'))$('#bf').onchange=async e=>{
+    const f=e.target.files[0],o=$('#bo');
+    if(!f)return;
+    o.textContent='Đang đọc file...';
+    try{
+      if(!window.XLSX)await loadXlsx();
+      const wb=XLSX.read(await f.arrayBuffer());
+      const firstSheet=wb.SheetNames[0];
+      if(!firstSheet||!wb.Sheets[firstSheet])throw new Error('Không tìm thấy sheet dữ liệu trong file Excel');
+      const rows=XLSX.utils.sheet_to_json(wb.Sheets[firstSheet],{defval:''}).map(r=>{
+        const x={};
+        for(const k in r){
+          const key=HM[norm(String(k||''))];
+          if(key)x[key]=r[k];
+        }
+        if(x.image)x.image=normImgClient(x.image);
+        return x;
+      }).filter(x=>Object.values(x).some(v=>String(v??'').trim()!==''));
+      if(!rows.length)throw new Error('File không có dữ liệu');
+      const d=await call('/api/admin/products/bulk','POST',{rows});
+      o.innerHTML=d.errors.length?'<span class="e">'+d.errors.map(esc).join('<br>')+'</span>':'';
+      toast(`Đã thêm ${d.created}/${rows.length} sản phẩm!`,d.errors.length&&!d.created?'err':'ok');
+      if(d.created)setTimeout(()=>V.prod(),1600);
+    }catch(x){
+      o.textContent='';
+      toast(x.message||'Không đọc được file Excel','err');
+    }finally{
+      e.target.value='';
+    }
+  };
   if($('#bf-tpl'))$('#bf-tpl').onclick=async()=>{
     const btn=$('#bf-tpl');
     btn.disabled=true;
     const prevTxt=btn.textContent;
     btn.textContent='Đang tạo file mẫu...';
+    const xlCell=v=>{
+      if(typeof v==='number')return Number.isFinite(v)?v:0;
+      const str=String(v??'');
+      return str.length>32000?str.slice(0,31985)+'... (còn nữa)':str;
+    };
+    const triggerXlsxDownload=(wb,filename)=>{
+      const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+      const blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;
+      a.download=filename;
+      a.style.display='none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(()=>{a.remove();URL.revokeObjectURL(url)},10000);
+    };
     try{
       if(!window.XLSX)await loadXlsx();
-      const firstPage=await call('/api/admin/products?limit=100&page=1&paginated=1&deleted=all');
-      const allProds=[...(firstPage.items||[])];
-      const totAll=Number(firstPage.total||allProds.length);
-      const totPgs=Math.ceil(totAll/100);
-      if(totPgs>1){
-        const more=await Promise.all(Array.from({length:totPgs-1},(_,i)=>call(`/api/admin/products?limit=100&page=${i+2}&paginated=1&deleted=all`)));
-        more.forEach(r=>{if(Array.isArray(r?.items))allProds.push(...r.items)});
+      const allProds=[];
+      if(can('products.read')){
+        try{
+          const firstPage=await call('/api/admin/products?limit=100&page=1&paginated=1&deleted=all');
+          if(Array.isArray(firstPage?.items))allProds.push(...firstPage.items);
+          const totAll=Number(firstPage?.total||allProds.length);
+          const totPgs=Math.min(50,Math.ceil(totAll/100));
+          if(totPgs>1){
+            const more=await Promise.all(Array.from({length:totPgs-1},(_,i)=>call(`/api/admin/products?limit=100&page=${i+2}&paginated=1&deleted=all`).catch(()=>null)));
+            more.forEach(r=>{if(Array.isArray(r?.items))allProds.push(...r.items)});
+          }
+        }catch{}
       }
       const catMap=new Map(cats.map(c=>[Number(c.id),c.name]));
       const usedCodes=new Set(allProds.map(p=>String(p.code||'').trim().toUpperCase()).filter(Boolean));
@@ -3117,11 +3204,11 @@ async prod(editId){
         const codesList=list.map(p=>String(p.code||'').trim()).filter(Boolean).sort((a,b)=>a.localeCompare(b));
         catSuggestions.push({cat:c.name,nextCode});
         catSummaryRows.push({
-          'Danh mục':c.name,
+          'Danh mục':xlCell(c.name),
           'Số SP hiện có':list.length,
-          'Tiền tố mã':prefix,
-          'Mã gợi ý tiếp theo':nextCode,
-          'Các mã sản phẩm hiện có':codesList.join(', ')||'(Chưa có sản phẩm)'
+          'Tiền tố mã':xlCell(prefix),
+          'Mã gợi ý tiếp theo':xlCell(nextCode),
+          'Các mã sản phẩm hiện có':xlCell(codesList.join(', ')||'(Chưa có sản phẩm)')
         });
       }
       const uncat=catCodes.get(0)||[];
@@ -3131,7 +3218,7 @@ async prod(editId){
           'Số SP hiện có':uncat.length,
           'Tiền tố mã':'—',
           'Mã gợi ý tiếp theo':'—',
-          'Các mã sản phẩm hiện có':uncat.map(p=>String(p.code||'').trim()).filter(Boolean).join(', ')
+          'Các mã sản phẩm hiện có':xlCell(uncat.map(p=>String(p.code||'').trim()).filter(Boolean).join(', '))
         });
       }
       const s1Cat1=catSuggestions[0]?.cat||'Hoa tươi';
@@ -3147,19 +3234,19 @@ async prod(editId){
         const cb=catMap.get(Number(b.category_id))||'zzz';
         return ca.localeCompare(cb)||String(a.code||'').localeCompare(String(b.code||''));
       }).map(p=>({
-        'Mã':p.code||'',
-        'Tên sản phẩm':p.name||'',
-        'Danh mục':catMap.get(Number(p.category_id))||'(Chưa phân danh mục)',
+        'Mã':xlCell(p.code||''),
+        'Tên sản phẩm':xlCell(p.name||''),
+        'Danh mục':xlCell(catMap.get(Number(p.category_id))||'(Chưa phân danh mục)'),
         'Loại giá':p.price_mode==='fixed'?'Giá cụ thể':'Liên hệ',
-        'Giá bán':p.price_mode==='fixed'?(p.price||0):'',
-        'Giá khuyến mãi':p.price_mode==='fixed'?(p.sale_price||''):'',
+        'Giá bán':p.price_mode==='fixed'?(Number(p.price)||0):'',
+        'Giá khuyến mãi':p.price_mode==='fixed'?(p.sale_price?Number(p.sale_price):''):'',
         'Trạng thái':p.deleted_at?'Thùng rác':(PST[p.status]||(p.visible?'Đang bán':'Đang ẩn')),
-        'Slug':p.slug||''
+        'Slug':xlCell(p.slug||'')
       }));
       const guideRows=[
         {'Trường cột':'Mã','Bắt buộc':'Bắt buộc','Mô tả & định dạng':'Mã sản phẩm duy nhất (không trùng với các mã ở sheet Ma_SP_theo_danh_muc / Danh_sach_ma_SP).'},
         {'Trường cột':'Tên','Bắt buộc':'Bắt buộc','Mô tả & định dạng':'Tên hiển thị của sản phẩm (tối đa 200 ký tự).'},
-        {'Trường cột':'Danh mục','Bắt buộc':'Nên điền','Mô tả & định dạng':'Điền đúng tên danh mục trên website: '+cats.map(c=>c.name).join(' | ')},
+        {'Trường cột':'Danh mục','Bắt buộc':'Nên điền','Mô tả & định dạng':xlCell('Điền đúng tên danh mục trên website: '+cats.map(c=>c.name).join(' | '))},
         {'Trường cột':'Loại giá','Bắt buộc':'Bắt buộc','Mô tả & định dạng':'Nhập "Giá cụ thể" hoặc "Liên hệ".'},
         {'Trường cột':'Giá bán','Bắt buộc':'Nếu Giá cụ thể','Mô tả & định dạng':'Số nguyên VNĐ (ví dụ: 650000). Để trống nếu Loại giá là "Liên hệ".'},
         {'Trường cột':'Giá khuyến mãi','Bắt buộc':'Không bắt buộc','Mô tả & định dạng':'Số nguyên VNĐ nhỏ hơn Giá bán (ví dụ: 590000). Bỏ trống nếu không giảm giá.'},
@@ -3173,7 +3260,7 @@ async prod(editId){
       wsTpl['!cols']=[{wch:14},{wch:36},{wch:22},{wch:14},{wch:14},{wch:16},{wch:38},{wch:36},{wch:24}];
       XLSX.utils.book_append_sheet(wb,wsTpl,'Mau_nhap_san_pham');
 
-      const wsCat=XLSX.utils.json_to_sheet(catSummaryRows);
+      const wsCat=XLSX.utils.json_to_sheet(catSummaryRows.length?catSummaryRows:[{'Danh mục':'Chưa có danh mục','Số SP hiện có':0,'Tiền tố mã':'—','Mã gợi ý tiếp theo':'SP-001','Các mã sản phẩm hiện có':'(Chưa có sản phẩm)'}]);
       wsCat['!cols']=[{wch:26},{wch:14},{wch:16},{wch:20},{wch:70}];
       XLSX.utils.book_append_sheet(wb,wsCat,'Ma_SP_theo_danh_muc');
 
@@ -3185,7 +3272,11 @@ async prod(editId){
       wsGuide['!cols']=[{wch:18},{wch:16},{wch:84}];
       XLSX.utils.book_append_sheet(wb,wsGuide,'Huong_dan_dien');
 
-      XLSX.writeFile(wb,'tflora-mau-nhap-san-pham.xlsx');
+      try{
+        triggerXlsxDownload(wb,'tflora-mau-nhap-san-pham.xlsx');
+      }catch{
+        XLSX.writeFile(wb,'tflora-mau-nhap-san-pham.xlsx');
+      }
       toast(`Đã tải file Excel mẫu (kèm ${allProds.length} mã SP hiện có)!`);
     }catch(x){
       toast(x.message||'Không tạo được file Excel mẫu','err');
@@ -3661,13 +3752,17 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
   const renderProvBar=stOverview=>{
     if(!stOverview)return'';
     const prov=stOverview.providers||{};
-    return`<div class="mkt-prov mkt-prov-5">
-    <div class="mkt-prov-c"><div class="row"><b>Gemini AI</b><span class="bd ${prov.gemini_configured?'':'mut'}">${prov.gemini_configured?'Đã kết nối':'Chưa cấu hình'}</span></div><small>Model: ${esc(prov.gemini_model||'gemini-4-hydrogen')}</small></div>
+    const gSt=prov.gemini_status||(prov.gemini_configured?'unverified':'not_configured');
+    const gCls=gSt==='connected'?'':(gSt==='unverified'||gSt==='quota_exceeded')?'warn':gSt==='not_configured'?'mut':'dg';
+    const gLbl=prov.gemini_status_label||(prov.gemini_configured?'Đã đặt Key (chưa kiểm tra)':'Chưa cấu hình');
+    const gMeta=[`Model: ${esc(prov.gemini_model||'gemini-4-hydrogen')}`,prov.gemini_via_gateway?'Qua Gateway':'',prov.gemini_last_colo?`POP: ${esc(prov.gemini_last_colo)}`:''].filter(Boolean).join(' · ');
+    return`<div id="mk-prov-wrap"><div class="mkt-prov mkt-prov-5">
+    <div class="mkt-prov-c"><div class="row"><b>Gemini AI</b><span class="bd ${gCls}">${esc(gLbl)}</span></div><small>${gMeta}</small>${prov.gemini_last_error?`<small class="mkt-err" style="padding:5px 8px;font-size:11.5px;line-height:1.35">${esc(prov.gemini_last_error)}</small>`:''}</div>
     <div class="mkt-prov-c"><div class="row"><b>Fanpage Organic</b><span class="bd ${prov.meta_configured?'':'mut'}">${prov.meta_configured?'Meta Graph v21.0':'Chưa kết nối'}</span></div><small>Chỉ đăng tự nhiên, chặn Ads/Boost</small></div>
     <div class="mkt-prov-c"><div class="row"><b>Google (GA4 / GSC)</b><span class="bd ${(prov.ga4_configured||prov.gsc_configured)?'':'mut'}">${prov.ga4_configured&&prov.gsc_configured?'GA4 + GSC OK':prov.ga4_configured?'Chỉ có GA4':prov.gsc_configured?'Chỉ có GSC':'Chưa kết nối'}</span></div><small>Auth: ${esc(prov.google_auth_method||'unconfigured')}</small></div>
     <div class="mkt-prov-c"><div class="row"><b>Google Drive Export</b><span class="bd ${prov.drive_configured?'':'mut'}">${prov.drive_configured?'Đã cấu hình':'Chưa kết nối'}</span></div><small>Xuất báo cáo & kế hoạch (non-PII)</small></div>
     <div class="mkt-prov-c"><div class="row"><b>GitHub Actions Cron</b><span class="bd ${prov.cron_secret_configured?'':'mut'}">${prov.cron_secret_configured?'Sẵn sàng':'Chưa đặt secret'}</span></div><small>Tuần hiện tại: ${esc(stOverview.current_week?.weekKey||'')}</small></div>
-  </div>`;
+  </div></div>`;
   };
 
   const openItemEditor=async(item,curPlan)=>{
@@ -3848,6 +3943,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       <label>Model Gemini AI${canGoogleEdit?`<div class="mk-model-row"><select id="mk-model"><option value="gemini-4-hydrogen" ${curModel==='gemini-4-hydrogen'?'selected':''}>gemini-4-hydrogen (Free ưu tiên)</option><option value="gemini-2.5-flash" ${curModel==='gemini-2.5-flash'?'selected':''}>gemini-2.5-flash</option><option value="gemini-2.5-flash-lite" ${curModel==='gemini-2.5-flash-lite'?'selected':''}>gemini-2.5-flash-lite</option></select><button type="button" class="g" id="mk-save-model">Lưu</button></div>`:`<input value="${esc(curModel)}" disabled>`}</label>
       <div class="f-act">
         <button type="button" class="g mkt-act-btn" id="mk-btn-ai">Tạo 22 nội dung bằng Gemini AI</button>
+        <button type="button" class="g" id="mk-btn-test-ai">Kiểm tra Gemini AI</button>
         <button type="button" class="g" id="mk-btn-sk">Tạo khung nháp 22 mục thủ công</button>
         ${canPub?'<button type="button" class="g" id="mk-btn-cron">Chạy đăng mục đã duyệt đến hạn</button>':''}
         <span id="mk-gen-st"></span>
@@ -3869,8 +3965,38 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       </tr>`;
     }).join('')||'<tr><td colspan="7">Chưa có kế hoạch AI Marketing nào. Hãy tạo kế hoạch tuần mới ở trên.</td></tr>'}</tbody></table></div>`;
 
+    const paintProvFrom=nextProv=>{
+      const box=$('#mk-prov-wrap');
+      if(!box||!nextProv)return;
+      const html=renderProvBar({...(stOverview||{}),providers:nextProv});
+      const tmp=document.createElement('div');
+      tmp.innerHTML=html;
+      if(tmp.firstElementChild)box.replaceWith(tmp.firstElementChild);
+    };
     if($('#mk-save-model'))$('#mk-save-model').onclick=async()=>{
       try{await call('/api/admin/marketing/config','PUT',{gemini_model:$('#mk-model').value});invRef('mkt_st');resetDirty();toast('Đã lưu model Gemini AI!');V.mkt('plans')}catch(x){toast(x.message,'err')}
+    };
+    if($('#mk-btn-test-ai'))$('#mk-btn-test-ai').onclick=async()=>{
+      const btn=$('#mk-btn-test-ai');
+      if(btn){btn.disabled=true;btn.textContent='Đang kiểm tra Gemini...';}
+      $('#mk-gen-st').textContent='Đang gửi yêu cầu kiểm tra thực tế tới Gemini API...';
+      try{
+        const r=await call('/api/admin/marketing/gemini/test','POST',{});
+        invRef('mkt_st');
+        if(r.providers)paintProvFrom(r.providers);
+        if(r.ok){
+          $('#mk-gen-st').textContent=`Gemini OK (${r.model}${r.colo?' · POP '+r.colo:''}${r.via_gateway?' · qua Gateway':''})`;
+          toast(`Kết nối Gemini AI thành công (${r.model})!`);
+        }else{
+          $('#mk-gen-st').innerHTML=`<span class="e">${esc(r.error||'Kiểm tra Gemini thất bại')}</span>`;
+          toast(r.error||'Kiểm tra Gemini thất bại','err');
+        }
+      }catch(x){
+        $('#mk-gen-st').textContent='';
+        toast(x.message,'err');
+      }finally{
+        if(btn){btn.disabled=false;btn.textContent='Kiểm tra Gemini AI';}
+      }
     };
     if($('#mk-btn-ai'))$('#mk-btn-ai').onclick=async()=>{
       const wk=$('#mk-wk').value.trim(),focus_note=$('#mk-focus').value.trim();
@@ -3881,7 +4007,12 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         resetDirty();
         toast('Đã tạo kế hoạch 22 nội dung bằng Gemini AI!');
         V.mkt('detail',r.id,'all');
-      }catch(x){$('#mk-gen-st').textContent='';toast(x.message,'err')}
+      }catch(x){
+        invRef('mkt_st');
+        $('#mk-gen-st').innerHTML=`<span class="e">${esc(x.message)}</span>`;
+        refMktStatus().then(fresh=>{if(fresh?.providers)paintProvFrom(fresh.providers)}).catch(()=>{});
+        toast(x.message,'err');
+      }
     };
     if($('#mk-btn-sk'))$('#mk-btn-sk').onclick=async()=>{
       const wk=$('#mk-wk').value.trim(),focus_note=$('#mk-focus').value.trim();
@@ -4116,6 +4247,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         ${extCard('Facebook Fanpage Organic',fb,`<b>${Number(fb.page_fans||0).toLocaleString('vi-VN')} theo dõi</b><small>Tiếp cận: ${Number(fb.post_impressions||0).toLocaleString('vi-VN')} · Tương tác: ${Number(fb.engaged_users||0).toLocaleString('vi-VN')}</small>`)}
       </div>
       ${wd.connected?`<div class="notice">Windsor.ai đã kết nối: ${esc(wd.note||'OK')}</div>`:''}
+      ${rep.ai_warning?`<div class="mkt-err" style="margin-top:12px"><b>Gemini AI chưa tạo được phân tích:</b> ${esc(rep.ai_warning)}</div>`:''}
       ${rep.ai_summary?`<div class="tok-box"><b>Phân tích & Đề xuất tháng tiếp theo từ Gemini AI:</b><div>${esc(rep.ai_summary)}</div>${np.focus?`<small><b>Trọng tâm đề xuất:</b> ${esc(np.focus)}</small>`:''}${np.seo_assessment?`<small><b>SEO:</b> ${esc(np.seo_assessment)}</small>`:''}${np.fanpage_assessment?`<small><b>Fanpage:</b> ${esc(np.fanpage_assessment)}</small>`:''}${Array.isArray(np.gaps_and_missing_connections)&&np.gaps_and_missing_connections.length?`<small><b>Khoảng trống / nguồn thiếu:</b> ${np.gaps_and_missing_connections.map(esc).join(' · ')}</small>`:''}${Array.isArray(np.next_month_themes)&&np.next_month_themes.length?`<div class="tw" style="margin:6px 0 0"><table><thead><tr><th>Tuần</th><th>Chủ đề</th><th>Trọng tâm sản phẩm</th><th>Nội dung</th></tr></thead><tbody>${np.next_month_themes.map(t=>`<tr><td>${esc(t.week)}</td><td>${esc(t.theme)}</td><td>${esc(t.product_focus)}</td><td>${esc(t.content_focus)}</td></tr>`).join('')}</tbody></table></div>`:''}</div>`:''}
       <div class="acc-grid">
         <div class="tw"><table><thead><tr><th colspan="3">Sản phẩm bán chạy tháng ${esc(rep.month_key)}</th></tr><tr><th>Sản phẩm</th><th>SL</th><th>Doanh thu</th></tr></thead><tbody>${(sales.top_products||[]).map(x=>`<tr><td>${esc(x.name)}</td><td>${x.qty}</td><td>${Number(x.revenue||0).toLocaleString('vi-VN')}đ</td></tr>`).join('')||'<tr><td colspan="3">Chưa có dữ liệu bán hàng tháng này.</td></tr>'}</tbody></table></div>
@@ -4148,6 +4280,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       const mk=$('#rep-m').value||defMonth;
       try{
         const r=gen?await call('/api/admin/marketing/reports/generate','POST',{month_key:mk,with_ai:withAi,force_ai:forceAi}):await call('/api/admin/marketing/reports/'+mk);
+        if(withAi)invRef('mkt_st');
         $('#rep-body').innerHTML=renderRep(r);
         if(withAi&&r.ai_warning)toast(r.ai_warning,'err');
         else if(r.ai_status?.cached)toast('Đã cập nhật số liệu mới và giữ nguyên phân tích AI đã tạo trong tháng!');
@@ -4170,12 +4303,16 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
   }
 
   else if(subTab==='google'){
-    const [,gs]=await Promise.all([stP,call('/api/admin/google/status')]);
+    const [stOverview,gs]=await Promise.all([stP,call('/api/admin/google/status')]);
     if(vt!==viewTok)return;
-    const c=gs.config||{},chk=gs.last_check||{},vf=gs.verification_file||{},meta=gs.meta||{};
+    const c=gs.config||{},chk=gs.last_check||{},vf=gs.verification_file||{},meta=gs.meta||{},prov=stOverview?.providers||{};
+    const gSt=prov.gemini_status||(prov.gemini_configured?'unverified':'not_configured');
+    const gCls=gSt==='connected'?'':(gSt==='unverified'||gSt==='quota_exceeded')?'warn':gSt==='not_configured'?'mut':'dg';
+    const gLbl=prov.gemini_status_label||(prov.gemini_configured?'Đã đặt Key (chưa kiểm tra)':'Chưa cấu hình');
     const authLbl={oauth2_refresh_token:'OAuth2 Refresh Token (khuyên dùng)',service_account:'Service Account JWT (RS256)',legacy_static_token:'Token tĩnh ngắn hạn (nên nâng cấp)',unconfigured:'Chưa cấu hình khóa xác thực'};
     $('#v').innerHTML=`${tabBar}
     <div class="mkt-prov">
+      <div class="mkt-prov-c"><div class="row"><b>Gemini AI</b><span class="bd ${gCls}">${esc(gLbl)}</span></div><small>${esc(c.gemini_model||prov.gemini_model||'gemini-4-hydrogen')}${prov.gemini_via_gateway?' · Qua Gateway':''}${prov.gemini_last_colo?` · POP: ${esc(prov.gemini_last_colo)}`:''}</small>${prov.gemini_last_error?`<small class="mkt-err" style="padding:5px 8px;font-size:11.5px;line-height:1.35">${esc(prov.gemini_last_error)}</small>`:''}</div>
       <div class="mkt-prov-c"><div class="row"><b>Phương thức xác thực</b><span class="bd ${c.disconnected?'dg':c.auth_method!=='unconfigured'?'':'mut'}">${c.disconnected?'Đã ngắt kết nối':c.auth_method!=='unconfigured'?'Sẵn sàng':'Chưa cấu hình'}</span></div><small>${esc(authLbl[c.auth_method]||c.auth_method)}</small></div>
       <div class="mkt-prov-c"><div class="row"><b>Tệp xác minh Search Console</b><span class="bd ${vf.local_served?'':'dg'}">${vf.local_served?'Hợp lệ':'Kiểm tra lại'}</span></div><small><code>${esc(vf.path||'')}</code></small></div>
       <div class="mkt-prov-c"><div class="row"><b>GA4 (Analytics Data API)</b><span class="bd ${chk.ga4?.connected?'':'mut'}">${esc(chk.ga4?.status_label||'Chưa kiểm tra')}</span></div><small>Property: ${esc(c.ga4_property_id||'Chưa nhập')}</small></div>
@@ -4211,7 +4348,8 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         2. Cài đặt trên Cloudflare Worker Secrets hoặc file <code>.env</code>:<br>
         <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>GOOGLE_REFRESH_TOKEN</code> (scopes: <code>analytics.readonly</code>, <code>webmasters.readonly</code>, <code>drive.readonly</code>, <code>drive.metadata.readonly</code>, <code>spreadsheets.readonly</code>)<br>
         hoặc dùng <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> rồi cấp quyền Viewer trên GA4/GSC, Viewer cho bảng tính Google Sheets và các tệp ảnh Drive cho email Service Account${c.service_account_email?` (<code>${esc(c.service_account_email)}</code>)`:''}.<br>
-        3. Với OAuth2, phải cấp lại Refresh Token có scope <code>spreadsheets.readonly</code>; nếu đọc ảnh Drive riêng tư, thêm <code>drive.readonly</code>. Scope Drive này là Restricted và OAuth app ở trạng thái Testing có thể chỉ được refresh token 7 ngày; cần xử lý yêu cầu xác minh trước khi dùng tự động dài hạn.<br>4. Trên Google Search Console, bấm Verify URL: <code>${esc(vf.url||'https://tflora.xuanthang.io.vn/google272b99956d632818.html')}</code>.
+        3. Với OAuth2, phải cấp lại Refresh Token có scope <code>spreadsheets.readonly</code>; nếu đọc ảnh Drive riêng tư, thêm <code>drive.readonly</code>. Scope Drive này là Restricted và OAuth app ở trạng thái Testing có thể chỉ được refresh token 7 ngày; cần xử lý yêu cầu xác minh trước khi dùng tự động dài hạn.<br>4. Trên Google Search Console, bấm Verify URL: <code>${esc(vf.url||'https://tflora.xuanthang.io.vn/google272b99956d632818.html')}</code>.<br>
+        5. Nếu Gemini API báo lỗi <code>FAILED_PRECONDITION: User location is not supported</code> khi chạy qua Cloudflare Worker (thường do POP <code>HKG</code>), hãy bật Cloudflare Smart Placement (Workers Paid) hoặc cấu hình biến <code>GEMINI_BASE_URL</code> (ví dụ Cloudflare AI Gateway <code>https://gateway.ai.cloudflare.com/v1/&lt;ACCOUNT_ID&gt;/&lt;GATEWAY&gt;/google-ai-studio</code> hoặc Proxy HTTPS đặt tại Singapore/Nhật/Mỹ) cùng tùy chọn <code>CF_AIG_TOKEN</code> trong Worker Secrets.
       </div>
     </details>
     <div class="tw"><table><thead><tr><th colspan="6">Lịch sử xuất tệp lên Google Drive (không gồm PII khách hàng)</th></tr><tr><th>Thời gian</th><th>Loại</th><th>Kỳ</th><th>Định dạng</th><th>Tên tệp / Trạng thái</th><th>Liên kết</th></tr></thead><tbody>${(gs.drive_exports||[]).map(x=>`<tr><td class="nowrap-ts">${esc(fmtDateTimeVN(x.updated_at))}</td><td>${esc(x.export_type)}</td><td><b>${esc(x.period_key)}</b></td><td><code>${esc(x.format)}</code></td><td class="log-detail">${esc(x.file_name)} <span class="bd ${x.status==='ok'?'':'dg'}">${esc(x.status)}</span>${x.error_message?`<br><small class="e">${esc(x.error_message)}</small>`:''}</td><td>${x.drive_web_url?`<a href="${esc(x.drive_web_url)}" target="_blank" rel="noopener noreferrer">Mở Drive ↗</a>`:'—'}</td></tr>`).join('')||'<tr><td colspan="6">Chưa có tệp xuất lên Google Drive.</td></tr>'}</tbody></table></div>`;

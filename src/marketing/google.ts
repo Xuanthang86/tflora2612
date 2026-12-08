@@ -7,6 +7,10 @@ export interface EffectiveGoogleConfig {
   gsc_site_url: string;
   drive_folder_id: string;
   gemini_model: string;
+  gemini_last_checked_at: string;
+  gemini_last_status: string;
+  gemini_last_error: string;
+  gemini_last_colo: string;
   disconnected: boolean;
   has_oauth_credentials: boolean;
   has_oauth_refresh_token: boolean;
@@ -38,6 +42,10 @@ const NON_SECRET_CONFIG_KEYS = [
   'google_drive_folder_id',
   'google_sheets_spreadsheet_id',
   'gemini_model',
+  'gemini_last_checked_at',
+  'gemini_last_status',
+  'gemini_last_error',
+  'gemini_last_colo',
   'google_disconnected',
   'google_last_checked_at',
   'google_last_sync_at',
@@ -122,6 +130,10 @@ export async function getEffectiveGoogleConfig(env: Env): Promise<EffectiveGoogl
     gsc_site_url,
     drive_folder_id,
     gemini_model,
+    gemini_last_checked_at: cfg.gemini_last_checked_at || '',
+    gemini_last_status: cfg.gemini_last_status || '',
+    gemini_last_error: cfg.gemini_last_error || '',
+    gemini_last_colo: cfg.gemini_last_colo || '',
     disconnected,
     has_oauth_credentials: hasClient,
     has_oauth_refresh_token: hasRefresh,

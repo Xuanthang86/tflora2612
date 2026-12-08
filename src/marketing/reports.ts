@@ -263,7 +263,8 @@ export async function buildMonthlyMarketingReport(
   rawMonthKey: unknown,
   actorLabel: string,
   withAi = false,
-  forceAi = false
+  forceAi = false,
+  runtimeColo = ''
 ): Promise<Row> {
   const monthKey = normalizeMonthKey(rawMonthKey);
   const { start, end } = monthDateRange(monthKey);
@@ -437,7 +438,7 @@ export async function buildMonthlyMarketingReport(
         note: 'Báo cáo tháng này đã có phân tích Gemini AI (tự động chỉ gọi 1 lần/tháng để tiết kiệm quota).',
       };
     } else {
-      const aiRes = await generateMonthlyReportWithGemini(env, reportPayload);
+      const aiRes = await generateMonthlyReportWithGemini(env, reportPayload, runtimeColo);
       if (aiRes.ok) {
         aiSummary = aiRes.ai_summary || '';
         nextMonthPlan = aiRes.next_month_plan || {};

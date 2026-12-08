@@ -1,6 +1,6 @@
 import { handleMarketingRoutes, runMarketingCron } from './src/marketing/routes';
 import { buildOpenApiSpec } from './src/openapi';
-import { AI_SCOPES, isPermAllowedForRole, normalizeRole, PERM_CATALOG, resolveUserPerms, ROLE_DEFAULTS, ROLE_LEVEL, ROLE_META } from './src/rbac';
+import { AI_SCOPES, hasPerm, isPermAllowedForRole, normalizeRole, PERM_CATALOG, resolveUserPerms, ROLE_DEFAULTS, ROLE_LEVEL, ROLE_META } from './src/rbac';
 import { handleResourceRoutes } from './src/resources';
 import { page, robotsTxt, sitemap } from './src/seo';
 import type { AuthCtx, D1Database, D1PreparedStatement, Env, Fetcher, Row } from './src/types';
@@ -15,6 +15,7 @@ import {
   deactivateExpiredPromotions,
   eff,
   enc,
+  fuzzyTextScore,
   getBestSellerIdSet,
   getHomePayload,
   hex,
@@ -620,6 +621,215 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         last_login_at: u2.last_login_at || '',
       },
     });
+  }
+
+  if (p === '/api/orders/search' && m === 'POST') {
+    await limit(env, 'ordsearch:' + ip, 60, 5);
+    const authUser = await optionalAuthUser(req, env);
+    const b = await body(req);
+    const rawQ = s(b.q, 120);
+    const mode = b.mode === 'suggest' ? 'suggest' : 'search';
+    if (!rawQ) return J({ orders: [], suggestions: [], locked_match: null });
+
+    const seen = new Set<string>();
+    const validPairs: { code: string; phone: string }[] = [];
+    if (Array.isArray(b.items)) {
+      for (const rawIt of b.items.slice(0, 25)) {
+        const code = s(rawIt?.code, 30).toUpperCase();
+        const phone = s(rawIt?.phone, 15);
+        const token = s(rawIt?.token, 80);
+        if (!code || !/^0\d{9,10}$/.test(phone) || !token || seen.has(code)) continue;
+        const expected = await signOrderReceiptToken(env, code, phone);
+        if (token === expected) {
+          seen.add(code);
+          validPairs.push({ code, phone });
+        }
+      }
+    }
+
+    let pairRows: Row[] = [];
+    if (validPairs.length) {
+      const codes = validPairs.map((x) => x.code);
+      const pairSet = new Set(validPairs.map((x) => `${x.code}|${x.phone}`));
+      pairRows = (
+        await db
+          .prepare(
+            `SELECT code,user_id,buyer_name,buyer_phone,buyer_email,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address FROM orders WHERE code IN (${codes.map(() => '?').join(',')}) ORDER BY created_at DESC`
+          )
+          .bind(...codes)
+          .all<Row>()
+      ).results.filter((r) => pairSet.has(`${String(r.code || '').toUpperCase()}|${String(r.buyer_phone || '')}`));
+    }
+
+    const canReadAll = Boolean(authUser && hasPerm(authUser.permissions, 'orders.read'));
+    const byCode = new Map<string, Row>();
+    const syncedCodes = new Set<string>();
+
+    if (canReadAll) {
+      const allRows = (
+        await db
+          .prepare(
+            'SELECT code,user_id,buyer_name,buyer_phone,buyer_email,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address FROM orders ORDER BY created_at DESC LIMIT 250'
+          )
+          .all<Row>()
+      ).results;
+      for (const r of allRows) {
+        const ck = String(r.code || '').toUpperCase();
+        if (ck) byCode.set(ck, r);
+      }
+    } else if (authUser) {
+      const acctRows = (
+        await db
+          .prepare(
+            `SELECT code,user_id,buyer_name,buyer_phone,buyer_email,status,payment,payment_status,paid_at,subtotal,ship_fee,total,created_at,deliver_date,deliver_time,rcv_name,rcv_address
+             FROM orders
+             WHERE user_id=?
+                OR (COALESCE(buyer_email,'')!='' AND LOWER(buyer_email)=LOWER(?))
+                OR code IN (SELECT order_code FROM account_saved_orders WHERE user_id=?)
+             ORDER BY created_at DESC LIMIT 150`
+          )
+          .bind(Number(authUser.id), String(authUser.email || ''), Number(authUser.id))
+          .all<Row>()
+      ).results;
+      for (const r of acctRows) {
+        const ck = String(r.code || '').toUpperCase();
+        if (!ck) continue;
+        byCode.set(ck, r);
+        syncedCodes.add(ck);
+      }
+    }
+    for (const r of pairRows) {
+      const ck = String(r.code || '').toUpperCase();
+      if (ck && !byCode.has(ck)) byCode.set(ck, r);
+    }
+
+    const candidates = [...byCode.values()];
+    const itemsByCode = new Map<string, Row[]>();
+    if (candidates.length) {
+      const codes = candidates.map((r) => String(r.code || '')).filter(Boolean);
+      for (let i = 0; i < codes.length; i += 80) {
+        const chunk = codes.slice(i, i + 80);
+        const res = (
+          await db
+            .prepare(`SELECT order_code,name,qty,unit_price FROM order_items WHERE order_code IN (${chunk.map(() => '?').join(',')})`)
+            .bind(...chunk)
+            .all<Row>()
+        ).results;
+        for (const itRow of res) {
+          const k = String(itRow.order_code || '').toUpperCase();
+          const arr = itemsByCode.get(k) || [];
+          arr.push({ name: itRow.name, qty: itRow.qty, unit_price: itRow.unit_price });
+          itemsByCode.set(k, arr);
+        }
+      }
+    }
+
+    const scored: { row: Row; items: Row[]; score: number; codeScore: number; buyerScore: number; rcvScore: number }[] = [];
+    for (const r of candidates) {
+      const ck = String(r.code || '').toUpperCase();
+      const items = itemsByCode.get(ck) || [];
+      const codeScore = fuzzyTextScore(rawQ, ck);
+      const buyerScore = fuzzyTextScore(rawQ, String(r.buyer_name || ''));
+      const rcvScore = fuzzyTextScore(rawQ, String(r.rcv_name || ''));
+      let bestItemScore = 0;
+      for (const it of items) {
+        bestItemScore = Math.max(bestItemScore, fuzzyTextScore(rawQ, String(it.name || '')));
+      }
+      const bestScore = Math.max(codeScore, bestItemScore, buyerScore, rcvScore);
+      if (bestScore >= 13) {
+        scored.push({ row: r, items, score: bestScore, codeScore, buyerScore, rcvScore });
+      }
+    }
+    scored.sort((a, c) => c.score - a.score || String(c.row.created_at || '').localeCompare(String(a.row.created_at || '')));
+
+    const suggMap = new Map<string, { label: string; value: string; sub: string; score: number }>();
+    const addSugg = (labelRaw: string, subRaw: string, sc: number) => {
+      const label = String(labelRaw || '').trim();
+      if (!label || sc < 13) return;
+      const key = norm(label);
+      const prev = suggMap.get(key);
+      if (!prev || sc > prev.score) {
+        suggMap.set(key, { label, value: label, sub: subRaw, score: sc });
+      }
+    };
+    for (const entry of scored.slice(0, 25)) {
+      const oCode = String(entry.row.code || '');
+      for (const it of entry.items) {
+        const itName = String(it.name || '').trim();
+        const itScore = fuzzyTextScore(rawQ, itName);
+        if (itScore >= 13) addSugg(itName, oCode, itScore);
+      }
+      if (entry.codeScore >= 13) {
+        const firstItem = String(entry.items[0]?.name || '').trim();
+        addSugg(oCode, firstItem || String(entry.row.rcv_name || ''), entry.codeScore + 2);
+      }
+      if (entry.buyerScore >= 18) addSugg(String(entry.row.buyer_name || ''), oCode, entry.buyerScore);
+      if (entry.rcvScore >= 18) addSugg(String(entry.row.rcv_name || ''), oCode, entry.rcvScore);
+    }
+    const suggestions = [...suggMap.values()]
+      .sort((a, c) => c.score - a.score || a.label.localeCompare(c.label))
+      .slice(0, 8)
+      .map(({ label, value, sub }) => ({ label, value, sub }));
+
+    if (mode === 'suggest') {
+      return J({ suggestions });
+    }
+
+    const authUid = authUser ? Number(authUser.id) : 0;
+    const authEmail = authUser ? String(authUser.email || '').trim().toLowerCase() : '';
+    const pairKeySet = new Set(validPairs.map((x) => x.code));
+    const ordersOut = await Promise.all(
+      scored.slice(0, 30).map(async ({ row: r, items }) => {
+        const ck = String(r.code || '').toUpperCase();
+        const ph = String(r.buyer_phone || '');
+        const ownedByAccount = Boolean(
+          authUser &&
+            ((r.user_id !== null && r.user_id !== undefined && Number(r.user_id) === authUid) ||
+              (authEmail && String(r.buyer_email || '').trim().toLowerCase() === authEmail))
+        );
+        const canReceipt = pairKeySet.has(ck) || ownedByAccount || syncedCodes.has(ck);
+        return {
+          code: r.code,
+          buyer_name: r.buyer_name || '',
+          status: r.status,
+          payment: r.payment,
+          payment_status: r.payment_status,
+          paid_at: r.paid_at || '',
+          subtotal: r.subtotal,
+          ship_fee: r.ship_fee,
+          total: r.total,
+          created_at: r.created_at,
+          deliver_date: r.deliver_date || '',
+          deliver_time: r.deliver_time || '',
+          rcv_name: r.rcv_name || '',
+          rcv_address: r.rcv_address || '',
+          items,
+          receipt_token: canReceipt && ph ? await signOrderReceiptToken(env, String(r.code || ''), ph) : '',
+          synced_account: Boolean(authUser && (ownedByAccount || syncedCodes.has(ck))),
+          can_hide: false,
+        };
+      })
+    );
+
+    let lockedMatch: Row | null = null;
+    if (!ordersOut.length && /^TF[A-Z0-9]{4,}$/i.test(rawQ.trim())) {
+      const exactRow = await db
+        .prepare('SELECT code,status,payment,payment_status,total,created_at FROM orders WHERE code=?')
+        .bind(rawQ.trim().toUpperCase())
+        .first<Row>();
+      if (exactRow) {
+        lockedMatch = {
+          code: exactRow.code,
+          status: exactRow.status,
+          payment: exactRow.payment,
+          payment_status: exactRow.payment_status,
+          total: exactRow.total,
+          created_at: exactRow.created_at,
+        };
+      }
+    }
+
+    return J({ orders: ordersOut, suggestions, locked_match: lockedMatch });
   }
 
   if (p === '/api/orders/my-orders/hide' && m === 'POST') {

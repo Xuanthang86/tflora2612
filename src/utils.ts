@@ -1301,3 +1301,88 @@ export function buildDynamicEmvQr(rawPayload: string, amount: number, addInfo = 
   return bodyStr + crc16Ccitt(bodyStr);
 }
 
+export function editDist(a: string, b: string, maxDist = 4): number {
+  const m = a.length;
+  const nLen = b.length;
+  if (Math.abs(m - nLen) > maxDist) return maxDist + 1;
+  if (!m) return nLen;
+  if (!nLen) return m;
+  let prev = new Array<number>(nLen + 1);
+  let curr = new Array<number>(nLen + 1);
+  for (let j = 0; j <= nLen; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    let rowMin = curr[0];
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= nLen; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      if (curr[j] < rowMin) rowMin = curr[j];
+    }
+    if (rowMin > maxDist) return maxDist + 1;
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev[nLen];
+}
+
+export function fuzzyTextScore(queryRaw: string, targetRaw: string): number {
+  const nq = norm(String(queryRaw || '')).replace(/\s+/g, ' ').trim();
+  const nt = norm(String(targetRaw || '')).replace(/\s+/g, ' ').trim();
+  if (!nq || !nt) return 0;
+  if (nt === nq) return 120;
+  if (nt.startsWith(nq)) return 100;
+  if (nt.includes(nq)) return 88;
+  const cq = nq.replace(/[^a-z0-9]/g, '');
+  const ct = nt.replace(/[^a-z0-9]/g, '');
+  if (cq.length >= 3 && ct.includes(cq)) return 82;
+
+  const qTokens = nq.split(/\s+/).filter(Boolean);
+  const tTokens = nt.split(/\s+/).filter(Boolean);
+  if (!qTokens.length || !tTokens.length) return 0;
+
+  let matchedTokens = 0;
+  let score = 0;
+  for (const qt of qTokens) {
+    let bestTok = 0;
+    const maxTokDist = qt.length >= 6 ? 2 : qt.length >= 3 ? 1 : 0;
+    for (const tt of tTokens) {
+      if (tt === qt) {
+        bestTok = 24;
+        break;
+      }
+      if (qt.length >= 2 && (tt.startsWith(qt) || tt.includes(qt))) {
+        bestTok = Math.max(bestTok, 18);
+      } else if (qt.length >= 3 && maxTokDist > 0) {
+        const d = editDist(qt, tt, maxTokDist);
+        if (d <= maxTokDist) {
+          bestTok = Math.max(bestTok, d === 1 ? 13 : 9);
+        } else if (tt.length > qt.length + 1) {
+          const pref = tt.slice(0, qt.length);
+          const dp = editDist(qt, pref, 1);
+          if (dp <= 1) bestTok = Math.max(bestTok, 11);
+        }
+      }
+    }
+    if (bestTok > 0) {
+      matchedTokens++;
+      score += bestTok;
+    }
+  }
+
+  if (cq.length >= 4 && ct.length >= 4) {
+    const maxPhraseDist = Math.min(3, Math.max(1, Math.floor(cq.length / 4)));
+    if (Math.abs(cq.length - ct.length) <= maxPhraseDist) {
+      const pd = editDist(cq, ct, maxPhraseDist);
+      if (pd <= maxPhraseDist) score = Math.max(score, 76 - pd * 10);
+    }
+  }
+
+  const ratio = matchedTokens / qTokens.length;
+  if (matchedTokens === 0) return 0;
+  if (qTokens.length >= 2 && ratio < 0.5) return 0;
+  return score + Math.round(ratio * 20);
+}
+
+
