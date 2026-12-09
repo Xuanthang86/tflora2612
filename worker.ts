@@ -772,6 +772,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       .map(({ label, value, sub }) => ({ label, value, sub }));
 
     if (mode === 'suggest') {
+      if (!authUser) return J({ suggestions: [] });
       return J({ suggestions });
     }
 
@@ -829,7 +830,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       }
     }
 
-    return J({ orders: ordersOut, suggestions, locked_match: lockedMatch });
+    return J({ orders: ordersOut, suggestions: authUser ? suggestions : [], locked_match: lockedMatch });
   }
 
   if (p === '/api/orders/my-orders/hide' && m === 'POST') {
@@ -1371,21 +1372,36 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         .first<Row>(),
       db
         .prepare(
-          "SELECT COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) orders_new, COALESCE(SUM(CASE WHEN status IN('confirmed','preparing','shipping') THEN 1 ELSE 0 END),0) orders_processing, COALESCE(SUM(CASE WHEN status='done' THEN 1 ELSE 0 END),0) orders_done, COALESCE(SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END),0) orders_cancelled, COALESCE(SUM(CASE WHEN status='done' THEN total ELSE 0 END),0) revenue FROM orders"
+          "SELECT COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) ord_pending, COALESCE(SUM(CASE WHEN status='confirmed' THEN 1 ELSE 0 END),0) ord_confirmed, COALESCE(SUM(CASE WHEN status='preparing' THEN 1 ELSE 0 END),0) ord_preparing, COALESCE(SUM(CASE WHEN status='shipping' THEN 1 ELSE 0 END),0) ord_shipping, COALESCE(SUM(CASE WHEN status='done' THEN 1 ELSE 0 END),0) ord_done, COALESCE(SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END),0) ord_cancelled, COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) orders_new, COALESCE(SUM(CASE WHEN status IN('confirmed','preparing','shipping') THEN 1 ELSE 0 END),0) orders_processing, COALESCE(SUM(CASE WHEN status='done' THEN 1 ELSE 0 END),0) orders_done, COALESCE(SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END),0) orders_cancelled, COALESCE(SUM(CASE WHEN status='done' THEN total ELSE 0 END),0) revenue FROM orders"
         )
         .first<Row>(),
-      db.prepare("SELECT COUNT(*) c FROM consultations WHERE status='new'").first<{ c: number }>(),
+      db
+        .prepare(
+          "SELECT COALESCE(SUM(CASE WHEN status='new' THEN 1 ELSE 0 END),0) con_new, COALESCE(SUM(CASE WHEN status='contacting' THEN 1 ELSE 0 END),0) con_contacting, COALESCE(SUM(CASE WHEN status='advised' THEN 1 ELSE 0 END),0) con_advised, COALESCE(SUM(CASE WHEN status='converted' THEN 1 ELSE 0 END),0) con_converted, COALESCE(SUM(CASE WHEN status='closed' THEN 1 ELSE 0 END),0) con_closed FROM consultations"
+        )
+        .first<Row>(),
     ]);
     return J({
       products: Number(prodStats?.products || 0),
       visible: Number(prodStats?.visible || 0),
       contact: Number(prodStats?.contact || 0),
       fixed: Number(prodStats?.fixed || 0),
+      ord_pending: Number(ordStats?.ord_pending || 0),
+      ord_confirmed: Number(ordStats?.ord_confirmed || 0),
+      ord_preparing: Number(ordStats?.ord_preparing || 0),
+      ord_shipping: Number(ordStats?.ord_shipping || 0),
+      ord_done: Number(ordStats?.ord_done || 0),
+      ord_cancelled: Number(ordStats?.ord_cancelled || 0),
       orders_new: Number(ordStats?.orders_new || 0),
       orders_processing: Number(ordStats?.orders_processing || 0),
       orders_done: Number(ordStats?.orders_done || 0),
       orders_cancelled: Number(ordStats?.orders_cancelled || 0),
-      consult_new: Number(consultRow?.c || 0),
+      con_new: Number(consultRow?.con_new || 0),
+      con_contacting: Number(consultRow?.con_contacting || 0),
+      con_advised: Number(consultRow?.con_advised || 0),
+      con_converted: Number(consultRow?.con_converted || 0),
+      con_closed: Number(consultRow?.con_closed || 0),
+      consult_new: Number(consultRow?.con_new || 0),
       revenue: Number(ordStats?.revenue || 0),
       role: u2.role,
     });
@@ -1985,7 +2001,31 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
 
   if (p === '/api/admin/consultations' && m === 'GET') {
     await auth(req, env, 'consultations.read');
-    return J((await db.prepare('SELECT * FROM consultations ORDER BY id DESC LIMIT 200').all()).results);
+    const qStr = s(u.searchParams.get('q'), 80);
+    const st = s(u.searchParams.get('status'), 24);
+    const fromD = s(u.searchParams.get('from'), 10);
+    const toD = s(u.searchParams.get('to'), 10);
+    const w: string[] = [];
+    const args: unknown[] = [];
+    if (qStr) {
+      w.push('(name LIKE ? OR phone LIKE ? OR product LIKE ? OR occasion LIKE ? OR message LIKE ? OR admin_note LIKE ?)');
+      const term = `%${qStr}%`;
+      args.push(term, term, term, term, term, term);
+    }
+    if (st && ['new', 'contacting', 'advised', 'converted', 'closed'].includes(st)) {
+      w.push('status=?');
+      args.push(st);
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(fromD)) {
+      w.push('substr(created_at,1,10)>=?');
+      args.push(fromD);
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(toD)) {
+      w.push('substr(created_at,1,10)<=?');
+      args.push(toD);
+    }
+    const whereSql = w.length ? 'WHERE ' + w.join(' AND ') : '';
+    return J((await db.prepare(`SELECT * FROM consultations ${whereSql} ORDER BY id DESC LIMIT 500`).bind(...args).all()).results);
   }
   if ((mm = /^\/api\/admin\/consultations\/(\d+)$/.exec(p)) && m === 'PUT') {
     const us = await auth(req, env, 'consultations.write');
@@ -2393,7 +2433,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
 
   if (p === '/api/admin/logs' && m === 'GET') {
     await auth(req, env, 'logs.read');
-    const lim = Math.min(200, Math.max(10, n(u.searchParams.get('limit')) || 80));
+    const lim = Math.min(500, Math.max(10, n(u.searchParams.get('limit')) || 80));
     const activity = (await db.prepare('SELECT * FROM activity_logs ORDER BY id DESC LIMIT ?').bind(lim).all()).results;
     const api = (await db.prepare('SELECT * FROM api_logs ORDER BY id DESC LIMIT ?').bind(lim).all()).results;
     return J({ activity, api });

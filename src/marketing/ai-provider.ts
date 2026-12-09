@@ -8,6 +8,7 @@ export const GEMINI_FREE_MODEL = DEFAULT_GEMINI_MODEL;
 
 export type GeminiHealthStatus =
   | 'connected'
+  | 'high_demand'
   | 'location_unsupported'
   | 'auth_error'
   | 'quota_exceeded'
@@ -17,6 +18,7 @@ export type GeminiHealthStatus =
 
 export type GeminiErrorCode =
   | 'GEMINI_NOT_CONFIGURED'
+  | 'GEMINI_UNAVAILABLE'
   | 'GEMINI_LOCATION_UNSUPPORTED'
   | 'GEMINI_AUTH_ERROR'
   | 'GEMINI_MODEL_ERROR'
@@ -82,6 +84,41 @@ export async function recordGeminiHealth(
   } catch {}
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const GEMINI_FALLBACK_MODELS = ['gemini-4-hydrogen', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'] as const;
+
+function isGeminiHighDemandErr(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /\b503\b|unavailable|high demand|overloaded|try again later/i.test(msg);
+}
+
+async function generateGeminiWithRetryAndFallback(
+  ai: GoogleGenAI,
+  primaryModel: string,
+  buildParams: (model: string) => Parameters<GoogleGenAI['models']['generateContent']>[0]
+) {
+  const candidates = Array.from(new Set([primaryModel, ...GEMINI_FALLBACK_MODELS].filter(Boolean)));
+  let lastErr: unknown = null;
+  for (const candModel of candidates) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const res = await ai.models.generateContent(buildParams(candModel));
+        return { res, model: candModel };
+      } catch (err) {
+        lastErr = err;
+        if (!isGeminiHighDemandErr(err)) {
+          throw err;
+        }
+        if (attempt < 2) {
+          await sleep(350 * attempt + Math.floor(Math.random() * 150));
+        }
+      }
+    }
+  }
+  throw lastErr;
+}
+
 function classifyGeminiErr(
   err: unknown,
   colo = '',
@@ -124,6 +161,15 @@ function classifyGeminiErr(
       message: 'Gemini API đã chạm giới hạn miễn phí (quota / 429). Vui lòng thử lại sau hoặc kiểm tra hạn mức API Key trên Google AI Studio.',
     };
   }
+  if (isGeminiHighDemandErr(err)) {
+    return {
+      code: 'GEMINI_UNAVAILABLE',
+      healthStatus: 'high_demand',
+      statusLabel: 'Quá tải tạm thời (503)',
+      message:
+        'Hệ thống Gemini AI hiện đang quá tải tạm thời (503 UNAVAILABLE) trên các model khả dụng. Vui lòng thử lại sau 1–2 phút hoặc dùng nút "Tạo khung nháp 22 mục thủ công" / đổi model trong Cấu hình.',
+    };
+  }
   return {
     code: 'GEMINI_ERROR',
     healthStatus: 'error',
@@ -154,18 +200,18 @@ export async function verifyGeminiConnection(env: Env, runtimeColo = ''): Promis
   }
 
   try {
-    const res = await client.ai.models.generateContent({
-      model,
+    const out = await generateGeminiWithRetryAndFallback(client.ai, model, (mName) => ({
+      model: mName,
       contents: 'Reply with a single word: OK',
-    });
-    const text = s(res.text, 60);
+    }));
+    const text = s(out.res.text, 60);
     await recordGeminiHealth(env, { status: 'connected', error: '', colo: runtimeColo });
     return {
       ok: true,
       connected: true,
       status_code: 'CONNECTED',
       status_label: 'Đã kết nối',
-      model,
+      model: out.model,
       via_gateway: !!client.baseUrl,
       colo: runtimeColo,
       checked_at: checkedAt,
@@ -402,9 +448,10 @@ export async function generateWeekly22PlanWithGemini(
     },
   };
 
+  let activeModel = model;
   try {
-    const res = await ai.models.generateContent({
-      model,
+    const genOut = await generateGeminiWithRetryAndFallback(ai, model, (mName) => ({
+      model: mName,
       contents: `Hãy lập kế hoạch Marketing tuần ${weekInfo.weekKey} (${weekInfo.startDate} đến ${weekInfo.endDate}) cho T Flora từ dữ liệu thật dưới đây:\n${JSON.stringify(contextData)}`,
       config: {
         systemInstruction: [
@@ -420,11 +467,14 @@ export async function generateWeekly22PlanWithGemini(
           '7. Với sản phẩm được chọn từ Google Sheets, code_hint PHẢI bằng chính xác mã sản phẩm (code), nếu không có mã thì dùng source_key. Chỉ chọn đúng 5 dòng khác nhau từ nguồn; dùng đúng ảnh image_url/gallery_urls và danh mục khớp chính xác tên tab. Giá gốc và giá giảm trong Sheet đã được chủ shop duyệt, phải giữ nguyên và sử dụng để xuất bản sau khi duyệt toàn bộ kế hoạch tuần.',
           '8. 5 bài website phải khai thác tên sản phẩm, mô tả, thành phần, màu sắc, kích thước, dịp sử dụng và hình ảnh có thật trong GOOGLE_SHEETS_CATALOG; ưu tiên giới thiệu các sản phẩm/danh mục đang có, không tự bịa giá, chất liệu, nguồn gốc hoặc thông số.',
           '9. 7 bài Fanpage phải luân phiên giới thiệu sản phẩm thực tế, câu chuyện cửa hàng, mẹo chăm sóc và tương tác; khi giới thiệu sản phẩm phải dùng đúng tên, mô tả, giá (nếu nêu) và ảnh đã có trong nguồn dữ liệu.',
+          '10. TUYỆT ĐỐI KHÔNG đặt tiêu đề kiểu nội bộ như "Mẫu sản phẩm...", "Gợi ý ... #1", "Bài Fanpage #1", không gắn dấu "#" kèm số thứ tự hay cụm "bản nháp" trong tiêu đề hoặc nội dung. Viết hoàn chỉnh tự nhiên, sẵn sàng xuất bản.',
         ].join('\n'),
         responseMimeType: 'application/json',
         responseSchema: schema,
       },
-    });
+    }));
+    activeModel = genOut.model;
+    const res = genOut.res;
 
     await recordGeminiHealth(env, { status: 'connected', error: '', colo: runtimeColo });
     const parsed = JSON.parse(res.text || '{}') as Row;
@@ -722,7 +772,7 @@ export async function generateWeekly22PlanWithGemini(
     return {
       ok: true,
       provider: 'gemini',
-      model,
+      model: activeModel,
       plan_summary: s(parsed.plan_summary, 1000),
       items,
     };
@@ -732,7 +782,7 @@ export async function generateWeekly22PlanWithGemini(
     return {
       ok: false,
       provider: 'gemini',
-      model,
+      model: activeModel,
       code: info.code,
       error: info.message,
     };
@@ -793,9 +843,10 @@ export async function generateMonthlyReportWithGemini(
     },
   };
 
+  let activeRepModel = model;
   try {
-    const res = await ai.models.generateContent({
-      model,
+    const repOut = await generateGeminiWithRetryAndFallback(ai, model, (mName) => ({
+      model: mName,
       contents: `Hãy tổng hợp báo cáo Marketing tháng ${reportPayload.month_key} dựa CHỈ trên số liệu thực tế sau (tuyệt đối không tự bịa số liệu của các nguồn đang chưa kết nối hoặc trống dữ liệu):\n${JSON.stringify(reportPayload)}`,
       config: {
         systemInstruction:
@@ -803,15 +854,17 @@ export async function generateMonthlyReportWithGemini(
         responseMimeType: 'application/json',
         responseSchema: schema,
       },
-    });
+    }));
+    activeRepModel = repOut.model;
+    const res = repOut.res;
     await recordGeminiHealth(env, { status: 'connected', error: '', colo: runtimeColo });
     const parsed = JSON.parse(res.text || '{}') as Row;
     return {
       ok: true,
-      model,
+      model: activeRepModel,
       ai_summary: s(parsed.executive_summary, 3000),
       next_month_plan: {
-        model,
+        model: activeRepModel,
         highlights: Array.isArray(parsed.highlights) ? parsed.highlights.slice(0, 6) : [],
         underperforming_points: Array.isArray(parsed.underperforming_points) ? parsed.underperforming_points.slice(0, 6) : [],
         gaps_and_missing_connections: Array.isArray(parsed.gaps_and_missing_connections)
@@ -826,6 +879,6 @@ export async function generateMonthlyReportWithGemini(
   } catch (err) {
     const info = classifyGeminiErr(err, runtimeColo, !!client.baseUrl);
     await recordGeminiHealth(env, { status: info.healthStatus, error: info.message, colo: runtimeColo });
-    return { ok: false, model, error: info.message };
+    return { ok: false, model: activeRepModel, error: info.message };
   }
 }

@@ -151,7 +151,7 @@ async function insertMarketingItemsBatch(
   const statements = items.map((it, idx) => {
     const order = Number(it.item_order || idx + 1);
     const type = ITEM_TYPES.includes(it.item_type) ? it.item_type : 'post';
-    const title = s(it.title, 200) || `Mục Marketing #${order}`;
+    const title = s(it.title, 200) || `Mục Marketing ${order}`;
     const slug = type === 'fanpage' ? '' : slugify(s(it.slug) || title);
     const img = normImg(it.image_url);
     const galJson = typeof it.gallery_json === 'string' ? it.gallery_json : cleanImgArr(it.gallery_urls || it.gallery || (img ? [img] : []));
@@ -608,7 +608,7 @@ export async function runMarketingCron(
     if (task === 'all' || task === 'weekly_plan') {
       const existing = await db.prepare('SELECT id,status FROM marketing_plans WHERE week_key=?').bind(weekInfo.weekKey).first<Row>();
       if (existing) {
-        summary.weekly_plan_action = `exists:#${existing.id}(${existing.status})`;
+        summary.weekly_plan_action = `exists:${existing.id}(${existing.status})`;
       } else if (!env.GEMINI_API_KEY) {
         summary.weekly_plan_action = 'skipped:GEMINI_API_KEY_not_configured';
       } else {
@@ -638,7 +638,7 @@ export async function runMarketingCron(
           const planId = Number(res.meta?.last_row_id || 0);
           await insertMarketingItemsBatch(db, planId, weekInfo.weekKey, gen.items, 'pending_review', actor);
           await logMarketing(db, planId, 0, actor, 'cron.weekly_plan_created', 'ok', `Created 22 items for ${weekInfo.weekKey} (${gen.model})`);
-          summary.weekly_plan_action = `created:#${planId}`;
+          summary.weekly_plan_action = `created:${planId}`;
         } else {
           await logMarketing(db, 0, 0, actor, 'cron.weekly_plan_failed', 'error', gen.error || 'Gemini failed');
           summary.weekly_plan_action = `failed:${gen.code || gen.error}`;
@@ -1031,7 +1031,7 @@ export async function handleMarketingRoutes(
         a.push(s(u.searchParams.get('status'), 20));
       }
       const whereSql = w.length ? 'WHERE ' + w.join(' AND ') : '';
-      const plans = (await db.prepare(`SELECT * FROM marketing_plans ${whereSql} ORDER BY id DESC LIMIT 50`).bind(...a).all<Row>()).results;
+      const plans = (await db.prepare(`SELECT * FROM marketing_plans ${whereSql} ORDER BY id DESC LIMIT 200`).bind(...a).all<Row>()).results;
       const planIds = plans.map((x) => x.id);
       const itemsByPlan: Record<number, Row[]> = {};
       if (planIds.length) {
@@ -1068,16 +1068,31 @@ export async function handleMarketingRoutes(
       const title = s(b.title, 200) || (weekKey ? `Kế hoạch Marketing tuần ${weekKey}` : `Kế hoạch Marketing tháng ${monthKey}`);
       let incomingItems: Row[] = Array.isArray(b.items) ? b.items : [];
       if (!incomingItems.length && planType === 'weekly') {
-        const [cats, pcats, mediaRows] = await Promise.all([
-          db.prepare('SELECT id FROM categories WHERE visible=1 ORDER BY sort,id LIMIT 1').all<Row>(),
-          db.prepare('SELECT id FROM post_categories ORDER BY sort,id LIMIT 1').all<Row>(),
-          db.prepare('SELECT url, usage_type, category_id, is_owner_photo FROM media ORDER BY COALESCE(is_owner_photo,1) DESC, id DESC LIMIT 60').all<Row>(),
+        const [cats, pcats, mediaRows, sheetRows] = await Promise.all([
+          db.prepare('SELECT id, name, slug FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
+          db.prepare('SELECT id, name, slug FROM post_categories ORDER BY sort,id').all<Row>(),
+          db
+            .prepare(
+              'SELECT url, filename, alt, caption, tags, keywords, usage_type, category_id, is_owner_photo FROM media ORDER BY COALESCE(is_owner_photo,1) DESC, id DESC LIMIT 120'
+            )
+            .all<Row>(),
+          db
+            .prepare("SELECT source_key, source_tab, source_row, product_json FROM marketing_sheet_products WHERE status='active' ORDER BY source_tab, source_row LIMIT 100")
+            .all<Row>(),
         ]);
+        const sheetProducts: Row[] = sheetRows.results.map((r) => {
+          try {
+            return { ...JSON.parse(String(r.product_json || '{}')), source_key: r.source_key, source_tab: r.source_tab, source_row: r.source_row };
+          } catch {
+            return {};
+          }
+        });
         incomingItems = buildManual22Skeleton(
           { weekKey, startDate },
-          cats.results[0]?.id ? Number(cats.results[0].id) : null,
-          pcats.results[0]?.id ? Number(pcats.results[0].id) : null,
-          mediaRows.results
+          cats.results,
+          pcats.results,
+          mediaRows.results,
+          sheetProducts
         );
       }
       if (!incomingItems.length) return bad('Cần cung cấp danh sách items cho kế hoạch');
@@ -1112,7 +1127,7 @@ export async function handleMarketingRoutes(
     const weekInfo = b.week_key ? normalizeWeekKey(b.week_key) : getIsoWeekInfo(b.start_date);
     const existing = await db.prepare('SELECT * FROM marketing_plans WHERE week_key=?').bind(weekInfo.weekKey).first<Row>();
     if (existing && !b.replace_draft) {
-      return bad(`Tuần ${weekInfo.weekKey} đã có kế hoạch (#${existing.id}). Không tạo trùng để tránh lặp nội dung.`, 409);
+      return bad(`Tuần ${weekInfo.weekKey} đã có kế hoạch (mã ${existing.id}). Không tạo trùng để tránh lặp nội dung.`, 409);
     }
     if (existing && b.replace_draft) {
       if (Number(existing.approved_version || 0) > 0 || ['approved', 'scheduled', 'published', 'partial'].includes(String(existing.status))) {
@@ -1137,7 +1152,12 @@ export async function handleMarketingRoutes(
     if (!gen.ok || !gen.items?.length) {
       await logMarketing(db, existing?.id || 0, 0, actorLabel, 'plan.generate_gemini', 'error', gen.error || 'Gemini failed');
       const googleCfg = await getEffectiveGoogleConfig(env);
-      const codeNum = gen.code === 'GEMINI_NOT_CONFIGURED' ? 503 : gen.code === 'GEMINI_QUOTA_EXCEEDED' ? 429 : 502;
+      const codeNum =
+        gen.code === 'GEMINI_NOT_CONFIGURED' || gen.code === 'GEMINI_UNAVAILABLE'
+          ? 503
+          : gen.code === 'GEMINI_QUOTA_EXCEEDED'
+            ? 429
+            : 502;
       return J({ error: gen.error, code: gen.code, provider: gen.provider, model: gen.model, providers: getSocialConfigStatus(env, googleCfg) }, codeNum);
     }
 

@@ -55,6 +55,7 @@ export function getSocialConfigStatus(env: Env, googleCfg?: EffectiveGoogleConfi
   const geminiRawStatus = geminiKeySet ? googleCfg?.gemini_last_status || 'unverified' : 'not_configured';
   const geminiStatusLabels: Record<string, string> = {
     connected: 'Đã kết nối',
+    high_demand: 'Quá tải tạm thời (503)',
     location_unsupported: 'Lỗi vùng kết nối',
     auth_error: 'Lỗi API Key',
     quota_exceeded: 'Hết hạn mức (429)',
@@ -120,6 +121,37 @@ function isTransientMetaErr(status: number, errCode: unknown): boolean {
   return status >= 500 || status === 429 || [1, 2, 4, 17, 32, 341, 613].includes(c);
 }
 
+function formatMetaError(
+  status: number,
+  data: Row,
+  prefix = ''
+): { code: string; status_code: 'AUTH_ERROR' | 'API_ERROR'; transient: boolean; permanent: boolean; message: string } {
+  const errCode = Number(data?.error?.code || 0);
+  const rawMsg = String(data?.error?.message || `HTTP ${status}`);
+  const isAuth =
+    status === 401 ||
+    errCode === 190 ||
+    /session is invalid|user logged out|error validating access token|access token has expired/i.test(rawMsg);
+  if (isAuth) {
+    return {
+      code: 'AUTH_ERROR',
+      status_code: 'AUTH_ERROR',
+      transient: false,
+      permanent: true,
+      message:
+        'Meta Access Token (FB_PAGE_ACCESS_TOKEN) đã hết hạn hoặc bị vô hiệu hóa do tài khoản Facebook vừa đăng xuất / đổi mật khẩu. Hãy tạo System User Token hoặc Page Access Token không hết hạn mới và cập nhật lại Secret FB_PAGE_ACCESS_TOKEN trên Cloudflare Worker.',
+    };
+  }
+  const transient = isTransientMetaErr(status, errCode);
+  return {
+    code: String(errCode || status),
+    status_code: 'API_ERROR',
+    transient,
+    permanent: !transient,
+    message: prefix ? `${prefix}${rawMsg}` : rawMsg,
+  };
+}
+
 const DISALLOWED_AD_KEYS = ['is_ad', 'boost', 'ad_account_id', 'campaign_id', 'adset_id', 'promoted_object', 'boost_budget'];
 
 export function hasDisallowedAdsFields(obj: Row): boolean {
@@ -150,11 +182,12 @@ export async function verifyMetaConnection(env: Env): Promise<Row> {
     );
     const data = (await res.json().catch(() => ({}))) as Row;
     if (!res.ok || !data.id) {
+      const formatted = formatMetaError(res.status, data);
       return {
         connected: false,
-        status_code: res.status === 401 || Number(data?.error?.code) === 190 ? 'AUTH_ERROR' : 'API_ERROR',
-        status_label: 'Lỗi kết nối Meta Fanpage',
-        error: String(data?.error?.message || `HTTP ${res.status}`),
+        status_code: formatted.status_code,
+        status_label: formatted.status_code === 'AUTH_ERROR' ? 'Token Meta hết hạn' : 'Lỗi kết nối Meta Fanpage',
+        error: formatted.message,
       };
     }
     return {
@@ -236,14 +269,14 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
       const res = await fetch(`${graphBase}/feed`, { method: 'POST', body: params });
       const data = (await res.json().catch(() => ({}))) as Row;
       if (!res.ok || !data.id) {
-        const transient = isTransientMetaErr(res.status, data?.error?.code);
+        const formatted = formatMetaError(res.status, data, 'Meta Graph API trả về lỗi: ');
         return {
           ok: false,
           provider: 'meta_graph',
-          code: String(data?.error?.code || res.status),
-          transient,
-          permanent: !transient,
-          error: String(data?.error?.message || `Meta Graph API trả về lỗi ${res.status}`),
+          code: formatted.code,
+          transient: formatted.transient,
+          permanent: formatted.permanent,
+          error: formatted.message,
         };
       }
       const postId = String(data.id);
@@ -270,14 +303,14 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
       const res = await fetch(`${graphBase}/photos`, { method: 'POST', body: params });
       const data = (await res.json().catch(() => ({}))) as Row;
       if (!res.ok || (!data.post_id && !data.id)) {
-        const transient = isTransientMetaErr(res.status, data?.error?.code);
+        const formatted = formatMetaError(res.status, data, 'Meta Graph API trả về lỗi: ');
         return {
           ok: false,
           provider: 'meta_graph',
-          code: String(data?.error?.code || res.status),
-          transient,
-          permanent: !transient,
-          error: String(data?.error?.message || `Meta Graph API trả về lỗi ${res.status}`),
+          code: formatted.code,
+          transient: formatted.transient,
+          permanent: formatted.permanent,
+          error: formatted.message,
         };
       }
       const postId = String(data.post_id || data.id);
@@ -302,14 +335,14 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
       const upRes = await fetch(`${graphBase}/photos`, { method: 'POST', body: upParams });
       const upData = (await upRes.json().catch(() => ({}))) as Row;
       if (!upRes.ok || !upData.id) {
-        const transient = isTransientMetaErr(upRes.status, upData?.error?.code);
+        const formatted = formatMetaError(upRes.status, upData, 'Lỗi tải ảnh đa hình lên Fanpage: ');
         return {
           ok: false,
           provider: 'meta_graph',
-          code: String(upData?.error?.code || upRes.status),
-          transient,
-          permanent: !transient,
-          error: `Lỗi tải ảnh đa hình lên Fanpage: ${String(upData?.error?.message || upRes.status)}`,
+          code: formatted.code,
+          transient: formatted.transient,
+          permanent: formatted.permanent,
+          error: formatted.message,
         };
       }
       mediaFbids.push(String(upData.id));
@@ -330,14 +363,14 @@ export async function publishFanpagePost(env: Env, input: SocialPublishInput): P
     const feedRes = await fetch(`${graphBase}/feed`, { method: 'POST', body: feedParams });
     const feedData = (await feedRes.json().catch(() => ({}))) as Row;
     if (!feedRes.ok || !feedData.id) {
-      const transient = isTransientMetaErr(feedRes.status, feedData?.error?.code);
+      const formatted = formatMetaError(feedRes.status, feedData, 'Meta Graph API trả về lỗi: ');
       return {
         ok: false,
         provider: 'meta_graph',
-        code: String(feedData?.error?.code || feedRes.status),
-        transient,
-        permanent: !transient,
-        error: String(feedData?.error?.message || `Meta Graph API trả về lỗi ${feedRes.status}`),
+        code: formatted.code,
+        transient: formatted.transient,
+        permanent: formatted.permanent,
+        error: formatted.message,
       };
     }
     const postId = String(feedData.id);
@@ -389,11 +422,12 @@ export async function syncFanpagePostStatus(
           error: 'Bài đăng đã bị xóa hoặc hủy lịch trên Facebook Page.',
         };
       }
+      const formatted = formatMetaError(res.status, data);
       return {
         ok: false,
-        social_status: isTransientMetaErr(res.status, errCode) ? 'unknown' : 'failed',
-        transient: isTransientMetaErr(res.status, errCode),
-        error: String(data?.error?.message || `Lỗi ${res.status}`),
+        social_status: formatted.transient ? 'unknown' : 'failed',
+        transient: formatted.transient,
+        error: formatted.message,
       };
     }
 

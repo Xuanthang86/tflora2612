@@ -274,6 +274,7 @@ a.promo-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(34,42,3
 .pg-btn:hover:not(:disabled){border-color:var(--leaf);color:var(--leaf-d);background:var(--stone)}
 .pg-btn.on{background:var(--leaf);border-color:var(--leaf);color:#fff}
 .pg-btn:disabled{opacity:.45;cursor:default}
+.pg-dots{padding:0 4px;color:var(--mut);font-weight:700;user-select:none}
 
 /* Partners Section - Circular Logos + Hover Name Tooltip */
 .partners-wrap{position:relative;margin-top:10px}
@@ -527,7 +528,7 @@ input.inp-err{border-color:#b3261e !important;background:#fff8f8 !important}
 .cmodal-item small{display:block;font-weight:500;font-size:12px;color:var(--mut)}
 
 /* Storefront account modal + toast */
-.acct-modal{width:min(460px,100%);background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px 22px;box-shadow:0 20px 48px rgba(18,26,21,.28);position:relative;max-height:90vh;overflow-y:auto}
+.acct-modal{width:min(490px,100%);background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:24px 26px;box-shadow:0 20px 48px rgba(18,26,21,.28);position:relative;max-height:90vh;overflow-y:auto}
 .acct-m-card{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:var(--stone);border:1px solid var(--line);margin-bottom:14px}
 .acct-m-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;font-size:12.5px}
 .acct-m-box{padding:8px 10px;border-radius:10px;background:var(--stone);border:1px solid var(--line)}
@@ -602,6 +603,10 @@ input.inp-err{border-color:#b3261e !important;background:#fff8f8 !important}
 }
 @media(max-width:1023px) and (min-width:761px){
   #pd-related .card:nth-child(n+9){display:none}
+}
+@media(min-width:600px) and (max-width:1023px){
+  .tra-acts{flex-direction:row;justify-content:space-between;align-items:center;gap:12px}
+  .tra-acts .btn{width:auto}
 }
 /* Mobile breakpoint: 2 products per row, homepage shows 4 items */
 @media(max-width:760px){
@@ -1241,7 +1246,7 @@ document.addEventListener('click',e=>{
 });
 
 const goUrl=url=>{if(window.PREVIEW){location.hash='#'+url;return}if(isPv()&&!url.includes('preview=1'))url+=(url.includes('?')?'&':'?')+'preview=1';history.pushState(0,'',url);router()};
-const pageNums=(cur,total,win=3)=>{if(total<=win)return Array.from({length:total},(_,i)=>i+1);const start=Math.max(1,Math.min(cur-1,total-win+1));return Array.from({length:win},(_,i)=>start+i)};
+const pageNums=(cur,total)=>{if(total<=5)return Array.from({length:total},(_,i)=>i+1);if(cur<=2)return[1,2,...(cur===2?[3]:[]),'...',total];if(cur>=total-1)return[1,'...',...(cur===total-1?[total-2]:[]),total-1,total];const out=[1];if(cur-1>2)out.push('...');for(let p=Math.max(2,cur-1);p<=Math.min(total-1,cur+1);p++)out.push(p);if(cur+1<total-1)out.push('...');out.push(total);return out};
 const supportActsHtml=(ctxTitle='Hỗ trợ T Flora',note='Chọn kênh liên hệ trực tiếp với T Flora để được hỗ trợ nhanh nhất:')=>{
   const ph=String(S.phone||'0357377164').trim(),zl=zaloHref(S.zalo),phUrl=telHref(ph);
   return`<div class="tra-acts">${zl?`<a class="btn zalo" href="${esc(zl)}" target="_blank" rel="noopener noreferrer">${IC_ZALO}<span>Nhắn Zalo hỗ trợ</span></a>`:`<button type="button" class="btn zalo" data-support-zalo="${esc(ctxTitle)}" data-support-note="${esc(note)}">${IC_ZALO}<span>Nhắn Zalo hỗ trợ</span></button>`}${phUrl?`<a class="btn ghost" href="${esc(phUrl)}" target="_top">${IC_PHONE}<span>Gọi Hotline: ${esc(ph)}</span></a>`:''}</div>`;
@@ -1685,8 +1690,8 @@ async products(q,tok,catSlug=''){
   };
   const renderPager=(curPage,totalPages)=>{
     const topEl=$('#pager-top'),botEl=$('#pager');
-    const nums=pageNums(curPage,totalPages,3);
-    const html=totalPages<=1?'':`<button type="button" class="pg-btn" data-pg="${curPage-1}" ${curPage<=1?'disabled':''}>‹ Trước</button>${nums.map(i=>`<button type="button" class="pg-btn ${i===curPage?'on':''}" data-pg="${i}" ${i===curPage?'aria-current="page"':''}>${i}</button>`).join('')}<button type="button" class="pg-btn" data-pg="${curPage+1}" ${curPage>=totalPages?'disabled':''}>Sau ›</button>`;
+    const nums=pageNums(curPage,totalPages);
+    const html=totalPages<=1?'':`<button type="button" class="pg-btn" data-pg="${curPage-1}" ${curPage<=1?'disabled':''}>‹ Trước</button>${nums.map(i=>i==='...'?'<span class="pg-dots" aria-hidden="true">…</span>':`<button type="button" class="pg-btn ${i===curPage?'on':''}" data-pg="${i}" ${i===curPage?'aria-current="page"':''}>${i}</button>`).join('')}<button type="button" class="pg-btn" data-pg="${curPage+1}" ${curPage>=totalPages?'disabled':''}>Sau ›</button>`;
     [topEl,botEl].forEach(el=>{
       if(!el)return;
       el.innerHTML=html;
@@ -1771,8 +1776,8 @@ async posts(q,tok){
   };
   const renderPager=(curPage,totalPages)=>{
     const topEl=$('#posts-pager-top'),botEl=$('#posts-pager');
-    const nums=pageNums(curPage,totalPages,3);
-    const html=totalPages<=1?'':`<button type="button" class="pg-btn" data-pg="${curPage-1}" ${curPage<=1?'disabled':''}>‹ Trước</button>${nums.map(i=>`<button type="button" class="pg-btn ${i===curPage?'on':''}" data-pg="${i}" ${i===curPage?'aria-current="page"':''}>${i}</button>`).join('')}<button type="button" class="pg-btn" data-pg="${curPage+1}" ${curPage>=totalPages?'disabled':''}>Sau ›</button>`;
+    const nums=pageNums(curPage,totalPages);
+    const html=totalPages<=1?'':`<button type="button" class="pg-btn" data-pg="${curPage-1}" ${curPage<=1?'disabled':''}>‹ Trước</button>${nums.map(i=>i==='...'?'<span class="pg-dots" aria-hidden="true">…</span>':`<button type="button" class="pg-btn ${i===curPage?'on':''}" data-pg="${i}" ${i===curPage?'aria-current="page"':''}>${i}</button>`).join('')}<button type="button" class="pg-btn" data-pg="${curPage+1}" ${curPage>=totalPages?'disabled':''}>Sau ›</button>`;
     [topEl,botEl].forEach(el=>{
       if(!el)return;
       el.innerHTML=html;
@@ -2280,13 +2285,14 @@ async cart(q='',tok=navToken){
     showToast(ok?okMsg:'Không thể tự sao chép, vui lòng copy thủ công.');
   };
 
-  const MY_ORD_KEY='tf_my_orders';
+  const MY_ORD_KEY='tf_my_orders',MY_ORD_TTL_MS=20*60*1000;
   const savePlacedOrderReceipt=(code,phone,token)=>{
     if(!code||!phone||!token)return;
     try{
+      const now=Date.now();
       const prev=JSON.parse(localStorage.getItem(MY_ORD_KEY)||'[]');
-      const list=Array.isArray(prev)?prev.filter(x=>x&&x.code&&x.code!==code):[];
-      list.unshift({code:String(code).toUpperCase(),phone:String(phone),token:String(token),saved_at:Date.now()});
+      const list=Array.isArray(prev)?prev.filter(x=>x&&x.code&&x.code!==code&&(admMe||(Number(x.saved_at||0)>0&&now-Number(x.saved_at)<MY_ORD_TTL_MS))):[];
+      list.unshift({code:String(code).toUpperCase(),phone:String(phone),token:String(token),saved_at:now});
       localStorage.setItem(MY_ORD_KEY,JSON.stringify(list.slice(0,25)));
     }catch{}
   };
@@ -2522,10 +2528,10 @@ async cart(q='',tok=navToken){
 
 tra_cuu(){
   setSeo('Đơn hàng của bạn – '+(S.brand||'T Flora'),S.tagline,{noindex:true});
-  const MY_ORD_KEY='tf_my_orders';
+  const MY_ORD_KEY='tf_my_orders',MY_ORD_TTL_MS=20*60*1000;
   const L={pending:'Chờ xác nhận',confirmed:'Đã xác nhận',preparing:'Đang chuẩn bị',shipping:'Đang giao hàng',done:'Đã hoàn thành',cancelled:'Đã hủy'};
   const ST_CLS={pending:'warn',confirmed:'',preparing:'',shipping:'',done:'',cancelled:'dg'};
-  const getSavedOrders=()=>{try{const p=JSON.parse(localStorage.getItem(MY_ORD_KEY)||'[]');return Array.isArray(p)?p.filter(x=>x&&x.code&&x.phone&&x.token):[]}catch{return[]}};
+  const getSavedOrders=()=>{try{const p=JSON.parse(localStorage.getItem(MY_ORD_KEY)||'[]');if(!Array.isArray(p))return[];const now=Date.now();const valid=p.filter(x=>x&&x.code&&x.phone&&x.token&&(admMe||(Number(x.saved_at||0)>0&&(now-Number(x.saved_at))<MY_ORD_TTL_MS)));if(!admMe&&valid.length!==p.length){localStorage.setItem(MY_ORD_KEY,JSON.stringify(valid))}return valid}catch{return[]}};
   const saveReceipts=(list,phoneFallback='')=>{
     if(!Array.isArray(list)||!list.length)return;
     try{
@@ -2634,7 +2640,7 @@ tra_cuu(){
           <form id="ord-q-f" autocomplete="off">
             <div class="ord-search-row">
               <div class="ord-search-inp-wrap">
-                <input type="search" id="ord-q-inp" name="q" placeholder="Tìm kiếm đơn hàng..." aria-label="Tra cứu đơn hàng" autocomplete="off">
+                <input type="search" id="ord-q-inp" name="q" placeholder="Nhập thông tin đơn hàng" aria-label="Tra cứu đơn hàng" autocomplete="off">
                 <div class="ord-sugg-dd" id="ord-q-sugg" role="listbox" hidden></div>
               </div>
               <button type="submit" class="btn" id="ord-q-btn">Tìm kiếm</button>
@@ -2662,13 +2668,7 @@ tra_cuu(){
   const myBody=$('#my-ord-body'),syncBar=$('#my-ord-sync-bar'),refBtn=$('#my-ord-ref');
   let loadedOrders=[];
   const renderSyncBanner=()=>{
-    if(!syncBar)return;
-    if(admMe){
-      syncBar.innerHTML='';
-    }else{
-      syncBar.innerHTML=`<div class="msg" style="margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Đăng nhập tài khoản để tự động đồng bộ đơn hàng khi xem trên nhiều thiết bị.</span><button type="button" class="vietqr-cp-btn" id="tra-cuu-login">Đăng nhập đồng bộ</button></div>`;
-      $('#tra-cuu-login')?.addEventListener('click',()=>openAcctLogin());
-    }
+    if(syncBar)syncBar.innerHTML='';
   };
   const emptyAcctHtml='<div class="ord-empty-hl"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><span>Tài khoản của bạn chưa có đơn hàng nào.</span></div>';
   const loadSavedOrders=async()=>{
@@ -2677,7 +2677,7 @@ tra_cuu(){
     if(!admMe&&!saved.length){
       loadedOrders=[];
       if(refBtn)refBtn.hidden=true;
-      myBody.innerHTML='<div class="msg" style="margin:0">Chưa có đơn hàng nào được lưu trên thiết bị này. Bạn có thể đăng nhập tài khoản để đồng bộ hoặc tìm ở mục <b>Tra cứu đơn hàng</b> phía trên.</div>';
+      myBody.innerHTML='<div class="msg" style="margin:0">Bạn chưa có đơn hàng nào</div>';
       return;
     }
     if(refBtn)refBtn.hidden=false;
@@ -2695,7 +2695,7 @@ tra_cuu(){
       if(!list.length){
         myBody.innerHTML=admMe
           ?emptyAcctHtml
-          :'<div class="msg" style="margin:0">Không tìm thấy đơn hàng nào còn hiệu lực trên thiết bị này.</div>';
+          :'<div class="msg" style="margin:0">Bạn chưa có đơn hàng nào</div>';
         return;
       }
       myBody.innerHTML=`<div class="ord-hist-list">${list.map(o=>renderOrderCard(o,true)).join('')}</div>`;
@@ -2751,7 +2751,7 @@ tra_cuu(){
       if(qBtn)qBtn.disabled=true;
       qOut.innerHTML='<p style="margin:12px 0 0;color:var(--mut);font-size:13.5px">Đang tìm kiếm đơn hàng...</p>';
       try{
-        const saved=getSavedOrders();
+        const saved=admMe?getSavedOrders():[];
         const res=await api('/api/orders/search',{q,mode:'search',items:saved});
         const orders=Array.isArray(res?.orders)?res.orders:[];
         const locked=res?.locked_match||null;
@@ -2784,7 +2784,14 @@ tra_cuu(){
             uOut.innerHTML='';
             try{
               const d=await api('/api/orders/lookup?'+new URLSearchParams({code:locked.code,phone:ph}));
-              if(d.receipt_token){saveReceipts([d],ph);loadSavedOrders()}
+              if(d.receipt_token){
+                saveReceipts([d],ph);
+                qOut.innerHTML='';
+                qInp.value='';
+                await loadSavedOrders();
+                showToast('Đã xác nhận đơn hàng — hiển thị ở mục Đơn hàng của bạn!');
+                return;
+              }
               qOut.innerHTML=`<div style="margin-top:14px">${renderOrderCard(d,false)}</div>`;
             }catch(err){uOut.innerHTML=`<div class="msg err" style="margin:6px 0 0">${esc(err.message)}</div>`}
           });
@@ -2806,13 +2813,13 @@ tra_cuu(){
     qInp.addEventListener('input',()=>{
       const val=qInp.value.trim();
       clearTimeout(suggTimer);
-      if(!val){closeSuggs();return}
+      if(!admMe||!val){closeSuggs();return}
       renderSuggs(localSuggestions(val));
       suggTimer=setTimeout(async()=>{
-        if(qInp.value.trim()!==val)return;
+        if(!admMe||qInp.value.trim()!==val)return;
         try{
           const res=await api('/api/orders/search',{q:val,mode:'suggest',items:getSavedOrders()});
-          if(qInp.value.trim()!==val)return;
+          if(!admMe||qInp.value.trim()!==val)return;
           const remote=Array.isArray(res?.suggestions)?res.suggestions:[];
           if(remote.length)renderSuggs(remote);
         }catch{}
@@ -3323,8 +3330,9 @@ async function router(){
   const syncSavedOrdersToAccount=async()=>{
     if(!admMe)return;
     try{
+      const now=Date.now();
       const raw=JSON.parse(localStorage.getItem('tf_my_orders')||'[]');
-      const saved=Array.isArray(raw)?raw.filter(x=>x&&x.code&&x.phone&&x.token):[];
+      const saved=Array.isArray(raw)?raw.filter(x=>x&&x.code&&x.phone&&x.token&&Number(x.saved_at||0)>0&&(now-Number(x.saved_at))<20*60*1000):[];
       if(saved.length)await api('/api/orders/my-orders',{items:saved});
     }catch{}
   };

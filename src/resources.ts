@@ -601,7 +601,7 @@ export async function handleResourceRoutes(
     const usageType = s(u.searchParams.get('usage_type'), 20);
     const ownerOnly = u.searchParams.get('owner_only') === '1';
     const pg = Math.max(1, n(u.searchParams.get('page')) || 1);
-    const lim = Math.min(100, Math.max(1, n(u.searchParams.get('limit')) || 40));
+    const lim = Math.min(500, Math.max(1, n(u.searchParams.get('limit')) || 40));
 
     const w: string[] = [];
     const args: unknown[] = [];
