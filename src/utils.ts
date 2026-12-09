@@ -772,6 +772,55 @@ export function hydrateProduct(p: Row) {
   return { ...p, specs_obj: parseSpecs(p.specs) };
 }
 
+export const CATEGORY_CODE_PREFIXES: Array<{ match: string[]; prefix: string }> = [
+  { match: ['hoa cuoi tinh yeu', 'hoa-cuoi-tinh-yeu', 'hoa cuoi'], prefix: 'HCTY' },
+  { match: ['hoa sinh nhat', 'hoa-sinh-nhat'], prefix: 'HSNH' },
+  { match: ['hoa khai truong', 'hoa-khai-truong'], prefix: 'HKTR' },
+  { match: ['hoa tot nghiep', 'hoa-tot-nghiep'], prefix: 'HTN' },
+  { match: ['hoa tulip', 'hoa-tulip'], prefix: 'HTUL' },
+  { match: ['hoa lan', 'hoa-lan'], prefix: 'HLAN' },
+  { match: ['gio qua trai cay', 'gio-qua-trai-cay'], prefix: 'GQTC' },
+  { match: ['hoa vieng', 'hoa-vieng'], prefix: 'HVI' },
+  { match: ['thiet ke theo yeu cau', 'theo-yeu-cau'], prefix: 'TKYC' },
+];
+
+export function getCategoryCodePrefix(catNameOrSlug?: unknown): string {
+  const key = norm(String(catNameOrSlug || '')).replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!key) return 'SP';
+  for (const item of CATEGORY_CODE_PREFIXES) {
+    if (item.match.some((m) => m.replace(/-/g, ' ') === key)) return item.prefix;
+  }
+  for (const item of CATEGORY_CODE_PREFIXES) {
+    if (item.match.some((m) => key.includes(m.replace(/-/g, ' ')))) return item.prefix;
+  }
+  const abbr = key
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 4)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
+  return (abbr || 'SP').slice(0, 6);
+}
+
+export function nextCategoryProductCode(prefixRaw: string, usedCodes: Set<string>): string {
+  const prefix = String(prefixRaw || 'SP').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'SP';
+  const rx = new RegExp(`^TF-${prefix}-(\\d+)$`, 'i');
+  let maxNum = 0;
+  for (const existing of usedCodes) {
+    const m = rx.exec(String(existing || '').trim());
+    if (m) maxNum = Math.max(maxNum, Number(m[1]) || 0);
+  }
+  let num = maxNum + 1;
+  let candidate = `TF-${prefix}-${String(num).padStart(3, '0')}`;
+  while (usedCodes.has(candidate.toUpperCase())) {
+    num++;
+    candidate = `TF-${prefix}-${String(num).padStart(3, '0')}`;
+  }
+  usedCodes.add(candidate.toUpperCase());
+  return candidate;
+}
+
 function inspectImageBytes(bytes: Uint8Array): { mime: string; ext: string } | null {
   if (bytes.length < 12) return null;
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return { mime: 'image/jpeg', ext: 'jpg' };

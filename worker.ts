@@ -17,6 +17,7 @@ import {
   enc,
   fuzzyTextScore,
   getBestSellerIdSet,
+  getCategoryCodePrefix,
   getHomePayload,
   hex,
   IDLE_MS,
@@ -28,6 +29,7 @@ import {
   log,
   logApi,
   n,
+  nextCategoryProductCode,
   norm,
   normImg,
   nowVN,
@@ -1922,29 +1924,82 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const us = await auth(req, env, 'products.create');
     const b = await body(req);
     const rows = Array.isArray(b.rows) ? b.rows.slice(0, 500) : [];
-    const cats = (await db.prepare('SELECT id,name,slug FROM categories').all<Row>()).results;
+    const [catsRes, existingProdsRes] = await Promise.all([
+      db.prepare('SELECT id,name,slug FROM categories').all<Row>(),
+      db.prepare('SELECT code,slug FROM products').all<Row>(),
+    ]);
+    const cats = catsRes.results;
+    const usedCodes = new Set(existingProdsRes.results.map((x) => String(x.code || '').trim().toUpperCase()).filter(Boolean));
+    const usedSlugs = new Set(existingProdsRes.results.map((x) => String(x.slug || '').trim().toLowerCase()).filter(Boolean));
     let ok = 0;
     const errors: string[] = [];
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       try {
         const catNorm = norm(s(r.category));
-        const c = cats.find((x) => norm(String(x.name || '')) === catNorm || norm(String(x.slug || '')) === catNorm);
+        const catKey = catNorm.replace(/[^a-z0-9]+/g, ' ').trim();
+        const c =
+          cats.find((x) => norm(String(x.name || '')) === catNorm || norm(String(x.slug || '')) === catNorm) ||
+          (catKey
+            ? cats.find(
+                (x) =>
+                  norm(String(x.name || '')).replace(/[^a-z0-9]+/g, ' ').trim() === catKey ||
+                  norm(String(x.slug || '')).replace(/[^a-z0-9]+/g, ' ').trim() === catKey
+              )
+            : undefined);
+        const catPrefix = getCategoryCodePrefix(c ? c.name || c.slug : s(r.category));
+        const rawName = s(r.name, 200);
+        let prodCode = s(r.code, 40).trim();
+        if (!prodCode && rawName) {
+          prodCode = nextCategoryProductCode(catPrefix, usedCodes);
+        } else if (prodCode && usedCodes.has(prodCode.toUpperCase())) {
+          throw bad(`Mã sản phẩm "${prodCode}" đã tồn tại`, 409);
+        }
+
+        const explicitSlug = s(r.slug, 120);
+        let prodSlug = explicitSlug || slugify(rawName) || slugify(prodCode);
+        if (!explicitSlug && prodSlug && usedSlugs.has(prodSlug)) {
+          const codeSlug = slugify(prodCode);
+          let candSlug = codeSlug ? `${prodSlug.slice(0, 88)}-${codeSlug}` : `${prodSlug.slice(0, 96)}-2`;
+          let seq = 2;
+          while (usedSlugs.has(candSlug)) {
+            candSlug = `${prodSlug.slice(0, 92)}-${seq++}`;
+          }
+          prodSlug = candSlug;
+        }
+
         const parsedPrice = parseMoney(r.price);
         const parsedSale = parseMoney(r.sale_price);
-        const pm = /lien he|contact/.test(norm(s(r.price_mode))) ? 'contact' : parsedPrice > 0 ? 'fixed' : 'contact';
+        const pmNorm = norm(s(r.price_mode));
+        const pm = /lien he|contact/.test(pmNorm)
+          ? 'contact'
+          : /cu the|fixed/.test(pmNorm) || parsedPrice > 0
+            ? 'fixed'
+            : 'contact';
+
+        const rawDesc = s(r.description, 10000);
+        const rawShort = s(r.short_desc, 500);
+        const finalDesc = rawDesc || rawShort;
+        const finalShort = rawShort || (rawDesc.length > 220 ? `${rawDesc.slice(0, 217).replace(/\s+\S*$/, '')}...` : rawDesc);
+
         const o = cleanProduct({
           ...r,
+          code: prodCode,
+          name: rawName,
           price: parsedPrice,
           sale_price: parsedSale,
+          short_desc: finalShort,
+          description: finalDesc,
           category_id: c?.id,
-          slug: s(r.slug) || slugify(s(r.name)),
+          slug: prodSlug,
           price_mode: pm,
           visible: 1,
         });
         const res = await db.prepare(`INSERT INTO products(${PF.join(',')}) VALUES(${PF.map(() => '?').join(',')})`).bind(...PF.map((k) => o[k])).run();
+        usedCodes.add(o.code.toUpperCase());
+        usedSlugs.add(o.slug.toLowerCase());
         if (o.image && res.meta?.last_row_id) {
-          await db.prepare('INSERT INTO product_images(product_id,url,sort) VALUES(?,?,1)').bind(res.meta.last_row_id, o.image).run();
+          await db.prepare('INSERT INTO product_images(product_id,url,sort,alt) VALUES(?,?,1,?)').bind(res.meta.last_row_id, o.image, o.name).run();
         }
         ok++;
       } catch (e) {

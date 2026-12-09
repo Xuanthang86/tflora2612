@@ -74,7 +74,8 @@ export function getSocialConfigStatus(env: Env, googleCfg?: EffectiveGoogleConfi
     unverified: 'Đã đặt Key (chưa kiểm tra)',
     not_configured: 'Chưa cấu hình',
   };
-  const geminiViaGateway = /^https:\/\/[^\s]+$/i.test(s(env.GEMINI_BASE_URL, 300));
+  const effectiveBaseUrl = googleCfg?.gemini_base_url || s(env.GEMINI_BASE_URL, 300);
+  const geminiViaGateway = /^https:\/\/[^\s]+$/i.test(effectiveBaseUrl);
 
   return {
     meta_configured: metaConfigured,
@@ -90,6 +91,7 @@ export function getSocialConfigStatus(env: Env, googleCfg?: EffectiveGoogleConfi
     gemini_last_checked_at: googleCfg?.gemini_last_checked_at || '',
     gemini_last_colo: googleCfg?.gemini_last_colo || '',
     gemini_via_gateway: geminiViaGateway,
+    gemini_base_url: effectiveBaseUrl,
     gemini_model: geminiModel,
     ga4_configured: ga4Configured,
     gsc_configured: gscConfigured,

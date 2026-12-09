@@ -21,7 +21,7 @@ import {
   s,
   slugify,
 } from '../utils';
-import { generateWeekly22PlanWithGemini, verifyGeminiConnection } from './ai-provider';
+import { generateWeekly22PlanWithGemini, normalizeGeminiBaseUrl, verifyGeminiConnection } from './ai-provider';
 import {
   checkDriveFolderAccess,
   exportDocumentToGoogleDrive,
@@ -861,8 +861,19 @@ export async function handleMarketingRoutes(
         updates.gemini_last_error = '';
         updates.gemini_last_checked_at = '';
       }
+      if (b.gemini_base_url !== undefined) {
+        const rawGw = s(b.gemini_base_url, 300).trim();
+        const cleanGw = rawGw ? normalizeGeminiBaseUrl(rawGw, false) : '';
+        if (rawGw && !cleanGw) {
+          return bad('Gemini Base URL / AI Gateway phải bắt đầu bằng https:// và trỏ tới tên miền công khai hợp lệ (không dùng localhost hoặc IP nội bộ).');
+        }
+        updates.gemini_base_url = cleanGw;
+        updates.gemini_last_status = '';
+        updates.gemini_last_error = '';
+        updates.gemini_last_checked_at = '';
+      }
       await setMarketingConfigValues(db, updates);
-      await record(0, 0, 'google.config_update', `project=${updates.google_cloud_project_id || ''}, ga4=${updates.ga4_property_id || ''}`);
+      await record(0, 0, 'google.config_update', `project=${updates.google_cloud_project_id || ''}, ga4=${updates.ga4_property_id || ''}${updates.gemini_base_url !== undefined ? `, gw=${updates.gemini_base_url || 'cleared'}` : ''}`);
       return J({ ok: true, ...(await getGoogleStatusSummary(env, u.origin)) });
     }
 
@@ -988,11 +999,18 @@ export async function handleMarketingRoutes(
     const rawSt = String(googleCfg.gemini_last_status || '');
     const rawErr = String(googleCfg.gemini_last_error || '');
     const stale503 = rawSt === 'high_demand' || (rawSt === 'error' && /\b503\b|unavailable|high demand|overloaded/i.test(rawErr));
+    const lastCheckedMs = googleCfg.gemini_last_checked_at ? Date.parse(googleCfg.gemini_last_checked_at.replace(' ', 'T') + '+07:00') : 0;
+    const regionMovedOrGw =
+      rawSt === 'location_unsupported' &&
+      ((runtimeColo && runtimeColo !== String(googleCfg.gemini_last_colo || '')) ||
+        !!(googleCfg.gemini_base_url || env.GEMINI_BASE_URL) ||
+        !lastCheckedMs ||
+        Date.now() - lastCheckedMs > 60_000);
     const shouldAutoVerify =
       !isAi &&
       !!env.GEMINI_API_KEY &&
-      (!rawSt || rawSt === 'unverified' || stale503) &&
-      (!googleCfg.gemini_last_checked_at || Date.now() - Date.parse(googleCfg.gemini_last_checked_at.replace(' ', 'T') + '+07:00') > 45_000);
+      (!rawSt || rawSt === 'unverified' || stale503 || regionMovedOrGw) &&
+      (!lastCheckedMs || Date.now() - lastCheckedMs > 45_000);
     if (shouldAutoVerify) {
       await verifyGeminiConnection(env, runtimeColo).catch(() => null);
       googleCfg = await getEffectiveGoogleConfig(env);
@@ -1012,15 +1030,31 @@ export async function handleMarketingRoutes(
     if (isAi) return bad('AI Token không được phép thay đổi cấu hình AI model', 403);
     await requirePerm('marketing.approve', 'marketing:draft');
     const b = await body(req);
-    const model = resolveGeminiModel(b.gemini_model || DEFAULT_GEMINI_MODEL);
-    await setMarketingConfigValues(db, {
-      gemini_model: model,
+    const updates: Record<string, string> = {
       gemini_last_status: '',
       gemini_last_error: '',
       gemini_last_checked_at: '',
-    });
-    await record(0, 0, 'marketing.config_update', `gemini_model=${model}`);
-    return J({ ok: true, gemini_model: model });
+    };
+    let model = '';
+    if (b.gemini_model !== undefined) {
+      model = resolveGeminiModel(b.gemini_model || DEFAULT_GEMINI_MODEL);
+      updates.gemini_model = model;
+    }
+    if (b.gemini_base_url !== undefined) {
+      const rawGw = s(b.gemini_base_url, 300).trim();
+      const cleanGw = rawGw ? normalizeGeminiBaseUrl(rawGw, false) : '';
+      if (rawGw && !cleanGw) {
+        return bad('Gemini Base URL / AI Gateway phải bắt đầu bằng https:// và trỏ tới tên miền công khai hợp lệ (không dùng localhost hoặc IP nội bộ).');
+      }
+      updates.gemini_base_url = cleanGw;
+    }
+    if (!model) {
+      const cfg = await getEffectiveGoogleConfig(env);
+      model = cfg.gemini_model;
+    }
+    await setMarketingConfigValues(db, updates);
+    await record(0, 0, 'marketing.config_update', `gemini_model=${model}${updates.gemini_base_url !== undefined ? `, gw=${updates.gemini_base_url || 'cleared'}` : ''}`);
+    return J({ ok: true, gemini_model: model, gemini_base_url: updates.gemini_base_url });
   }
 
   if (sub === '/marketing/gemini/test' && m === 'POST') {
@@ -1235,6 +1269,144 @@ export async function handleMarketingRoutes(
     return J({ ok: true, id: planId, plan, items, summary_counts: summarizeItems(items) }, 201);
   }
 
+  const repairIncompletePlanItems = async (plan: Row): Promise<number> => {
+    const planId = Number(plan.id);
+    const rawItems = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>()).results;
+    const candidates = rawItems.filter(
+      (it) =>
+        ['draft', 'pending_review'].includes(String(it.status)) &&
+        Number(it.approved_revision || 0) === 0 &&
+        Number(it.target_id || 0) === 0 &&
+        isIncompleteMarketingTitle(it.title)
+    );
+    if (!candidates.length) return 0;
+
+    const [cats, pcats, mediaRows, sheetRows] = await Promise.all([
+      db.prepare('SELECT id, name, slug FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
+      db.prepare('SELECT id, name, slug FROM post_categories ORDER BY sort,id').all<Row>(),
+      db
+        .prepare('SELECT url, filename, alt, caption, tags, keywords, usage_type, category_id, is_owner_photo FROM media ORDER BY COALESCE(is_owner_photo,1) DESC, id DESC LIMIT 120')
+        .all<Row>(),
+      db
+        .prepare("SELECT source_key, source_tab, source_row, product_json FROM marketing_sheet_products WHERE status='active' ORDER BY source_tab, source_row LIMIT 100")
+        .all<Row>(),
+    ]);
+    const sheetProducts: Row[] = sheetRows.results.map((r) => {
+      try {
+        return { ...JSON.parse(String(r.product_json || '{}')), source_key: r.source_key, source_tab: r.source_tab, source_row: r.source_row };
+      } catch {
+        return {};
+      }
+    });
+    const usedTitles = new Set(rawItems.filter((it) => !isIncompleteMarketingTitle(it.title)).map((it) => String(it.title).trim().toLowerCase()));
+    const usedSlugs = new Set(rawItems.map((it) => String(it.slug || '').trim()).filter(Boolean));
+    const skel = buildManual22Skeleton(
+      { weekKey: String(plan.week_key || getIsoWeekInfo().weekKey), startDate: String(plan.start_date || getIsoWeekInfo().startDate) },
+      cats.results,
+      pcats.results,
+      mediaRows.results,
+      sheetProducts
+    );
+    const byType = (t: string) => skel.filter((x) => x.item_type === t);
+    const cursors: Record<string, number> = { product: 0, post: 0, care_guide: 0, fanpage: 0 };
+    const stmts: ReturnType<D1Database['prepare']>[] = [];
+
+    for (const it of candidates) {
+      const pool = byType(String(it.item_type));
+      if (!pool.length) continue;
+      let tpl: Row | null = null;
+      for (let step = 0; step < pool.length; step++) {
+        const probe = pool[(cursors[String(it.item_type)] + step) % pool.length];
+        if (!usedTitles.has(String(probe.title || '').trim().toLowerCase())) {
+          tpl = probe;
+          cursors[String(it.item_type)] = (cursors[String(it.item_type)] + step + 1) % pool.length;
+          break;
+        }
+      }
+      if (!tpl) {
+        tpl = pool[cursors[String(it.item_type)] % pool.length];
+        cursors[String(it.item_type)]++;
+      }
+      const nextTitle = s(tpl.title, 200);
+      let nextSlug = it.item_type === 'fanpage' ? '' : slugify(String(tpl.slug || nextTitle));
+      if (nextSlug && usedSlugs.has(nextSlug)) nextSlug = `${nextSlug.slice(0, 88)}-${it.id}`;
+      if (nextSlug) usedSlugs.add(nextSlug);
+      usedTitles.add(nextTitle.toLowerCase());
+
+      const tplPayload = (tpl.payload && typeof tpl.payload === 'object' ? tpl.payload : {}) as Row;
+      const curPayload = parseJsonObj(it.payload_json);
+      const isSheetBacked = it.item_type === 'product' && tplPayload.source_sheet_approved === true;
+
+      if (isSheetBacked) {
+        const nextImg = normImg(tpl.image_url) || normImg(it.image_url);
+        const nextGal = typeof tpl.gallery_json === 'string' ? tpl.gallery_json : cleanImgArr(nextImg ? [nextImg] : []);
+        stmts.push(
+          db
+            .prepare(
+              `UPDATE marketing_items SET
+                title=?, slug=?, category_id=?, proposed_price=?, price_mode=?, price_approved=?, specs_verified=?,
+                verified_notes=?, primary_keyword=?, secondary_keywords=?, seo_title=?, seo_desc=?,
+                image_url=?, gallery_json=?, payload_json=?, updated_by=?, updated_at=CURRENT_TIMESTAMP
+              WHERE id=?`
+            )
+            .bind(
+              nextTitle,
+              nextSlug,
+              tpl.category_id ? n(tpl.category_id) : it.category_id,
+              n(tpl.proposed_price),
+              tpl.price_mode === 'fixed' ? 'fixed' : 'contact',
+              1,
+              1,
+              s(tpl.verified_notes, 500),
+              s(it.primary_keyword || tpl.primary_keyword, 120),
+              s(it.secondary_keywords || tpl.secondary_keywords, 300),
+              `${nextTitle} – T Flora`,
+              s(tpl.seo_desc || it.seo_desc, 300),
+              nextImg,
+              nextGal || it.gallery_json || '[]',
+              JSON.stringify({ ...curPayload, ...tplPayload }),
+              actorLabel,
+              it.id
+            )
+        );
+      } else {
+        const nextPayload = { ...tplPayload, ...curPayload };
+        if (it.item_type === 'product') {
+          if (!s(nextPayload.short_desc, 500) && tplPayload.short_desc) nextPayload.short_desc = tplPayload.short_desc;
+          if (!s(nextPayload.description, 8000) && tplPayload.description) nextPayload.description = tplPayload.description;
+          if (!s(nextPayload.flower_type, 250) && tplPayload.flower_type) nextPayload.flower_type = tplPayload.flower_type;
+          if (!s(nextPayload.color, 120) && tplPayload.color) nextPayload.color = tplPayload.color;
+          if (!s(nextPayload.size, 120) && tplPayload.size) nextPayload.size = tplPayload.size;
+          if (!s(nextPayload.occasion, 200) && tplPayload.occasion) nextPayload.occasion = tplPayload.occasion;
+        }
+        const nextSeoTitle = isIncompleteMarketingTitle(it.seo_title) || !s(it.seo_title, 120) ? `${nextTitle} – T Flora` : s(it.seo_title, 120);
+        stmts.push(
+          db
+            .prepare(
+              `UPDATE marketing_items SET
+                title=?, slug=?, seo_title=?, primary_keyword=?, secondary_keywords=?, payload_json=?, updated_by=?, updated_at=CURRENT_TIMESTAMP
+              WHERE id=?`
+            )
+            .bind(
+              nextTitle,
+              nextSlug,
+              nextSeoTitle,
+              s(it.primary_keyword || tpl.primary_keyword, 120),
+              s(it.secondary_keywords || tpl.secondary_keywords, 300),
+              JSON.stringify(nextPayload),
+              actorLabel,
+              it.id
+            )
+        );
+      }
+    }
+    if (stmts.length) {
+      await db.batch(stmts);
+      await logMarketing(db, planId, 0, actorLabel, 'plan.repair_placeholders', 'ok', `Đã tự động hoàn thiện ${stmts.length} tiêu đề mẫu chưa hoàn chỉnh`);
+    }
+    return stmts.length;
+  };
+
   // 4. Plan detail, edit, bulk approve, publish
   if ((mm = /^\/marketing\/plans\/(\d+)$/.exec(sub))) {
     const planId = +mm[1];
@@ -1243,6 +1415,7 @@ export async function handleMarketingRoutes(
 
     if (m === 'GET') {
       await requirePerm('marketing.read', 'marketing:read');
+      await repairIncompletePlanItems(plan).catch(() => 0);
       const [itemsRes, revsRes, logsRes] = await Promise.all([
         db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>(),
         db.prepare('SELECT id,plan_id,version,approved_by,approved_at,note FROM marketing_plan_revisions WHERE plan_id=? ORDER BY version DESC').bind(planId).all<Row>(),
@@ -1283,6 +1456,8 @@ export async function handleMarketingRoutes(
     const planId = +mm[1];
     const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(planId).first<Row>();
     if (!plan) return bad('Không tìm thấy kế hoạch Marketing', 404);
+
+    await repairIncompletePlanItems(plan).catch(() => 0);
 
     const b = (await req.json().catch(() => ({}))) as Row;
     // Strict opt-in ONLY: defaults to false so bulk approve NEVER blindly approves unverified fixed prices

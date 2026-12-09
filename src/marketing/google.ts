@@ -7,6 +7,7 @@ export interface EffectiveGoogleConfig {
   gsc_site_url: string;
   drive_folder_id: string;
   gemini_model: string;
+  gemini_base_url: string;
   gemini_last_checked_at: string;
   gemini_last_status: string;
   gemini_last_error: string;
@@ -42,6 +43,7 @@ const NON_SECRET_CONFIG_KEYS = [
   'google_drive_folder_id',
   'google_sheets_spreadsheet_id',
   'gemini_model',
+  'gemini_base_url',
   'gemini_last_checked_at',
   'gemini_last_status',
   'gemini_last_error',
@@ -101,6 +103,7 @@ export async function getEffectiveGoogleConfig(env: Env): Promise<EffectiveGoogl
   const gsc_site_url = pickVal('gsc_site_url', env.GSC_SITE_URL);
   const drive_folder_id = pickVal('google_drive_folder_id', env.GOOGLE_DRIVE_FOLDER_ID);
   const gemini_model = s(cfg.gemini_model, 80) || s(env.GEMINI_MODEL, 80) || 'gemini-4-hydrogen';
+  const gemini_base_url = s(cfg.gemini_base_url, 300) || s(env.GEMINI_BASE_URL, 300);
 
   const hasClient = !!(s(env.GOOGLE_CLIENT_ID, 250) && s(env.GOOGLE_CLIENT_SECRET, 250));
   const hasRefresh = !!s(env.GOOGLE_REFRESH_TOKEN, 1500);
@@ -130,6 +133,7 @@ export async function getEffectiveGoogleConfig(env: Env): Promise<EffectiveGoogl
     gsc_site_url,
     drive_folder_id,
     gemini_model,
+    gemini_base_url,
     gemini_last_checked_at: cfg.gemini_last_checked_at || '',
     gemini_last_status: cfg.gemini_last_status || '',
     gemini_last_error: cfg.gemini_last_error || '',
@@ -1053,6 +1057,7 @@ export async function getGoogleStatusSummary(env: Env, origin: string): Promise<
       sheets_last_sync_at: cfgMap.google_sheets_last_sync_at || '',
       sheets_product_count: Number(sheetCount?.c || 0),
       gemini_model: cfg.gemini_model,
+      gemini_base_url: cfg.gemini_base_url,
       disconnected: cfg.disconnected,
       auth_method: cfg.auth_method,
       has_oauth_credentials: cfg.has_oauth_credentials,

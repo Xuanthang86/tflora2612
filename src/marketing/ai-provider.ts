@@ -36,19 +36,48 @@ export interface AiGenerateResult {
   items?: Row[];
 }
 
-export function resolveGeminiBaseUrl(env: Env): string {
-  const raw = s(env.GEMINI_BASE_URL, 300).replace(/\/+$/, '');
-  if (!raw) return '';
-  if (/^https:\/\/[^\s]+$/i.test(raw) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s]*)?$/i.test(raw)) {
-    return raw;
+function isPrivateOrLocalHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  if (h === '::1' || h === '::' || /^fe80:/i.test(h) || /^f[cd][0-9a-f]{2}:/i.test(h)) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) {
+    const parts = h.split('.').map(Number);
+    if (parts[0] === 0 || parts[0] === 10 || parts[0] === 127) return true;
+    if (parts[0] === 169 && parts[1] === 254) return true;
+    if (parts[0] === 192 && parts[1] === 168) return true;
+    if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
   }
-  return '';
+  return false;
 }
 
-function getGenAiClient(env: Env): { ai: GoogleGenAI; baseUrl: string } | null {
+export function normalizeGeminiBaseUrl(rawInput: unknown, allowLocal = false): string {
+  const raw = s(rawInput, 300).trim().replace(/\/+$/, '');
+  if (!raw) return '';
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return '';
+  }
+  if (parsed.username || parsed.password) return '';
+  const proto = parsed.protocol.toLowerCase();
+  const localHttp = allowLocal && proto === 'http:' && /^(127\.0\.0\.1|localhost)$/i.test(parsed.hostname);
+  if (proto !== 'https:' && !localHttp) return '';
+  if (!localHttp && isPrivateOrLocalHost(parsed.hostname)) return '';
+  const cleanPath = parsed.pathname.replace(/\/+$/, '').replace(/\/v1(beta)?$/i, '');
+  return `${parsed.origin}${cleanPath}`;
+}
+
+export function resolveGeminiBaseUrl(env: Env, dbBaseUrl = ''): string {
+  const fromDb = normalizeGeminiBaseUrl(dbBaseUrl, false);
+  if (fromDb) return fromDb;
+  return normalizeGeminiBaseUrl(env.GEMINI_BASE_URL, true);
+}
+
+function getGenAiClient(env: Env, dbBaseUrl = ''): { ai: GoogleGenAI; baseUrl: string } | null {
   const key = s(env.GEMINI_API_KEY, 250);
   if (!key) return null;
-  const baseUrl = resolveGeminiBaseUrl(env);
+  const baseUrl = resolveGeminiBaseUrl(env, dbBaseUrl);
   const headers: Record<string, string> = { 'User-Agent': 'aistudio-build' };
   const aigToken = s(env.CF_AIG_TOKEN, 400);
   if (aigToken && baseUrl) {
@@ -65,9 +94,17 @@ function getGenAiClient(env: Env): { ai: GoogleGenAI; baseUrl: string } | null {
   };
 }
 
-export async function getConfiguredGeminiModel(env: Env): Promise<string> {
+export async function getConfiguredGeminiMeta(env: Env): Promise<{ model: string; baseUrl: string }> {
   const cfg = await readMarketingConfigMap(env.DB);
-  return resolveGeminiModel(cfg.gemini_model || env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL);
+  return {
+    model: resolveGeminiModel(cfg.gemini_model || env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL),
+    baseUrl: s(cfg.gemini_base_url, 300),
+  };
+}
+
+export async function getConfiguredGeminiModel(env: Env): Promise<string> {
+  const meta = await getConfiguredGeminiMeta(env);
+  return meta.model;
 }
 
 export async function recordGeminiHealth(
@@ -191,8 +228,8 @@ function classifyGeminiErr(
 }
 
 export async function verifyGeminiConnection(env: Env, runtimeColo = ''): Promise<Row> {
-  const model = await getConfiguredGeminiModel(env);
-  const client = getGenAiClient(env);
+  const { model, baseUrl: dbBaseUrl } = await getConfiguredGeminiMeta(env);
+  const client = getGenAiClient(env, dbBaseUrl);
   const checkedAt = nowVN();
   if (!client) {
     const err =
@@ -254,8 +291,8 @@ export async function generateWeekly22PlanWithGemini(
   focusNote = '',
   runtimeColo = ''
 ): Promise<AiGenerateResult> {
-  const model = await getConfiguredGeminiModel(env);
-  const client = getGenAiClient(env);
+  const { model, baseUrl: dbBaseUrl } = await getConfiguredGeminiMeta(env);
+  const client = getGenAiClient(env, dbBaseUrl);
   if (!client) {
     const err =
       'Chưa cấu hình GEMINI_API_KEY trong Secrets của Cloudflare Worker hoặc file .env trên server. Hệ thống không tự giả lập nội dung AI khi thiếu khóa thật.';
@@ -816,8 +853,8 @@ export async function generateMonthlyReportWithGemini(
   reportPayload: Row,
   runtimeColo = ''
 ): Promise<{ ok: boolean; model?: string; ai_summary?: string; next_month_plan?: Row; error?: string }> {
-  const model = await getConfiguredGeminiModel(env);
-  const client = getGenAiClient(env);
+  const { model, baseUrl: dbBaseUrl } = await getConfiguredGeminiMeta(env);
+  const client = getGenAiClient(env, dbBaseUrl);
   if (!client) {
     const err = 'Chưa cấu hình GEMINI_API_KEY trên server nên chưa thể sinh phân tích AI cho báo cáo tháng.';
     await recordGeminiHealth(env, { status: 'not_configured', error: err, colo: runtimeColo });
