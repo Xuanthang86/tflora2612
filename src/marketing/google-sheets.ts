@@ -1,3 +1,4 @@
+import { extractDriveFileId, fetchGoogleDriveImageBytes } from '../drive';
 import type { Env, Row } from '../types';
 import { shaBytes, s, nowVN } from '../utils';
 import { getEffectiveGoogleConfig, getGoogleAccessToken } from './google';
@@ -24,8 +25,7 @@ function parsePrice(raw: string): number {
 function driveFileId(raw: string): string {
   const value = String(raw || '').trim();
   if (/^[A-Za-z0-9_-]{20,}$/.test(value)) return value;
-  const m = /(?:drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^#]*id=|thumbnail\?id=)|docs\.google\.com\/uc\?[^#]*id=)([A-Za-z0-9_-]{10,})/.exec(value);
-  return m?.[1] || '';
+  return extractDriveFileId(value);
 }
 function normalizeRow(tab: string, rowNumber: number, raw: Row): Row {
   const name = cell(raw, ['Tên sản phẩm','Tên','Sản phẩm','Product name','Name','Title']);
@@ -172,20 +172,30 @@ async function resolveImage(env: Env, rawUrl: string, token: string, sourceKey: 
   if (/^https:\/\/ik\.imagekit\.io\//i.test(original)) return { url: original, warning: '' };
   let bytes: Uint8Array;
   let mime = '';
+  const fileId = driveFileId(original);
   try {
-    const fileId = driveFileId(original);
-    const response = fileId
-      ? await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) })
-      : await fetchPublicImage(original);
-    mime = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
-    if (!response.ok || !mime.startsWith('image/')) return { url: '', warning: `Không tải được ảnh hoặc URL không phải ảnh (HTTP ${response.status}).` };
-    const buf = await response.arrayBuffer();
-    if (buf.byteLength < 1 || buf.byteLength > MAX_IMAGE_BYTES) return { url: '', warning: 'Ảnh rỗng hoặc vượt quá giới hạn 5MB.' };
-    bytes = new Uint8Array(buf);
+    if (fileId) {
+      const drv = await fetchGoogleDriveImageBytes(fileId, token);
+      if (!drv.ok || !drv.bytes || !drv.mime) {
+        return { url: '', warning: drv.error || `Không tải được ảnh Google Drive (HTTP ${drv.status}).` };
+      }
+      if (!env.IMAGEKIT_PRIVATE_KEY) {
+        return { url: `/api/media/gdrive?id=${encodeURIComponent(fileId)}`, warning: '' };
+      }
+      bytes = drv.bytes;
+      mime = drv.mime;
+    } else {
+      const response = await fetchPublicImage(original);
+      mime = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
+      if (!response.ok || !mime.startsWith('image/')) return { url: '', warning: `Không tải được ảnh hoặc URL không phải ảnh (HTTP ${response.status}).` };
+      const buf = await response.arrayBuffer();
+      if (buf.byteLength < 1 || buf.byteLength > MAX_IMAGE_BYTES) return { url: '', warning: 'Ảnh rỗng hoặc vượt quá giới hạn 5MB.' };
+      bytes = new Uint8Array(buf);
+    }
   } catch (err) {
     return { url: '', warning: err instanceof Error ? err.message : 'Không thể tải ảnh.' };
   }
-  if (!env.IMAGEKIT_PRIVATE_KEY) return { url: '', warning: 'Chưa cấu hình IMAGEKIT_PRIVATE_KEY; không thể chuyển ảnh riêng tư từ Drive sang thư viện ảnh công khai.' };
+  if (!env.IMAGEKIT_PRIVATE_KEY) return { url: original, warning: '' };
   try {
     const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : mime.includes('gif') ? 'gif' : 'jpg';
     const copy = new Uint8Array(bytes.length);

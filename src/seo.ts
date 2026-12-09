@@ -1,5 +1,5 @@
 import type { Env, Row } from './types';
-import { extSocialUrl, getHomePayload, isAdminPreview, nowVN, sanitizePostContent } from './utils';
+import { extSocialUrl, getHomePayload, isAdminPreview, normImg, nowVN, sanitizePostContent } from './utils';
 
 const E = (t: unknown) =>
   String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -42,7 +42,10 @@ const crumb = (a: [string, string][]) => ({
   itemListElement: a.map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })),
 });
 
-const absUrl = (o: string, img?: string) => (!img ? '' : img.startsWith('/') ? o + img : img);
+const absUrl = (o: string, img?: string) => {
+  const nImg = normImg(img || '');
+  return !nImg ? '' : nImg.startsWith('/') ? o + nImg : nImg;
+};
 
 const toIso = (dt?: unknown): string | undefined => {
   const v = String(dt ?? '').trim();
@@ -163,7 +166,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
           .all<Row>(),
     pv
       ? Promise.resolve({ results: [] as Row[] })
-      : db.prepare("SELECT name FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 12").all<Row>(),
+      : db.prepare("SELECT name FROM products WHERE visible=1 AND COALESCE(TRIM(deleted_at),'')='' ORDER BY id DESC LIMIT 12").all<Row>(),
   ]);
   const st = Object.fromEntries(stRes.results.map((x) => [x.k, x.v]));
   const brand = st.brand || 'T Flora';
@@ -184,7 +187,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
       ? null
       : {
           settings: st,
-          categories: catsRes.results,
+          categories: catsRes.results.map((c) => ({ ...c, image: normImg(c.image) })),
           prod_hints: hintsRes.results.map((x) => x.name).filter(Boolean),
         },
   };
@@ -192,7 +195,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
   if (P[0] === 'p' && P[1]) {
     const r = await db
       .prepare(
-        `SELECT p.*,c.name category_name,c.slug category_slug,c.id category_row_id FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.slug=? AND COALESCE(p.deleted_at,'')='' ${pv ? '' : 'AND p.visible=1'}`
+        `SELECT p.*,c.name category_name,c.slug category_slug,c.id category_row_id FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.slug=? AND COALESCE(TRIM(p.deleted_at),'')='' ${pv ? '' : 'AND p.visible=1'}`
       )
       .bind(P[1])
       .first<Row>();
@@ -265,7 +268,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
   if (P[0] === 'bai-viet' && P[1]) {
     const r = await db
       .prepare(
-        `SELECT p.*,c.name category_name,c.slug category_slug FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE p.slug=? AND COALESCE(p.deleted_at,'')='' ${
+        `SELECT p.*,c.name category_name,c.slug category_slug FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE p.slug=? AND COALESCE(TRIM(p.deleted_at),'')='' ${
           pv ? '' : "AND p.status='published' AND (COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)"
         }`
       )
@@ -346,12 +349,12 @@ export async function seoData(req: Request, env: Env, u: URL) {
       }
     );
     const ps = (
-      await db.prepare("SELECT name,slug FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 12").all<Row>()
+      await db.prepare("SELECT name,slug FROM products WHERE visible=1 AND COALESCE(TRIM(deleted_at),'')='' ORDER BY id DESC LIMIT 12").all<Row>()
     ).results;
     const po = (
       await db
         .prepare(
-          `SELECT title,slug FROM posts WHERE status='published' AND COALESCE(deleted_at,'')='' AND (COALESCE(published_at,'')='' OR REPLACE(published_at,'T',' ')<=?) ORDER BY id DESC LIMIT 6`
+          `SELECT title,slug FROM posts WHERE status='published' AND COALESCE(TRIM(deleted_at),'')='' AND (COALESCE(published_at,'')='' OR REPLACE(published_at,'T',' ')<=?) ORDER BY id DESC LIMIT 6`
         )
         .bind(now)
         .all<Row>()
@@ -373,7 +376,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
     if (cat.image && !String(cat.image).startsWith('data:')) d.image = absUrl(o, cat.image) || d.image;
     const ps = (
       await db
-        .prepare("SELECT name,slug,image FROM products WHERE category_id=? AND visible=1 AND COALESCE(deleted_at,'')='' ORDER BY is_new DESC, featured DESC, id DESC LIMIT 15")
+        .prepare("SELECT name,slug,image FROM products WHERE category_id=? AND visible=1 AND COALESCE(TRIM(deleted_at),'')='' ORDER BY is_new DESC, featured DESC, id DESC LIMIT 15")
         .bind(cat.id)
         .all<Row>()
     ).results;
@@ -465,7 +468,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
       ])
     );
     const ps = (
-      await db.prepare("SELECT name,slug FROM products WHERE visible=1 AND COALESCE(deleted_at,'')='' ORDER BY id DESC LIMIT 15").all<Row>()
+      await db.prepare("SELECT name,slug FROM products WHERE visible=1 AND COALESCE(TRIM(deleted_at),'')='' ORDER BY id DESC LIMIT 15").all<Row>()
     ).results;
     d.body = `<h1>${E(d.title)}</h1><ul>${catsRes.results
       .map((c) => `<li><a href="/danh-muc/${E(c.slug)}">${E(c.name)}</a></li>`)
@@ -640,7 +643,7 @@ export async function sitemap(env: Env, u: URL) {
   const db = env.DB;
   const now = nowVN();
   const [ps, po, cats, postCats] = await Promise.all([
-    db.prepare("SELECT name,slug,image,created_at FROM products WHERE visible=1 AND COALESCE(deleted_at,'')=''").all<Row>(),
+    db.prepare("SELECT name,slug,image,created_at FROM products WHERE visible=1 AND COALESCE(TRIM(deleted_at),'')=''").all<Row>(),
     db
       .prepare(
         `SELECT title,slug,image,COALESCE(NULLIF(published_at,''),created_at) d FROM posts WHERE status='published' AND COALESCE(deleted_at,'')='' AND (COALESCE(published_at,'')='' OR REPLACE(published_at,'T',' ')<=?)`

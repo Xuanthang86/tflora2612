@@ -1,3 +1,5 @@
+import { fetchGoogleDriveImageBytes } from './src/drive';
+import { getEffectiveGoogleConfig, getGoogleAccessToken } from './src/marketing/google';
 import { handleMarketingRoutes, runMarketingCron } from './src/marketing/routes';
 import { buildOpenApiSpec } from './src/openapi';
 import { AI_SCOPES, hasPerm, isPermAllowedForRole, normalizeRole, PERM_CATALOG, resolveUserPerms, ROLE_DEFAULTS, ROLE_LEVEL, ROLE_META } from './src/rbac';
@@ -40,6 +42,7 @@ import {
   pbkdf2,
   PF,
   promos,
+  purgeExpiredTrashedProducts,
   rnd,
   s,
   sha,
@@ -70,6 +73,37 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
   // =========================================================================
   // 1. PUBLIC STOREFRONT API
   // =========================================================================
+  if (m === 'GET' && p === '/api/media/gdrive') {
+    const fileId = s(u.searchParams.get('id'), 120).trim();
+    let res = await fetchGoogleDriveImageBytes(fileId);
+    if (!res.ok && res.status !== 400) {
+      try {
+        const cfg = await getEffectiveGoogleConfig(env);
+        if (cfg && cfg.auth_method && cfg.auth_method !== 'unconfigured') {
+          const tok = await getGoogleAccessToken(env, cfg, 'drive');
+          if (tok.ok && tok.access_token) res = await fetchGoogleDriveImageBytes(fileId, tok.access_token);
+        }
+      } catch {}
+    }
+    if (!res.ok || !res.bytes || !res.mime) {
+      return new Response(res.error || 'Không tìm thấy ảnh Google Drive', {
+        status: res.status || 404,
+        headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+      });
+    }
+    const bodyBytes = new Uint8Array(res.bytes.byteLength);
+    bodyBytes.set(res.bytes);
+    return new Response(bodyBytes, {
+      status: 200,
+      headers: {
+        'content-type': res.mime,
+        'cache-control': 'public, max-age=86400, stale-while-revalidate=604800',
+        'x-content-type-options': 'nosniff',
+        'access-control-allow-origin': '*',
+      },
+    });
+  }
+
   if (m === 'GET' && p === '/api/settings') {
     const r = await db.prepare('SELECT k,v FROM settings').all<Row>();
     return J(Object.fromEntries(r.results.map((x) => [x.k, x.v])));
@@ -80,8 +114,8 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       (
         await db
           .prepare('SELECT id,name,slug,parent_id,description,image,seo_title,seo_desc,seo_content,seo_keywords FROM categories WHERE visible=1 ORDER BY sort,id')
-          .all()
-      ).results
+          .all<Row>()
+      ).results.map((c) => ({ ...c, image: normImg(c.image) }))
     );
   }
 
@@ -93,7 +127,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
   if (m === 'GET' && p === '/api/products') {
     const q = u.searchParams;
     const pv = await isAdminPreview(req, env, u);
-    const w = pv ? ["COALESCE(deleted_at,'')=''"] : ['visible=1', "COALESCE(deleted_at,'')=''"];
+    const w = pv ? ["COALESCE(TRIM(deleted_at),'')=''"] : ['visible=1', "COALESCE(TRIM(deleted_at),'')=''"];
     const a: unknown[] = [];
     const E = 'COALESCE(NULLIF(sale_price,0),price)';
     const defaultOrd = 'is_new DESC,(SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) DESC,id DESC';
@@ -101,7 +135,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const bestIds = await getBestSellerIdSet(db, 2);
     const markBest = (row: Row): Row => {
       const isBest = bestIds.has(Number(row.id)) ? 1 : 0;
-      return { ...row, is_best: isBest, is_new: isBest ? 0 : row.is_new };
+      return { ...row, image: normImg(row.image), is_best: isBest, is_new: isBest ? 0 : row.is_new };
     };
 
     if (q.get('grouped') === '1' && !q.get('cat') && !q.get('q') && !q.get('mode') && !q.get('sort') && !q.get('slug') && !q.get('id')) {
@@ -129,7 +163,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         byCatMap[k].push(markBest(item));
       }
       const nonEmptyGroups = cats
-        .map((c) => ({ category: c, items: byCatMap[String(c.id)] || [] }))
+        .map((c) => ({ category: { ...c, image: normImg(c.image) }, items: byCatMap[String(c.id)] || [] }))
         .filter((g) => g.items.length > 0);
       const groupsTotal = nonEmptyGroups.length;
       const totalPages = Math.max(1, Math.ceil(groupsTotal / rowsPerPage));
@@ -337,7 +371,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     if (q.get('slug') && items[0]) {
       items[0].images = (
         await db.prepare('SELECT url FROM product_images WHERE product_id=? ORDER BY sort,id').bind(items[0].id).all<Row>()
-      ).results.map((x) => x.url);
+      ).results.map((x) => normImg(x.url));
     }
     const startIdx = items.length ? (pg - 1) * lim + 1 : 0;
     const endIdx = (pg - 1) * lim + items.length;
@@ -1062,10 +1096,10 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
   }
 
   if (m === 'GET' && p === '/api/banners') {
-    return J((await db.prepare('SELECT * FROM banners WHERE active=1 ORDER BY sort,id').all()).results);
+    return J((await db.prepare('SELECT * FROM banners WHERE active=1 ORDER BY sort,id').all<Row>()).results.map((x) => ({ ...x, image: normImg(x.image, true) })));
   }
   if (m === 'GET' && p === '/api/partners') {
-    return J((await db.prepare('SELECT * FROM partners WHERE active=1 ORDER BY sort,id').all()).results);
+    return J((await db.prepare('SELECT * FROM partners WHERE active=1 ORDER BY sort,id').all<Row>()).results.map((x) => ({ ...x, logo: normImg(x.logo, true) })));
   }
   if (m === 'GET' && p === '/api/post-categories') {
     return J((await db.prepare('SELECT id,name,slug FROM post_categories WHERE active=1 ORDER BY sort,id').all()).results);
@@ -1081,8 +1115,8 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const pv = await isAdminPreview(req, env, u);
     const now = nowVN();
     const w = pv
-      ? ["COALESCE(p.deleted_at,'')=''"]
-      : ["COALESCE(p.deleted_at,'')=''", "p.status='published'", "(COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)"];
+      ? ["COALESCE(TRIM(p.deleted_at),'')=''"]
+      : ["COALESCE(TRIM(p.deleted_at),'')=''", "p.status='published'", "(COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)"];
     const a: unknown[] = pv ? [] : [now];
     if (q.get('cat')) {
       w.push('c.slug=?');
@@ -1105,7 +1139,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     ]);
     const total = Number(cntRow?.c || 0);
     const totalPages = Math.max(1, Math.ceil(total / lim));
-    const items = r.results;
+    const items = r.results.map((x) => ({ ...x, image: normImg(x.image) }));
     const startIdx = items.length ? (pg - 1) * lim + 1 : 0;
     const endIdx = (pg - 1) * lim + items.length;
     return J({
@@ -1125,13 +1159,13 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const now = nowVN();
     const r = await db
       .prepare(
-        `SELECT p.*,COALESCE(NULLIF(p.published_at,''),p.created_at) published_at,c.name category FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE p.slug=? AND COALESCE(p.deleted_at,'')='' ${
+        `SELECT p.*,COALESCE(NULLIF(p.published_at,''),p.created_at) published_at,c.name category FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE p.slug=? AND COALESCE(TRIM(p.deleted_at),'')='' ${
           pv ? '' : "AND p.status='published' AND (COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)"
         }`
       )
       .bind(...(pv ? [mm[1]] : [mm[1], now]))
-      .first();
-    return r ? J(r) : bad('Không tìm thấy bài viết', 404);
+      .first<Row>();
+    return r ? J({ ...r, image: normImg(r.image) }) : bad('Không tìm thấy bài viết', 404);
   }
 
   if (m === 'POST' && p === '/api/track') {
@@ -1924,6 +1958,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const us = await auth(req, env, 'products.create');
     const b = await body(req);
     const rows = Array.isArray(b.rows) ? b.rows.slice(0, 500) : [];
+    await purgeExpiredTrashedProducts(db).catch(() => 0);
     const [catsRes, existingProdsRes] = await Promise.all([
       db.prepare('SELECT id,name,slug FROM categories').all<Row>(),
       db.prepare('SELECT code,slug FROM products').all<Row>(),
@@ -1932,11 +1967,13 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const usedCodes = new Set(existingProdsRes.results.map((x) => String(x.code || '').trim().toUpperCase()).filter(Boolean));
     const usedSlugs = new Set(existingProdsRes.results.map((x) => String(x.slug || '').trim().toLowerCase()).filter(Boolean));
     let ok = 0;
+    const createdItems: Array<{ code: string; name: string; category: string }> = [];
     const errors: string[] = [];
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       try {
-        const catNorm = norm(s(r.category));
+        const rawCat = s(r.category, 120);
+        const catNorm = norm(rawCat);
         const catKey = catNorm.replace(/[^a-z0-9]+/g, ' ').trim();
         const c =
           cats.find((x) => norm(String(x.name || '')) === catNorm || norm(String(x.slug || '')) === catNorm) ||
@@ -1947,7 +1984,10 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
                   norm(String(x.slug || '')).replace(/[^a-z0-9]+/g, ' ').trim() === catKey
               )
             : undefined);
-        const catPrefix = getCategoryCodePrefix(c ? c.name || c.slug : s(r.category));
+        if (rawCat && !c) {
+          throw bad(`Danh mục "${rawCat}" chưa khớp danh mục nào trên website`, 400);
+        }
+        const catPrefix = getCategoryCodePrefix(c ? c.name || c.slug : rawCat);
         const rawName = s(r.name, 200);
         let prodCode = s(r.code, 40).trim();
         if (!prodCode && rawName) {
@@ -2001,13 +2041,14 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         if (o.image && res.meta?.last_row_id) {
           await db.prepare('INSERT INTO product_images(product_id,url,sort,alt) VALUES(?,?,1,?)').bind(res.meta.last_row_id, o.image, o.name).run();
         }
+        createdItems.push({ code: o.code, name: o.name, category: String(c?.name || rawCat || '') });
         ok++;
       } catch (e) {
         errors.push(`Dòng ${i + 2}: ` + (e instanceof Response ? ((await e.json()) as Row).error : 'Mã hoặc slug đã tồn tại'));
       }
     }
     await log(env, us, 'product.bulk', String(ok));
-    return J({ created: ok, errors: errors.slice(0, 30) });
+    return J({ created: ok, created_items: createdItems, errors: errors.slice(0, 30) });
   }
 
   if (p === '/api/admin/orders' && m === 'GET') {

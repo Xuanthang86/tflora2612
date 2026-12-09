@@ -21,6 +21,7 @@ import {
   parseSpecs,
   PF,
   PO,
+  purgeExpiredTrashedProducts,
   s,
   slugify,
 } from './utils';
@@ -29,8 +30,8 @@ async function listProductsQuery(db: D1Database, q: URLSearchParams, includeHidd
   const w: string[] = [];
   const a: unknown[] = [];
   const delMode = q.get('deleted');
-  if (delMode === '1' || delMode === 'only') w.push("COALESCE(deleted_at,'')!=''");
-  else if (delMode !== 'all') w.push("COALESCE(deleted_at,'')=''");
+  if (delMode === '1' || delMode === 'only') w.push("COALESCE(TRIM(deleted_at),'')!=''");
+  else if (delMode !== 'all') w.push("COALESCE(TRIM(deleted_at),'')=''");
 
   if (!includeHidden) w.push('visible=1');
   if (q.get('category_id') || q.get('cat')) {
@@ -68,8 +69,8 @@ async function listPostsQuery(db: D1Database, q: URLSearchParams) {
   const w: string[] = [];
   const a: unknown[] = [];
   const delMode = q.get('deleted');
-  if (delMode === '1' || delMode === 'only') w.push("COALESCE(deleted_at,'')!=''");
-  else if (delMode !== 'all') w.push("COALESCE(deleted_at,'')=''");
+  if (delMode === '1' || delMode === 'only') w.push("COALESCE(TRIM(deleted_at),'')!=''");
+  else if (delMode !== 'all') w.push("COALESCE(TRIM(deleted_at),'')=''");
 
   if (q.get('status') === 'draft' || q.get('status') === 'published') {
     w.push('status=?');
@@ -99,7 +100,7 @@ async function listPostsQuery(db: D1Database, q: URLSearchParams) {
       )
       .bind(...a, lim, (pg - 1) * lim)
       .all<Row>()
-  ).results;
+  ).results.map((x) => ({ ...x, image: normImg(x.image) }));
   return { items, total, page: pg, limit: lim };
 }
 
@@ -191,6 +192,10 @@ export async function handleResourceRoutes(
   if (sub === '/products') {
     if (m === 'GET') {
       await requirePerm('products.read', 'products:read');
+      const purged = await purgeExpiredTrashedProducts(db).catch(() => 0);
+      if (purged > 0 && !isAi) {
+        await record('product.trash_auto_purge', `auto_30d=${purged}`).catch(() => {});
+      }
       const hasPagingOrFilter =
         u.searchParams.has('page') ||
         u.searchParams.has('paginated') ||
@@ -202,7 +207,7 @@ export async function handleResourceRoutes(
         u.searchParams.has('price_mode') ||
         u.searchParams.has('deleted');
       if (!isAi && !hasPagingOrFilter) {
-        return J((await db.prepare("SELECT * FROM products WHERE COALESCE(deleted_at,'')='' ORDER BY id DESC").all<Row>()).results.map(hydrateProduct));
+        return J((await db.prepare("SELECT * FROM products WHERE COALESCE(TRIM(deleted_at),'')='' ORDER BY id DESC").all<Row>()).results.map(hydrateProduct));
       }
       return J(await listProductsQuery(db, u.searchParams, true));
     }
@@ -257,7 +262,7 @@ export async function handleResourceRoutes(
       }
       const scope = s(b.scope, 20) || (isHard ? 'trash' : 'active');
       if (isHard) {
-        const whereSql = scope === 'all' ? '' : scope === 'active' ? "WHERE COALESCE(deleted_at,'')=''" : "WHERE COALESCE(deleted_at,'')!=''";
+        const whereSql = scope === 'all' ? '' : scope === 'active' ? "WHERE COALESCE(TRIM(deleted_at),'')=''" : "WHERE COALESCE(TRIM(deleted_at),'')!=''";
         const targetRows = (await db.prepare(`SELECT id FROM products ${whereSql}`).all<{ id: number }>()).results;
         const targetIds = targetRows.map((r) => Number(r.id)).filter((id) => id > 0);
         if (!targetIds.length) return J({ ok: true, count: 0, skipped_with_orders: 0 });
@@ -270,8 +275,10 @@ export async function handleResourceRoutes(
         let deletedCount = 0;
         for (let i = 0; i < deletable.length; i += 80) {
           const chunk = deletable.slice(i, i + 80);
+          const ph = chunk.map(() => '?').join(',');
+          await db.prepare(`DELETE FROM product_images WHERE product_id IN (${ph})`).bind(...chunk).run().catch(() => {});
           const res = await db
-            .prepare(`DELETE FROM products WHERE id IN (${chunk.map(() => '?').join(',')})`)
+            .prepare(`DELETE FROM products WHERE id IN (${ph})`)
             .bind(...chunk)
             .run();
           deletedCount += Number(res.meta?.changes || 0);
@@ -281,7 +288,7 @@ export async function handleResourceRoutes(
       }
 
       const res = await db
-        .prepare("UPDATE products SET deleted_at=?, visible=0, status='hidden' WHERE COALESCE(deleted_at,'')=''")
+        .prepare("UPDATE products SET deleted_at=?, visible=0, status='hidden' WHERE COALESCE(TRIM(deleted_at),'')=''")
         .bind(nowVN())
         .run();
       const count = Number(res.meta?.changes || 0);
@@ -309,8 +316,10 @@ export async function handleResourceRoutes(
         const deletable = chunk.filter((id) => !refSet.has(id));
         skipped += chunk.length - deletable.length;
         if (deletable.length) {
+          const ph = deletable.map(() => '?').join(',');
+          await db.prepare(`DELETE FROM product_images WHERE product_id IN (${ph})`).bind(...deletable).run().catch(() => {});
           const res = await db
-            .prepare(`DELETE FROM products WHERE id IN (${deletable.map(() => '?').join(',')})`)
+            .prepare(`DELETE FROM products WHERE id IN (${ph})`)
             .bind(...deletable)
             .run();
           deletedCount += Number(res.meta?.changes || 0);
@@ -325,7 +334,7 @@ export async function handleResourceRoutes(
     for (let i = 0; i < ids.length; i += 80) {
       const chunk = ids.slice(i, i + 80);
       const res = await db
-        .prepare(`UPDATE products SET deleted_at=?, visible=0, status='hidden' WHERE id IN (${chunk.map(() => '?').join(',')}) AND COALESCE(deleted_at,'')=''`)
+        .prepare(`UPDATE products SET deleted_at=?, visible=0, status='hidden' WHERE id IN (${chunk.map(() => '?').join(',')}) AND COALESCE(TRIM(deleted_at),'')=''`)
         .bind(stamp, ...chunk)
         .run();
       count += Number(res.meta?.changes || 0);
@@ -340,7 +349,7 @@ export async function handleResourceRoutes(
     if (b.all) {
       if (b.confirm_all !== true) return bad('Thao tác khôi phục toàn bộ yêu cầu xác nhận đầy đủ', 400);
       const res = await db
-        .prepare("UPDATE products SET deleted_at='', visible=1, status='selling' WHERE COALESCE(deleted_at,'')!=''")
+        .prepare("UPDATE products SET deleted_at='', visible=1, status='selling' WHERE COALESCE(TRIM(deleted_at),'')!=''")
         .run();
       const count = Number(res.meta?.changes || 0);
       await record('product.bulk_restore', `all=1,count=${count}`);
@@ -354,7 +363,7 @@ export async function handleResourceRoutes(
     for (let i = 0; i < ids.length; i += 80) {
       const chunk = ids.slice(i, i + 80);
       const res = await db
-        .prepare(`UPDATE products SET deleted_at='', visible=1, status='selling' WHERE id IN (${chunk.map(() => '?').join(',')}) AND COALESCE(deleted_at,'')!=''`)
+        .prepare(`UPDATE products SET deleted_at='', visible=1, status='selling' WHERE id IN (${chunk.map(() => '?').join(',')}) AND COALESCE(TRIM(deleted_at),'')!=''`)
         .bind(...chunk)
         .run();
       count += Number(res.meta?.changes || 0);

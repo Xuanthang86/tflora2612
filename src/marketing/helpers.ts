@@ -3,6 +3,20 @@ import { cleanImgArr, cleanTags, isImgUrl, n, norm, normImg, s, slugify, vnParts
 
 export const ITEM_TYPES = ['product', 'post', 'care_guide', 'fanpage'] as const;
 export type MarketingItemType = (typeof ITEM_TYPES)[number];
+export type MarketingPlanScope = 'all' | MarketingItemType;
+export const MARKETING_PLAN_SCOPES: readonly MarketingPlanScope[] = ['all', 'product', 'post', 'care_guide', 'fanpage'];
+
+export function normalizeMarketingScope(raw?: unknown): MarketingPlanScope {
+  const val = s(raw, 30).toLowerCase() as MarketingPlanScope;
+  return (MARKETING_PLAN_SCOPES as readonly string[]).includes(val) ? val : 'all';
+}
+
+export function cleanSchedTimestamp(raw: unknown, fallbackDate: string, fallbackTime = '09:00'): string {
+  const txt = s(raw, 30).replace('T', ' ').trim();
+  const m = /^(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?/.exec(txt);
+  if (m) return `${m[1]} ${m[2] || fallbackTime}`;
+  return `${fallbackDate.slice(0, 10)} ${fallbackTime}`;
+}
 
 export const MARKETING_STATUSES = ['draft', 'pending_review', 'approved', 'scheduled', 'published', 'failed'] as const;
 export type MarketingStatus = (typeof MARKETING_STATUSES)[number];
@@ -122,17 +136,146 @@ export function parseJsonArr(raw: unknown): string[] {
 }
 
 const EXCLUDED_MARKETING_MEDIA_ROLES = new Set(['banner', 'brand_logo', 'partner_logo', 'cover']);
-const EXCLUDED_MARKETING_MEDIA_TEXT = /\\b(banner|cover|logo|partner|doi tac|thuong hieu|brand|header|footer)\\b/i;
+const EXCLUDED_MARKETING_MEDIA_TEXT = /\b(banner|cover|logo|partner|doi tac|thuong hieu|brand|header|footer)\b/i;
 
 /** Only real shop/product imagery may be selected for marketing content. */
 export function isMarketingMediaEligible(media: Row): boolean {
   if (!media || !media.url || Number(media.is_owner_photo ?? 1) !== 1) return false;
+  const normalizedUrl = normImg(media.url);
+  if (!normalizedUrl || !isImgUrl(normalizedUrl)) return false;
   const role = s(media.usage_type, 40).toLowerCase();
   if (EXCLUDED_MARKETING_MEDIA_ROLES.has(role)) return false;
   const descriptive = [media.filename, media.alt, media.caption, media.tags, media.keywords]
     .map((v) => norm(String(v || '')))
     .join(' ');
   return !EXCLUDED_MARKETING_MEDIA_TEXT.test(descriptive);
+}
+
+/**
+ * Loads eligible shop media from media library first, and falls back to active sheet
+ * products, visible catalog products, categories, and posts — strictly excluding
+ * any banner or partner logo URLs.
+ */
+export async function loadMarketingMediaPool(db: D1Database): Promise<Row[]> {
+  const [mediaRes, banRes, parRes, sheetRes, prodRes, catRes, postRes] = await Promise.all([
+    db
+      .prepare(
+        'SELECT id,url,filename,alt,caption,category_id,tags,keywords,usage_type,is_owner_photo FROM media ORDER BY COALESCE(is_owner_photo,1) DESC, id DESC LIMIT 120'
+      )
+      .all<Row>(),
+    db.prepare('SELECT image FROM banners').all<Row>(),
+    db.prepare('SELECT logo FROM partners').all<Row>(),
+    db
+      .prepare("SELECT source_tab,product_json FROM marketing_sheet_products WHERE status='active' ORDER BY source_tab,source_row LIMIT 100")
+      .all<Row>(),
+    db
+      .prepare(
+        "SELECT name,image,category_id FROM products WHERE COALESCE(TRIM(deleted_at),'')='' AND visible=1 AND COALESCE(TRIM(image),'')!='' ORDER BY featured DESC, id DESC LIMIT 60"
+      )
+      .all<Row>(),
+    db
+      .prepare("SELECT id,name,image FROM categories WHERE visible=1 AND COALESCE(TRIM(image),'')!='' ORDER BY sort,id")
+      .all<Row>(),
+    db
+      .prepare(
+        "SELECT title,image FROM posts WHERE COALESCE(TRIM(deleted_at),'')='' AND COALESCE(TRIM(image),'')!='' ORDER BY id DESC LIMIT 40"
+      )
+      .all<Row>(),
+  ]);
+
+  const blocked = new Set<string>();
+  const blockUrl = (raw: unknown) => {
+    const t = String(raw || '').trim();
+    const u = normImg(raw);
+    if (t) blocked.add(t);
+    if (u) blocked.add(u);
+  };
+  for (const r of banRes.results) blockUrl(r.image);
+  for (const r of parRes.results) blockUrl(r.logo);
+
+  const catIdByName = new Map<string, number>();
+  for (const c of catRes.results) {
+    if (c.name && c.id) catIdByName.set(norm(String(c.name)), Number(c.id));
+  }
+
+  const out: Row[] = [];
+  const seen = new Set<string>();
+  const pushItem = (candidate: Row) => {
+    const rawStr = String(candidate.url || '').trim();
+    const u = normImg(rawStr);
+    if (!u || !isImgUrl(u) || blocked.has(u) || (rawStr && blocked.has(rawStr)) || seen.has(u)) return;
+    const item: Row = { ...candidate, url: u, is_owner_photo: Number(candidate.is_owner_photo ?? 1) };
+    if (!isMarketingMediaEligible(item)) return;
+    seen.add(u);
+    out.push(item);
+  };
+
+  for (const m of mediaRes.results) pushItem(m);
+
+  for (const r of sheetRes.results) {
+    try {
+      const sh = JSON.parse(String(r.product_json || '{}')) as Row;
+      const cid = catIdByName.get(norm(String(r.source_tab || ''))) || null;
+      const imgs = [sh.image_url, ...(Array.isArray(sh.gallery_urls) ? sh.gallery_urls : [])].filter(Boolean);
+      for (const u of imgs) {
+        pushItem({
+          url: u,
+          filename: sh.name || '',
+          alt: sh.name || '',
+          caption: '',
+          category_id: cid,
+          tags: sh.tags || '',
+          keywords: sh.tags || '',
+          usage_type: 'product',
+          is_owner_photo: 1,
+        });
+      }
+    } catch {}
+  }
+
+  for (const p of prodRes.results) {
+    pushItem({
+      url: p.image,
+      filename: p.name || '',
+      alt: p.name || '',
+      caption: '',
+      category_id: p.category_id || null,
+      tags: '',
+      keywords: '',
+      usage_type: 'product',
+      is_owner_photo: 1,
+    });
+  }
+
+  for (const c of catRes.results) {
+    pushItem({
+      url: c.image,
+      filename: c.name || '',
+      alt: c.name || '',
+      caption: '',
+      category_id: c.id || null,
+      tags: '',
+      keywords: '',
+      usage_type: 'general',
+      is_owner_photo: 1,
+    });
+  }
+
+  for (const p of postRes.results) {
+    pushItem({
+      url: p.image,
+      filename: p.title || '',
+      alt: p.title || '',
+      caption: '',
+      category_id: null,
+      tags: '',
+      keywords: '',
+      usage_type: 'post',
+      is_owner_photo: 1,
+    });
+  }
+
+  return out;
 }
 
 /**
@@ -242,6 +385,7 @@ export function isProductReadyToPublish(item: Row): { ok: boolean; error?: strin
 export function hydrateMarketingItem(row: Row): Row {
   return {
     ...row,
+    image_url: normImg(row.image_url),
     payload: parseJsonObj(row.payload_json),
     gallery: parseJsonArr(row.gallery_json),
     needs_reapproval: Number(row.revision_no || 1) > Number(row.approved_revision || 0),
@@ -285,8 +429,18 @@ export function buildManual22Skeleton(
   catsInput: Row[] | number | null,
   pcatsInput: Row[] | number | null,
   mediaPool: Row[],
-  sheetProducts: Row[] = []
+  sheetProducts: Row[] = [],
+  opts: {
+    scope?: MarketingPlanScope;
+    productScheduledAt?: string;
+    startOrder?: number;
+    existingTitles?: Set<string>;
+    existingSlugs?: Set<string>;
+  } = {}
 ): Row[] {
+  const scope = normalizeMarketingScope(opts.scope);
+  const includeType = (t: MarketingItemType) => scope === 'all' || scope === t;
+  const prodSched = cleanSchedTimestamp(opts.productScheduledAt, weekInfo.startDate, '09:00');
   const cats: Row[] = Array.isArray(catsInput)
     ? catsInput
     : catsInput
@@ -321,7 +475,7 @@ export function buildManual22Skeleton(
     return !!p.name && validPrice && !!normImg(p.image_url) && hasDesc && hasSpecs && !!matchedCat;
   });
 
-  const usedSlugs = new Set<string>();
+  const usedSlugs = new Set<string>(opts.existingSlugs ? [...opts.existingSlugs] : []);
   const uniqSlug = (raw: string, fallback: string) => {
     const base = slugify(raw) || slugify(fallback) || 't-flora';
     if (!usedSlugs.has(base)) {
@@ -339,9 +493,25 @@ export function buildManual22Skeleton(
     usedSlugs.add(cand);
     return cand;
   };
+  const usedTitles = new Set<string>(opts.existingTitles ? [...opts.existingTitles].map((t) => norm(t)) : []);
+  const uniqTitle = (raw: string) => {
+    const clean = s(raw, 200);
+    if (!usedTitles.has(norm(clean))) {
+      usedTitles.add(norm(clean));
+      return clean;
+    }
+    for (let k = 2; k < 20; k++) {
+      const cand = `${clean.slice(0, 185)} (${k})`;
+      if (!usedTitles.has(norm(cand))) {
+        usedTitles.add(norm(cand));
+        return cand;
+      }
+    }
+    return clean;
+  };
 
   const items: Row[] = [];
-  let order = 1;
+  let order = Math.max(1, Number(opts.startOrder || 1));
   const wkTag = weekInfo.weekKey.replace(/\D/g, '').slice(-4) || '26';
 
   const fallbackProducts = [
@@ -412,67 +582,69 @@ export function buildManual22Skeleton(
     },
   ];
 
-  for (let i = 0; i < 5; i++) {
-    const sh = validSheetProducts[i] || null;
-    const tpl = fallbackProducts[i];
-    const matchedCat = sh
-      ? cats.find((c) => norm(String(c.name || '')) === norm(String(sh.source_tab || ''))) || null
-      : cats[i % Math.max(1, cats.length)] || null;
-    const cid = matchedCat?.id ? Number(matchedCat.id) : defaultCatId;
-    const pic = sh && normImg(sh.image_url)
-      ? { url: normImg(sh.image_url), warning: '' }
-      : selectOwnerMedia(mediaPool, 'product', cid, i);
-    const title = s(sh?.name || tpl.title, 200);
-    const isOrchid = sh && norm(String(sh.source_tab || '')) === norm('Hoa Lan');
-    const galArr = sh && Array.isArray(sh.gallery_urls) && sh.gallery_urls.length
-      ? Array.from(new Set([pic.url, ...sh.gallery_urls.map((x: unknown) => normImg(x)).filter(Boolean)])).slice(0, 6)
-      : (pic.url ? [pic.url] : []);
+  if (includeType('product')) {
+    for (let i = 0; i < 5; i++) {
+      const sh = validSheetProducts[i] || null;
+      const tpl = fallbackProducts[i];
+      const matchedCat = sh
+        ? cats.find((c) => norm(String(c.name || '')) === norm(String(sh.source_tab || ''))) || null
+        : cats[i % Math.max(1, cats.length)] || null;
+      const cid = matchedCat?.id ? Number(matchedCat.id) : defaultCatId;
+      const pic = sh && normImg(sh.image_url)
+        ? { url: normImg(sh.image_url), warning: '' }
+        : selectOwnerMedia(mediaPool, 'product', cid, i);
+      const title = uniqTitle(s(sh?.name || tpl.title, 200));
+      const isOrchid = sh && norm(String(sh.source_tab || '')) === norm('Hoa Lan');
+      const galArr = sh && Array.isArray(sh.gallery_urls) && sh.gallery_urls.length
+        ? Array.from(new Set([pic.url, ...sh.gallery_urls.map((x: unknown) => normImg(x)).filter(Boolean)])).slice(0, 6)
+        : (pic.url ? [pic.url] : []);
 
-    items.push({
-      item_order: order++,
-      item_type: 'product',
-      title,
-      slug: uniqSlug(title, `sp-${wkTag}-${i + 1}`),
-      category_id: cid,
-      post_category_id: null,
-      proposed_price: sh ? Number(sh.price || 0) : 0,
-      price_mode: sh && !isOrchid ? 'fixed' : 'contact',
-      specs_verified: sh ? 1 : 0,
-      verified_notes: sh
-        ? isOrchid
-          ? `Dữ liệu lấy từ Google Sheets tab Hoa Lan, dòng ${sh.source_row}; áp dụng giá Liên hệ.`
-          : `Dữ liệu & giá lấy từ Google Sheets tab ${sh.source_tab}, dòng ${sh.source_row}; đã xác thực tại nguồn.`
-        : pic.warning || 'Cần kiểm tra lại giá bán và thông số thực tế của sản phẩm trước khi duyệt xuất bản.',
-      primary_keyword: sh ? `${title.toLowerCase()} t flora` : tpl.keyword,
-      secondary_keywords: sh ? `${s(sh.tags, 180) || 'hoa tươi T Flora, quà tặng tinh tế'}` : tpl.sec,
-      seo_title: `${title} – T Flora`,
-      seo_desc: s(sh?.short_desc || tpl.short_desc, 260),
-      image_url: pic.url,
-      gallery_json: cleanImgArr(galArr),
-      scheduled_at: `${addDaysToDate(weekInfo.startDate, i)} 09:00`,
-      payload: {
-        code_hint: s(sh ? (sh.code || sh.source_key) : `TF${wkTag}${i + 1}`, 120),
-        short_desc: s(sh ? sh.short_desc : tpl.short_desc, 500),
-        description: s(sh ? sh.description : tpl.description, 8000),
-        flower_type: s(sh ? sh.flower_type : tpl.flower_type, 250),
-        color: s(sh ? sh.color : tpl.color, 120),
-        size: s(sh ? sh.size : tpl.size, 120),
-        basket_items: s(sh ? sh.basket_items : tpl.basket_items, 300),
-        fruit_types: s(sh ? sh.fruit_types : tpl.fruit_types, 300),
-        occasion: s(sh ? sh.occasion : tpl.occasion, 200),
-        price_range: sh ? (sh.sale_price ? `${sh.price_text} (giá gốc) - ${sh.sale_price_text} (giá giảm)` : sh.price_text) : '',
-        source_key: s(sh?.source_key, 150),
-        source_tab: s(sh?.source_tab, 120),
-        source_sheet_approved: !!sh,
-        source_price: Number(sh?.price || 0),
-        source_price_text: s(sh?.price_text, 120),
-        source_sale_price: Number(sh?.sale_price || 0),
-        source_sale_price_text: s(sh?.sale_price_text, 120),
-        custom_note: s(sh?.custom_note, 300) || 'Hỗ trợ viết thiệp tay & chụp ảnh thực tế gửi duyệt trước khi giao.',
-        stock_qty: sh ? Number(sh.stock_qty || 0) : 0,
-        image_alt: title,
-      },
-    });
+      items.push({
+        item_order: order++,
+        item_type: 'product',
+        title,
+        slug: uniqSlug(title, `sp-${wkTag}-${i + 1}`),
+        category_id: cid,
+        post_category_id: null,
+        proposed_price: sh ? Number(sh.price || 0) : 0,
+        price_mode: sh && !isOrchid ? 'fixed' : 'contact',
+        specs_verified: sh ? 1 : 0,
+        verified_notes: sh
+          ? isOrchid
+            ? `Dữ liệu lấy từ Google Sheets tab Hoa Lan, dòng ${sh.source_row}; áp dụng giá Liên hệ.`
+            : `Dữ liệu & giá lấy từ Google Sheets tab ${sh.source_tab}, dòng ${sh.source_row}; đã xác thực tại nguồn.`
+          : pic.warning || 'Cần kiểm tra lại giá bán và thông số thực tế của sản phẩm trước khi duyệt xuất bản.',
+        primary_keyword: sh ? `${title.toLowerCase()} t flora` : tpl.keyword,
+        secondary_keywords: sh ? `${s(sh.tags, 180) || 'hoa tươi T Flora, quà tặng tinh tế'}` : tpl.sec,
+        seo_title: `${title} – T Flora`,
+        seo_desc: s(sh?.short_desc || tpl.short_desc, 260),
+        image_url: pic.url,
+        gallery_json: cleanImgArr(galArr),
+        scheduled_at: prodSched,
+        payload: {
+          code_hint: s(sh ? (sh.code || sh.source_key) : `TF${wkTag}${i + 1}`, 120),
+          short_desc: s(sh ? sh.short_desc : tpl.short_desc, 500),
+          description: s(sh ? sh.description : tpl.description, 8000),
+          flower_type: s(sh ? sh.flower_type : tpl.flower_type, 250),
+          color: s(sh ? sh.color : tpl.color, 120),
+          size: s(sh ? sh.size : tpl.size, 120),
+          basket_items: s(sh ? sh.basket_items : tpl.basket_items, 300),
+          fruit_types: s(sh ? sh.fruit_types : tpl.fruit_types, 300),
+          occasion: s(sh ? sh.occasion : tpl.occasion, 200),
+          price_range: sh ? (sh.sale_price ? `${sh.price_text} (giá gốc) - ${sh.sale_price_text} (giá giảm)` : sh.price_text) : '',
+          source_key: s(sh?.source_key, 150),
+          source_tab: s(sh?.source_tab, 120),
+          source_sheet_approved: !!sh,
+          source_price: Number(sh?.price || 0),
+          source_price_text: s(sh?.price_text, 120),
+          source_sale_price: Number(sh?.sale_price || 0),
+          source_sale_price_text: s(sh?.sale_price_text, 120),
+          custom_note: s(sh?.custom_note, 300) || 'Hỗ trợ viết thiệp tay & chụp ảnh thực tế gửi duyệt trước khi giao.',
+          stock_qty: sh ? Number(sh.stock_qty || 0) : 0,
+          image_alt: title,
+        },
+      });
+    }
   }
 
   const webArticles = [
@@ -513,34 +685,37 @@ export function buildManual22Skeleton(
     },
   ];
 
-  for (let i = 0; i < 5; i++) {
-    const a = webArticles[i];
-    const pic = selectOwnerMedia(mediaPool, 'post', null, i);
-    items.push({
-      item_order: order++,
-      item_type: 'post',
-      title: a.title,
-      slug: uniqSlug(a.title, `bai-viet-${wkTag}-${i + 1}`),
-      category_id: null,
-      post_category_id: postCatNew ? Number(postCatNew) : null,
-      proposed_price: 0,
-      price_mode: 'contact',
-      specs_verified: 1,
-      verified_notes: pic.warning,
-      primary_keyword: a.kw,
-      secondary_keywords: a.sec,
-      seo_title: `${a.title} – T Flora`,
-      seo_desc: a.excerpt,
-      image_url: pic.url,
-      gallery_json: cleanImgArr(pic.url ? [pic.url] : []),
-      scheduled_at: `${addDaysToDate(weekInfo.startDate, i)} 10:30`,
-      payload: {
-        excerpt: a.excerpt,
-        tags: cleanTags(['T Flora', 'hoa tươi', 'quà tặng']),
-        image_alt: a.title,
-        content: a.content,
-      },
-    });
+  if (includeType('post')) {
+    for (let i = 0; i < 5; i++) {
+      const a = webArticles[i];
+      const pic = selectOwnerMedia(mediaPool, 'post', null, i);
+      const title = uniqTitle(a.title);
+      items.push({
+        item_order: order++,
+        item_type: 'post',
+        title,
+        slug: uniqSlug(title, `bai-viet-${wkTag}-${i + 1}`),
+        category_id: null,
+        post_category_id: postCatNew ? Number(postCatNew) : null,
+        proposed_price: 0,
+        price_mode: 'contact',
+        specs_verified: 1,
+        verified_notes: pic.warning,
+        primary_keyword: a.kw,
+        secondary_keywords: a.sec,
+        seo_title: `${title} – T Flora`,
+        seo_desc: a.excerpt,
+        image_url: pic.url,
+        gallery_json: cleanImgArr(pic.url ? [pic.url] : []),
+        scheduled_at: `${addDaysToDate(weekInfo.startDate, i)} 10:30`,
+        payload: {
+          excerpt: a.excerpt,
+          tags: cleanTags(['T Flora', 'hoa tươi', 'quà tặng']),
+          image_alt: title,
+          content: a.content,
+        },
+      });
+    }
   }
 
   const careArticles = [
@@ -581,34 +756,37 @@ export function buildManual22Skeleton(
     },
   ];
 
-  for (let i = 0; i < 5; i++) {
-    const c = careArticles[i];
-    const pic = selectOwnerMedia(mediaPool, 'post', null, i + 5);
-    items.push({
-      item_order: order++,
-      item_type: 'care_guide',
-      title: c.title,
-      slug: uniqSlug(c.title, `kinh-nghiem-${wkTag}-${i + 1}`),
-      category_id: null,
-      post_category_id: postCatCare ? Number(postCatCare) : null,
-      proposed_price: 0,
-      price_mode: 'contact',
-      specs_verified: 1,
-      verified_notes: pic.warning,
-      primary_keyword: c.kw,
-      secondary_keywords: c.sec,
-      seo_title: `${c.title} – T Flora`,
-      seo_desc: c.excerpt,
-      image_url: pic.url,
-      gallery_json: cleanImgArr(pic.url ? [pic.url] : []),
-      scheduled_at: `${addDaysToDate(weekInfo.startDate, i)} 14:30`,
-      payload: {
-        excerpt: c.excerpt,
-        tags: cleanTags(['kinh nghiệm chọn hoa', 'chăm sóc hoa', 'T Flora']),
-        image_alt: c.title,
-        content: c.content,
-      },
-    });
+  if (includeType('care_guide')) {
+    for (let i = 0; i < 5; i++) {
+      const c = careArticles[i];
+      const pic = selectOwnerMedia(mediaPool, 'post', null, i + 5);
+      const title = uniqTitle(c.title);
+      items.push({
+        item_order: order++,
+        item_type: 'care_guide',
+        title,
+        slug: uniqSlug(title, `kinh-nghiem-${wkTag}-${i + 1}`),
+        category_id: null,
+        post_category_id: postCatCare ? Number(postCatCare) : null,
+        proposed_price: 0,
+        price_mode: 'contact',
+        specs_verified: 1,
+        verified_notes: pic.warning,
+        primary_keyword: c.kw,
+        secondary_keywords: c.sec,
+        seo_title: `${title} – T Flora`,
+        seo_desc: c.excerpt,
+        image_url: pic.url,
+        gallery_json: cleanImgArr(pic.url ? [pic.url] : []),
+        scheduled_at: `${addDaysToDate(weekInfo.startDate, i)} 14:30`,
+        payload: {
+          excerpt: c.excerpt,
+          tags: cleanTags(['kinh nghiệm chọn hoa', 'chăm sóc hoa', 'T Flora']),
+          image_alt: title,
+          content: c.content,
+        },
+      });
+    }
   }
 
   const fanpageItems = [
@@ -677,35 +855,37 @@ export function buildManual22Skeleton(
     },
   ];
 
-  for (let i = 0; i < 7; i++) {
-    const fb = fanpageItems[i];
-    const pic = selectOwnerMedia(mediaPool, 'fanpage', null, i);
-    items.push({
-      item_order: order++,
-      item_type: 'fanpage',
-      title: fb.title,
-      slug: '',
-      category_id: null,
-      post_category_id: null,
-      proposed_price: 0,
-      price_mode: 'contact',
-      specs_verified: 1,
-      verified_notes: pic.warning,
-      primary_keyword: '',
-      secondary_keywords: '',
-      seo_title: '',
-      seo_desc: '',
-      image_url: pic.url,
-      gallery_json: cleanImgArr(pic.url ? [pic.url] : []),
-      scheduled_at: `${addDaysToDate(weekInfo.startDate, i)} ${fb.time}`,
-      payload: {
-        pillar: fb.pillar,
-        caption: fb.caption,
-        hashtags: fb.hashtags,
-        cta: fb.cta,
-        link_path: fb.link_path,
-      },
-    });
+  if (includeType('fanpage')) {
+    for (let i = 0; i < 7; i++) {
+      const fb = fanpageItems[i];
+      const pic = selectOwnerMedia(mediaPool, 'fanpage', null, i);
+      items.push({
+        item_order: order++,
+        item_type: 'fanpage',
+        title: uniqTitle(fb.title),
+        slug: '',
+        category_id: null,
+        post_category_id: null,
+        proposed_price: 0,
+        price_mode: 'contact',
+        specs_verified: 1,
+        verified_notes: pic.warning,
+        primary_keyword: '',
+        secondary_keywords: '',
+        seo_title: '',
+        seo_desc: '',
+        image_url: pic.url,
+        gallery_json: cleanImgArr(pic.url ? [pic.url] : []),
+        scheduled_at: `${addDaysToDate(weekInfo.startDate, i)} ${fb.time}`,
+        payload: {
+          pillar: fb.pillar,
+          caption: fb.caption,
+          hashtags: fb.hashtags,
+          cta: fb.cta,
+          link_path: fb.link_path,
+        },
+      });
+    }
   }
   return items;
 }

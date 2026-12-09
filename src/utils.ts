@@ -1,3 +1,4 @@
+import { extractDriveFileId } from './drive';
 import { AI_SCOPES, hasPerm, resolveUserPerms } from './rbac';
 import type { D1Database, Env, Row } from './types';
 
@@ -9,6 +10,8 @@ export const J = (d: unknown, s = 200, h: Record<string, string> = {}) =>
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store, no-cache, must-revalidate, max-age=0',
+      'cdn-cache-control': 'no-store',
+      'cloudflare-cdn-cache-control': 'no-store',
       pragma: 'no-cache',
       ...h,
     },
@@ -484,17 +487,18 @@ export function applyPromo(p: Row, ps: Row[]) {
 }
 
 export const isImgUrl = (v: string) =>
-  !v || /^(\/assets\/|https:\/\/|data:image\/(?:jpeg|png|webp|svg\+xml);(?:base64,[A-Za-z0-9+/=]+|utf8,.+))/.test(v);
+  !v ||
+  /^(\/assets\/|\/api\/media\/gdrive\?id=[a-zA-Z0-9_-]{10,120}(?:&[a-zA-Z0-9_=&-]+)?|https:\/\/|data:image\/(?:jpeg|png|webp|svg\+xml);(?:base64,[A-Za-z0-9+/=]+|utf8,.+))/.test(
+    v
+  );
 
 export const normImg = (raw: any, keepRatio = false) => {
   let v = s(raw, 400000);
   if (!v) return '';
   if (v.startsWith('data:image/')) return v;
   v = v.slice(0, 500);
-  const gd =
-    /^https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/.exec(v) ||
-    /^https:\/\/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/.exec(v);
-  if (gd) v = `https://drive.google.com/uc?export=view&id=${gd[1]}`;
+  const gdId = extractDriveFileId(v);
+  if (gdId) return `/api/media/gdrive?id=${encodeURIComponent(gdId)}`;
   if (/^https:\/\/ik\.imagekit\.io\//.test(v)) {
     if (keepRatio) {
       v = v
@@ -769,7 +773,12 @@ export function cleanProduct(b: Row) {
 }
 
 export function hydrateProduct(p: Row) {
-  return { ...p, specs_obj: parseSpecs(p.specs) };
+  return {
+    ...p,
+    image: normImg(p.image),
+    ...(Array.isArray(p.images) ? { images: p.images.map((x: unknown) => normImg(x)) } : {}),
+    specs_obj: parseSpecs(p.specs),
+  };
 }
 
 export const CATEGORY_CODE_PREFIXES: Array<{ match: string[]; prefix: string }> = [
@@ -819,6 +828,40 @@ export function nextCategoryProductCode(prefixRaw: string, usedCodes: Set<string
   }
   usedCodes.add(candidate.toUpperCase());
   return candidate;
+}
+
+export const PRODUCT_TRASH_RETENTION_DAYS = 30;
+
+export function getProductTrashCutoffStamp(retentionDays = PRODUCT_TRASH_RETENTION_DAYS): string {
+  const days = Math.max(1, Math.floor(retentionDays));
+  const cutoff = new Date(Date.now() + 7 * 3600000 - days * 86400000);
+  return cutoff.toISOString().slice(0, 16).replace('T', ' ');
+}
+
+export async function purgeExpiredTrashedProducts(
+  db: D1Database,
+  retentionDays = PRODUCT_TRASH_RETENTION_DAYS
+): Promise<number> {
+  const cutoff = getProductTrashCutoffStamp(retentionDays);
+  const expiredRows = (
+    await db
+      .prepare(
+        "SELECT id FROM products WHERE COALESCE(TRIM(deleted_at),'')!='' AND LENGTH(TRIM(deleted_at))>=10 AND SUBSTR(TRIM(deleted_at),1,10) GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND REPLACE(SUBSTR(TRIM(deleted_at),1,16),'T',' ')<=? LIMIT 500"
+      )
+      .bind(cutoff)
+      .all<{ id: number }>()
+  ).results;
+  const ids = expiredRows.map((r) => Number(r.id)).filter((id) => id > 0);
+  if (!ids.length) return 0;
+  let purged = 0;
+  for (let i = 0; i < ids.length; i += 80) {
+    const chunk = ids.slice(i, i + 80);
+    const ph = chunk.map(() => '?').join(',');
+    await db.prepare(`DELETE FROM product_images WHERE product_id IN (${ph})`).bind(...chunk).run().catch(() => {});
+    const res = await db.prepare(`DELETE FROM products WHERE id IN (${ph})`).bind(...chunk).run();
+    purged += Number(res.meta?.changes || 0);
+  }
+  return purged;
 }
 
 function inspectImageBytes(bytes: Uint8Array): { mime: string; ext: string } | null {
@@ -1104,7 +1147,7 @@ export async function getBestSellerIdSet(db: D1Database, topPerCat = 2): Promise
                  ) rn
           FROM products p
           JOIN categories c ON c.id=p.category_id
-          WHERE p.visible=1 AND COALESCE(p.deleted_at,'')='' AND c.visible=1
+          WHERE p.visible=1 AND COALESCE(TRIM(p.deleted_at),'')='' AND c.visible=1
         ) WHERE rn<=?`
       )
       .bind(Math.max(1, Math.min(5, topPerCat)))
@@ -1115,11 +1158,11 @@ export async function getBestSellerIdSet(db: D1Database, topPerCat = 2): Promise
 
 export async function getHomePayload(db: D1Database, pv = false) {
   const now = nowVN();
-  const prodCond = pv ? "COALESCE(deleted_at,'')=''" : "visible=1 AND COALESCE(deleted_at,'')=''";
-  const prodCondP = pv ? "COALESCE(p.deleted_at,'')=''" : "p.visible=1 AND COALESCE(p.deleted_at,'')=''";
+  const prodCond = pv ? "COALESCE(TRIM(deleted_at),'')=''" : "visible=1 AND COALESCE(TRIM(deleted_at),'')=''";
+  const prodCondP = pv ? "COALESCE(TRIM(p.deleted_at),'')=''" : "p.visible=1 AND COALESCE(TRIM(p.deleted_at),'')=''";
   const postCond = pv
-    ? "COALESCE(p.deleted_at,'')=''"
-    : "COALESCE(p.deleted_at,'')='' AND p.status='published' AND (COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)";
+    ? "COALESCE(TRIM(p.deleted_at),'')=''"
+    : "COALESCE(TRIM(p.deleted_at),'')='' AND p.status='published' AND (COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)";
   const postArgs = pv ? [] : [now];
 
   const [stRes, catsRes, banRes, parRes, ps, displayPs, bestIds, bestCandRes, catProdRes, postsRes, guideRes, hintsRes] = await Promise.all([
@@ -1175,7 +1218,7 @@ export async function getHomePayload(db: D1Database, pv = false) {
     const { rn: _rn, _sold: _s, _cat_slug: catSlug, ...item } = row;
     const key = String(catSlug || item.category_id);
     const list = candsByCat.get(key) || [];
-    list.push({ ...item, is_best: 1, is_new: 0 });
+    list.push({ ...item, image: normImg(item.image), is_best: 1, is_new: 0 });
     candsByCat.set(key, list);
   }
   const allVisibleKeys = shuffleRows([...candsByCat.keys()]);
@@ -1195,19 +1238,19 @@ export async function getHomePayload(db: D1Database, pv = false) {
     const key = String(item.category_id);
     if (!byCat[key]) byCat[key] = [];
     const isBest = bestIds.has(Number(item.id)) ? 1 : 0;
-    byCat[key].push({ ...item, is_best: isBest, is_new: isBest ? 0 : item.is_new });
+    byCat[key].push({ ...item, image: normImg(item.image), is_best: isBest, is_new: isBest ? 0 : item.is_new });
   }
 
   return {
     settings: Object.fromEntries(stRes.results.map((x) => [x.k, x.v])),
-    categories: catsRes.results,
-    banners: banRes.results,
-    partners: parRes.results,
+    categories: catsRes.results.map((c) => ({ ...c, image: normImg(c.image) })),
+    banners: banRes.results.map((b) => ({ ...b, image: normImg(b.image, true) })),
+    partners: parRes.results.map((p) => ({ ...p, logo: normImg(p.logo, true) })),
     active_promos: displayPs,
     applicable_promos: ps,
     best: rotatedBest,
-    posts: postsRes.results,
-    guide: guideRes.results,
+    posts: postsRes.results.map((p) => ({ ...p, image: normImg(p.image) })),
+    guide: guideRes.results.map((p) => ({ ...p, image: normImg(p.image) })),
     by_cat: byCat,
     prod_hints: hintsRes.results.map((x) => x.name).filter(Boolean),
     prod_links: hintsRes.results,
