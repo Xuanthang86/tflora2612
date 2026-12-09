@@ -732,8 +732,8 @@ export async function handleResourceRoutes(
             .prepare(
               "SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id=c.id AND COALESCE(p.deleted_at,'')='') product_count FROM categories c ORDER BY c.sort, c.id"
             )
-            .all()
-        ).results
+            .all<Row>()
+        ).results.map((c) => ({ ...c, image: normImg(c.image, true) }))
       );
     }
     if (m === 'POST') {
@@ -789,7 +789,7 @@ export async function handleResourceRoutes(
         )
         .bind(id)
         .first<Row>();
-      return row ? J(row) : bad('Không tìm thấy danh mục', 404);
+      return row ? J({ ...row, image: normImg(row.image, true) }) : bad('Không tìm thấy danh mục', 404);
     }
     if (m === 'PUT' || m === 'PATCH') {
       await requirePerm('categories.write', 'categories:write');
@@ -856,9 +856,12 @@ export async function handleResourceRoutes(
     const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(id).first();
     if (!cat) return bad('Không tìm thấy danh mục', 404);
     const b = await body(req);
-    const ids = Array.isArray(b.product_ids) ? b.product_ids.map((x) => n(x)).filter(Boolean).slice(0, 200) : [];
+    const ids = Array.isArray(b.product_ids) ? Array.from(new Set(b.product_ids.map((x) => n(x)).filter(Boolean))).slice(0, 1000) : [];
     if (!ids.length) return bad('Cần cung cấp danh sách product_ids');
-    await db.batch(ids.map((pid) => db.prepare('UPDATE products SET category_id=? WHERE id=?').bind(id, pid)));
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      await db.batch(chunk.map((pid) => db.prepare('UPDATE products SET category_id=? WHERE id=?').bind(id, pid)));
+    }
     await record('category.assign_products', `${id}:${ids.length}`);
     return J({ ok: true, assigned: ids.length });
   }
