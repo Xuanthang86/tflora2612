@@ -86,11 +86,16 @@ export async function recordGeminiHealth(
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const GEMINI_FALLBACK_MODELS = ['gemini-4-hydrogen', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'] as const;
+const GEMINI_FALLBACK_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'] as const;
 
 function isGeminiHighDemandErr(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   return /\b503\b|unavailable|high demand|overloaded|try again later/i.test(msg);
+}
+
+function isGeminiModelMissingErr(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /not_found|model.*not found|\b404\b|is not supported for generatecontent/i.test(msg);
 }
 
 async function generateGeminiWithRetryAndFallback(
@@ -100,6 +105,7 @@ async function generateGeminiWithRetryAndFallback(
 ) {
   const candidates = Array.from(new Set([primaryModel, ...GEMINI_FALLBACK_MODELS].filter(Boolean)));
   let lastErr: unknown = null;
+  let lastHighDemandErr: unknown = null;
   for (const candModel of candidates) {
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
@@ -107,16 +113,22 @@ async function generateGeminiWithRetryAndFallback(
         return { res, model: candModel };
       } catch (err) {
         lastErr = err;
-        if (!isGeminiHighDemandErr(err)) {
-          throw err;
+        if (isGeminiHighDemandErr(err)) {
+          lastHighDemandErr = err;
+          if (attempt < 2) {
+            await sleep(420 * attempt + Math.floor(Math.random() * 160));
+            continue;
+          }
+          break;
         }
-        if (attempt < 2) {
-          await sleep(350 * attempt + Math.floor(Math.random() * 150));
+        if (isGeminiModelMissingErr(err) && candModel !== candidates[candidates.length - 1]) {
+          break;
         }
+        throw err;
       }
     }
   }
-  throw lastErr;
+  throw lastHighDemandErr || lastErr;
 }
 
 function classifyGeminiErr(
@@ -150,7 +162,7 @@ function classifyGeminiErr(
       code: 'GEMINI_MODEL_ERROR',
       healthStatus: 'model_error',
       statusLabel: 'Model không hợp lệ',
-      message: `Model Gemini không khả dụng hoặc sai tên (404). Vui lòng đổi sang gemini-4-hydrogen hoặc gemini-2.5-flash. Chi tiết: ${msg.slice(0, 180)}`,
+      message: `Model Gemini không khả dụng hoặc sai tên (404). Vui lòng đổi sang gemini-4-hydrogen hoặc gemini-3.1-flash-lite. Chi tiết: ${msg.slice(0, 180)}`,
     };
   }
   if (/429|quota|resource_exhausted|rate/i.test(msg)) {
@@ -167,7 +179,7 @@ function classifyGeminiErr(
       healthStatus: 'high_demand',
       statusLabel: 'Quá tải tạm thời (503)',
       message:
-        'Hệ thống Gemini AI hiện đang quá tải tạm thời (503 UNAVAILABLE) trên các model khả dụng. Vui lòng thử lại sau 1–2 phút hoặc dùng nút "Tạo khung nháp 22 mục thủ công" / đổi model trong Cấu hình.',
+        'Hệ thống Gemini AI hiện đang quá tải tạm thời (503 UNAVAILABLE) trên các model khả dụng. Vui lòng thử lại sau 1–2 phút hoặc dùng nút "Tạo khung nháp 22 mục thủ công" / đổi sang model gemini-3.1-flash-lite.',
     };
   }
   return {
@@ -607,6 +619,19 @@ export async function generateWeekly22PlanWithGemini(
       return cand;
     };
 
+    const cleanAiTitle = (rawTitle: unknown, kindLabel: string): string => {
+      const cleaned = s(rawTitle, 200).replace(/\s*#\d+\s*$/g, '').trim();
+      if (
+        !cleaned ||
+        cleaned.length < 6 ||
+        /^(mẫu sản phẩm|sản phẩm mẫu|bài viết mẫu|bài mẫu|bài fanpage|mục marketing|nháp|draft|test)\b/i.test(cleaned) ||
+        /#\d+/.test(cleaned)
+      ) {
+        throw new Error(`Gemini trả về tên ${kindLabel} chưa hoàn thiện ("${s(rawTitle, 120)}"). Vui lòng bấm tạo lại để nhận tên đầy đủ.`);
+      }
+      return cleaned;
+    };
+
     products.forEach((pr: Row, idx: number) => {
       const source = sheetProducts.find((p) => (pr.code_hint && (String(p.code || '') === String(pr.code_hint) || String(p.source_key || '') === String(pr.code_hint))) || norm(p.name) === norm(pr.title)) || null;
       const matchedCategory = source ? categories.find((cat) => norm(cat.name) === norm(source.source_tab)) : null;
@@ -616,10 +641,7 @@ export async function generateWeekly22PlanWithGemini(
       const requestedGallery = sourceGallery.length ? sourceGallery : (Array.isArray(pr.gallery_urls) ? pr.gallery_urls : []);
       const galArr = requestedGallery.map((u: unknown) => { const nu = normImg(u); return nu && ownerMediaMap.has(nu) ? nu : ''; }).filter(Boolean);
       const mergedGal = Array.from(new Set([cover.url, ...galArr].filter(Boolean))).slice(0, 6);
-      const title = s(source?.name || pr.title, 200);
-      if (/^(mẫu sản phẩm|sản phẩm mẫu)\b/i.test(title)) {
-        throw new Error(`Gemini trả về tên mẫu nội bộ "${title}" thay vì tên sản phẩm thật. Vui lòng kiểm tra dữ liệu Google Sheets và yêu cầu AI tạo lại tên sản phẩm theo tên trong nguồn.`);
-      }
+      const title = cleanAiTitle(source?.name || pr.title, 'sản phẩm');
       const slug = makeUniqueSlug(s(pr.slug) || title, existingProdSlugs);
 
       // Sheet data is owner-approved; publishing still waits for the single weekly plan approval.
@@ -671,7 +693,7 @@ export async function generateWeekly22PlanWithGemini(
     const validateAndMapArticle = (art: Row, idx: number, type: 'post' | 'care_guide', defaultPcat: unknown): string | null => {
       const pcid = postCatIds.has(Number(art.post_category_id)) ? Number(art.post_category_id) : (defaultPcat ? Number(defaultPcat) : null);
       const pic = pickVerifiedMedia(art.image_url, 'post', null, type === 'care_guide' ? idx + 5 : idx);
-      const title = s(art.title, 200);
+      const title = cleanAiTitle(art.title, type === 'care_guide' ? 'bài kinh nghiệm' : 'bài viết');
       const slug = makeUniqueSlug(s(art.slug) || title, existingPostSlugs);
       let md = s(art.content_markdown, 25000);
 
@@ -744,7 +766,7 @@ export async function generateWeekly22PlanWithGemini(
       items.push({
         item_order: order++,
         item_type: 'fanpage',
-        title: s(fp.title, 200),
+        title: cleanAiTitle(fp.title, 'bài đăng Fanpage'),
         slug: '',
         category_id: null,
         post_category_id: null,

@@ -320,11 +320,11 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:20px}
 @media(max-width:960px){#a .k{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){#a .k{grid-template-columns:1fr}}
-#a .k-card{background:var(--surface);padding:18px 20px;border-radius:14px;border:1px solid var(--line);border-top:3px solid var(--leaf);box-shadow:0 2px 10px rgba(34,42,36,.04);display:grid;gap:6px;min-width:0}
+#a .k-card{background:var(--surface);padding:16px 18px;border-radius:14px;border:1px solid var(--line);border-top:3px solid var(--leaf);box-shadow:0 2px 10px rgba(34,42,36,.04);display:flex;flex-direction:column;gap:6px;min-width:0}
 #a .k-card.rose{border-top-color:var(--rose)}
 #a .k-card.gold{border-top-color:#c98a2c}
 #a .k-lbl{font-size:13px;font-weight:600;color:var(--mut)}
-#a .k-card b{font-size:26px;line-height:1.15;color:var(--leaf-d);font-variant-numeric:tabular-nums}
+#a .k-card>b{font-size:26px;line-height:1.15;color:var(--leaf-d);font-variant-numeric:tabular-nums;margin-bottom:2px}
 #a .acc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
 @media(max-width:860px){#a .acc-grid{grid-template-columns:1fr}}
 #a .ban-prev-box{display:flex;align-items:center;gap:12px;grid-column:1/-1;padding:10px 12px;border-radius:10px;background:var(--stone);border:1px solid var(--line);flex-wrap:wrap}
@@ -537,7 +537,12 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .an-k-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
 @media(max-width:1100px){#a .an-k-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){#a .an-k-grid{grid-template-columns:1fr}}
-#a .k-sub{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#a .k-sub{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;margin-top:auto;padding-top:10px;border-top:1px solid #f0ebe3;line-height:1.45}
+#a .k-sub b{font-size:12px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+#a .k-sub-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;width:100%;margin-top:auto;padding-top:10px;border-top:1px solid #f0ebe3;font-size:12px;color:var(--mut);line-height:1.4}
+#a .k-sub-it{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0}
+#a .k-sub-it span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#a .k-sub-it b{font-size:12px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;flex-shrink:0}
 #a .an-up{color:#1b6e35;font-weight:700}#a .an-dn{color:#b3261e;font-weight:700}
 #a .an-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:18px}
 @media(max-width:1024px){#a .an-grid-2{grid-template-columns:1fr}}
@@ -2854,15 +2859,26 @@ async dash(optArg){
   const series=an?.series||[];
   const chartSvg=(()=>{
     if(!series.length)return'<p style="margin:0;color:var(--mut)">Chưa có dữ liệu chuỗi thời gian.</p>';
-    const W=760,H=214,padL=44,padR=42,padT=24,padB=28,pw=W-padL-padR,ph=H-padT-padB;
-    const maxPv=Math.max(4,...series.map(x=>x.pageviews||0));
+    const nicePvMax=v=>{
+      const x=Math.max(4,Math.ceil(Number(v||0)));
+      if(x<=10)return Math.ceil(x/2)*2;
+      if(x<=25)return Math.ceil(x/5)*5;
+      if(x<=100)return Math.ceil(x/10)*10;
+      if(x<=500)return Math.ceil(x/50)*50;
+      return Math.ceil(x/100)*100;
+    };
+    const W=760,H=226,padL=44,padR=44,padT=28,padB=30,pw=W-padL-padR,ph=H-padT-padB;
+    const rawMaxPv=Math.max(0,...series.map(x=>x.pageviews||0));
+    const maxPv=nicePvMax(rawMaxPv);
     const maxOrd=Math.max(0,...series.map(x=>x.orders||0));
-    const maxOrdAxis=Math.max(2,maxOrd);
-    const bw=Math.max(4,Math.min(26,(pw/series.length)*0.62));
+    const maxOrdAxis=Math.max(2,Math.ceil(maxOrd/2)*2);
+    const bw=Math.max(6,Math.min(26,(pw/series.length)*0.58));
     const stepX=series.length>1?pw/series.length:pw;
     const bars=series.map((x,idx)=>{
+      const pvVal=Number(x.pageviews||0);
+      if(pvVal<=0)return'';
       const xPos=padL+idx*stepX+(stepX-bw)/2;
-      const bh=Math.max(2,Math.round(((x.pageviews||0)/maxPv)*ph));
+      const bh=Math.max(3,Math.round((pvVal/maxPv)*ph));
       const yPos=padT+ph-bh;
       return`<rect x="${xPos.toFixed(1)}" y="${yPos.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh}" rx="3" fill="#6d9679" opacity="0.88"/>`;
     }).join('');
@@ -2875,7 +2891,7 @@ async dash(optArg){
       if(!(x.orders>0))return'';
       const cx=padL+idx*stepX+stepX/2;
       const cy=padT+ph-((x.orders||0)/maxOrdAxis)*ph;
-      return`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4" fill="#c74b68" stroke="#fff" stroke-width="1.4"/>`;
+      return`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.2" fill="#c74b68" stroke="#fff" stroke-width="1.6"/>`;
     }).join('');
     const hitCols=series.map((x,idx)=>`<rect class="an-hit" data-idx="${idx}" x="${(padL+idx*stepX).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${ph}"/>`).join('');
     const xTicks=series.length<=12
@@ -2883,31 +2899,31 @@ async dash(optArg){
       :[0,Math.floor(series.length/4),Math.floor(series.length/2),Math.floor((series.length*3)/4),series.length-1].map(i=>[i,series[i].date]);
     const tickHtml=xTicks.map(([i,dt])=>{
       const tx=padL+i*stepX+stepX/2;
-      return`<text x="${tx.toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="10.5" fill="#5d6960">${esc(fmtBucketTick(dt))}</text>`;
+      return`<text x="${tx.toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10.5" fill="#5d6960">${esc(fmtBucketTick(dt))}</text>`;
     }).join('');
     const midY=(padT+ph/2).toFixed(1);
     const midOrdLabel=maxOrdAxis%2===0?num(maxOrdAxis/2):(maxOrdAxis/2).toFixed(1);
-    return`<div class="an-chart-wrap" id="an-chart-wrap"><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;overflow:visible">
+    return`<div class="an-chart-wrap" id="an-chart-wrap"><svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
       <line x1="${padL}" y1="${padT}" x2="${W-padR}" y2="${padT}" stroke="#efeae2" stroke-dasharray="3 3"/>
       <line x1="${padL}" y1="${midY}" x2="${W-padR}" y2="${midY}" stroke="#efeae2" stroke-dasharray="3 3"/>
       <line x1="${padL}" y1="${padT+ph}" x2="${W-padR}" y2="${padT+ph}" stroke="#d8d0c4"/>
-      <text x="${padL-6}" y="${padT-8}" text-anchor="end" font-size="10" font-weight="700" fill="#4c7459">Lượt xem</text>
-      <text x="${padL-6}" y="${padT+4}" text-anchor="end" font-size="10" fill="#5d6960">${num(maxPv)}</text>
-      <text x="${padL-6}" y="${(padT+ph/2+4).toFixed(1)}" text-anchor="end" font-size="10" fill="#5d6960">${num(Math.round(maxPv/2))}</text>
-      <text x="${padL-6}" y="${padT+ph}" text-anchor="end" font-size="10" fill="#5d6960">0</text>
-      <text x="${W-padR+6}" y="${padT-8}" text-anchor="start" font-size="10" font-weight="700" fill="#c74b68">Đơn hàng</text>
-      <text x="${W-padR+6}" y="${padT+4}" text-anchor="start" font-size="10" fill="#c74b68">${num(maxOrdAxis)}</text>
-      <text x="${W-padR+6}" y="${(padT+ph/2+4).toFixed(1)}" text-anchor="start" font-size="10" fill="#c74b68">${midOrdLabel}</text>
-      <text x="${W-padR+6}" y="${padT+ph}" text-anchor="start" font-size="10" fill="#c74b68">0</text>
+      <text x="${padL}" y="14" text-anchor="start" font-size="10.5" font-weight="700" fill="#4c7459">Lượt xem</text>
+      <text x="${padL-8}" y="${padT+4}" text-anchor="end" font-size="10" fill="#5d6960">${num(maxPv)}</text>
+      <text x="${padL-8}" y="${(padT+ph/2+4).toFixed(1)}" text-anchor="end" font-size="10" fill="#5d6960">${num(Math.round(maxPv/2))}</text>
+      <text x="${padL-8}" y="${padT+ph+3}" text-anchor="end" font-size="10" fill="#5d6960">0</text>
+      <text x="${W-padR}" y="14" text-anchor="end" font-size="10.5" font-weight="700" fill="#c74b68">Đơn hàng</text>
+      <text x="${W-padR+8}" y="${padT+4}" text-anchor="start" font-size="10" fill="#c74b68">${num(maxOrdAxis)}</text>
+      <text x="${W-padR+8}" y="${(padT+ph/2+4).toFixed(1)}" text-anchor="start" font-size="10" fill="#c74b68">${midOrdLabel}</text>
+      <text x="${W-padR+8}" y="${padT+ph+3}" text-anchor="start" font-size="10" fill="#c74b68">0</text>
       ${bars}
-      ${series.some(x=>x.orders>0)?`<polyline fill="none" stroke="#c74b68" stroke-width="2.2" points="${pts}"/>${dots}`:''}
+      ${series.some(x=>x.orders>0)?`<polyline fill="none" stroke="#c74b68" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/>${dots}`:''}
       ${tickHtml}
       ${hitCols}
     </svg><div class="an-tt" id="an-tt" hidden></div></div>
     <div class="row" style="font-size:12px;color:var(--mut);gap:16px">
       <span class="row" style="gap:6px"><span style="width:12px;height:12px;border-radius:3px;background:#6d9679;display:inline-block"></span>Lượt xem trang (cột trái)</span>
-      <span class="row" style="gap:6px"><span style="width:14px;height:3px;background:#c74b68;display:inline-block"></span>Đơn hàng phát sinh (đường phải)</span>
-      <span style="margin-left:auto">Tổng kỳ ${esc(periodTag)}: <b>${num(biz.orders)}</b> đơn · <b>${vndAdm(biz.gross_revenue)}</b></span>
+      <span class="row" style="gap:6px"><span style="width:14px;height:3px;border-radius:2px;background:#c74b68;display:inline-block"></span>Đơn hàng phát sinh (đường phải)</span>
+      <span style="margin-left:auto">Di chuột hoặc chạm vào cột để xem chi tiết từng mốc</span>
     </div>`;
   })();
 
@@ -2961,14 +2977,14 @@ async dash(optArg){
   </div>
 
   <div class="an-k-grid">
-    <div class="k-card"><span class="k-lbl">Doanh thu hoàn thành (tổng)</span><b>${vndAdm(s.revenue)}</b><div class="k-sub"><span>Chờ xác nhận: <b>${num(s.ord_pending??s.orders_new)}</b></span><span>· Đã xác nhận: <b>${num(s.ord_confirmed)}</b></span><span>· Đang chuẩn bị: <b>${num(s.ord_preparing)}</b></span><span>· Đang giao: <b>${num(s.ord_shipping)}</b></span><span>· Hoàn thành: <b>${num(s.ord_done??s.orders_done)}</b></span><span>· Đã hủy: <b>${num(s.ord_cancelled)}</b></span></div></div>
+    <div class="k-card"><span class="k-lbl">Doanh thu hoàn thành (tổng)</span><b>${vndAdm(s.revenue)}</b><div class="k-sub-grid"><div class="k-sub-it"><span>Chờ xác nhận</span><b>${num(s.ord_pending??s.orders_new)}</b></div><div class="k-sub-it"><span>Đã xác nhận</span><b>${num(s.ord_confirmed)}</b></div><div class="k-sub-it"><span>Đang chuẩn bị</span><b>${num(s.ord_preparing)}</b></div><div class="k-sub-it"><span>Đang giao</span><b>${num(s.ord_shipping)}</b></div><div class="k-sub-it"><span>Hoàn thành</span><b>${num(s.ord_done??s.orders_done)}</b></div><div class="k-sub-it"><span>Đã hủy</span><b>${num(s.ord_cancelled)}</b></div></div></div>
     <div class="k-card"><span class="k-lbl">Lượt xem trang (${esc(periodTag)})</span><b>${num(tr.pageviews)}</b><div class="k-sub"><span>Khách truy cập: <b>${num(tr.visitors)}</b></span>${deltaHtml}</div></div>
-    <div class="k-card"><span class="k-lbl">Tỷ lệ chuyển đổi đơn (${esc(periodTag)})</span><b>${biz.order_conv_rate||0}%</b><div class="k-sub"><span>${num(biz.orders)} đơn · TB ${vndAdm(biz.aov)}</span><span>· +Tư vấn: <b>${biz.lead_conv_rate||0}%</b></span></div></div>
-    <div class="k-card"><span class="k-lbl">Tốc độ &amp; Độ ổn định hệ thống</span><b>${pf.avg_load_ms?pf.avg_load_ms+'ms':'—'}</b><div class="k-sub"><span>TTFB: ${pf.avg_ttfb_ms?pf.avg_ttfb_ms+'ms':'—'}</span><span>· API ổn định: <b>${apiRate}%</b></span>${pf.api_5xx?`<span class="e">· ${pf.api_5xx} lỗi 5xx</span>`:''}</div></div>
+    <div class="k-card"><span class="k-lbl">Tỷ lệ chuyển đổi đơn (${esc(periodTag)})</span><b>${biz.order_conv_rate||0}%</b><div class="k-sub"><span><b>${num(biz.orders)}</b> đơn · TB <b>${vndAdm(biz.aov)}</b></span><span>· +Tư vấn: <b>${biz.lead_conv_rate||0}%</b></span></div></div>
+    <div class="k-card"><span class="k-lbl">Tốc độ &amp; Độ ổn định hệ thống</span><b>${pf.avg_load_ms?pf.avg_load_ms+'ms':'—'}</b><div class="k-sub"><span>TTFB: <b>${pf.avg_ttfb_ms?pf.avg_ttfb_ms+'ms':'—'}</b></span><span>· API ổn định: <b>${apiRate}%</b></span>${pf.api_5xx?`<span class="e">· <b>${pf.api_5xx}</b> lỗi 5xx</span>`:''}</div></div>
     <div class="k-card"><span class="k-lbl">Phiên truy cập &amp; Tương tác</span><b>${num(tr.sessions)}</b><div class="k-sub"><span>TB <b>${tr.avg_pages_per_session||0}</b> trang/phiên</span><span>· Thoát: <b>${tr.bounce_rate||0}%</b></span></div></div>
-    <div class="k-card"><span class="k-lbl">Yêu cầu tư vấn</span><b>${num(s.con_new??s.consult_new)} mới</b><div class="k-sub"><span>Mới tiếp nhận: <b>${num(s.con_new??s.consult_new)}</b></span><span>· Đang liên hệ: <b>${num(s.con_contacting)}</b></span><span>· Đã tư vấn: <b>${num(s.con_advised)}</b></span><span>· Đã chuyển đơn: <b>${num(s.con_converted)}</b></span><span>· Đã đóng: <b>${num(s.con_closed)}</b></span><span>· Trong ${esc(periodTag)}: <b>${num(biz.consultations)}</b></span></div></div>
-    <div class="k-card"><span class="k-lbl">Danh mục sản phẩm</span><b>${num(s.visible)} / ${num(s.products)}</b><div class="k-sub"><span>Giá cụ thể: ${num(s.fixed)}</span><span>· Liên hệ: ${num(s.contact)}</span></div></div>
-    <div class="k-card"><span class="k-lbl">Chuẩn SEO &amp; Bài viết</span><b>${prodSeoPct}% SP chuẩn SEO</b><div class="k-sub"><span>Bài đăng: ${num(seo.post_pub)}</span><span>· Nháp/lịch: ${num(seo.post_draft)}</span></div></div>
+    <div class="k-card"><span class="k-lbl">Yêu cầu tư vấn</span><b>${num(s.con_new??s.consult_new)} mới</b><div class="k-sub-grid"><div class="k-sub-it"><span>Mới tiếp nhận</span><b>${num(s.con_new??s.consult_new)}</b></div><div class="k-sub-it"><span>Đang liên hệ</span><b>${num(s.con_contacting)}</b></div><div class="k-sub-it"><span>Đã tư vấn</span><b>${num(s.con_advised)}</b></div><div class="k-sub-it"><span>Đã chuyển đơn</span><b>${num(s.con_converted)}</b></div><div class="k-sub-it"><span>Đã đóng</span><b>${num(s.con_closed)}</b></div><div class="k-sub-it"><span>Trong ${esc(periodTag)}</span><b>${num(biz.consultations)}</b></div></div></div>
+    <div class="k-card"><span class="k-lbl">Danh mục sản phẩm</span><b>${num(s.visible)} / ${num(s.products)}</b><div class="k-sub"><span>Giá cụ thể: <b>${num(s.fixed)}</b></span><span>· Liên hệ: <b>${num(s.contact)}</b></span></div></div>
+    <div class="k-card"><span class="k-lbl">Chuẩn SEO &amp; Bài viết</span><b>${prodSeoPct}% SP chuẩn SEO</b><div class="k-sub"><span>Bài đăng: <b>${num(seo.post_pub)}</b></span><span>· Nháp/lịch: <b>${num(seo.post_draft)}</b></span></div></div>
   </div>
 
   <div class="an-panel">
@@ -4002,11 +4018,11 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
     if(!stOverview)return'';
     const prov=stOverview.providers||{};
     const gSt=prov.gemini_status||(prov.gemini_configured?'unverified':'not_configured');
-    const gCls=gSt==='connected'?'':(gSt==='unverified'||gSt==='quota_exceeded')?'warn':gSt==='not_configured'?'mut':'dg';
+    const gCls=gSt==='connected'?'':(gSt==='unverified'||gSt==='quota_exceeded'||gSt==='high_demand')?'warn':gSt==='not_configured'?'mut':'dg';
     const gLbl=prov.gemini_status_label||(prov.gemini_configured?'Đã đặt Key (chưa kiểm tra)':'Chưa cấu hình');
     const gMeta=[`Model: ${esc(prov.gemini_model||'gemini-4-hydrogen')}`,prov.gemini_via_gateway?'Qua Gateway':'',prov.gemini_last_colo?`POP: ${esc(prov.gemini_last_colo)}`:''].filter(Boolean).join(' · ');
     return`<div id="mk-prov-wrap"><div class="mkt-prov mkt-prov-5">
-    <div class="mkt-prov-c"><div class="row"><b>Gemini AI</b><span class="bd ${gCls}">${esc(gLbl)}</span></div><small>${gMeta}</small>${prov.gemini_last_error?`<small class="mkt-err" style="padding:5px 8px;font-size:11.5px;line-height:1.35">${esc(prov.gemini_last_error)}</small>`:''}</div>
+    <div class="mkt-prov-c"><div class="row"><b>Gemini AI</b><span class="bd ${gCls}">${esc(gLbl)}</span></div><small>${gMeta}</small>${prov.gemini_last_error?`<small class="${gSt==='high_demand'?'mkt-warn':'mkt-err'}" style="padding:5px 8px;font-size:11.5px;line-height:1.35">${esc(prov.gemini_last_error)}</small>`:''}</div>
     <div class="mkt-prov-c"><div class="row"><b>Fanpage Organic</b><span class="bd ${prov.meta_configured?'':'mut'}">${prov.meta_configured?'Meta Graph v21.0':'Chưa kết nối'}</span></div><small>Chỉ đăng tự nhiên, chặn Ads/Boost</small></div>
     <div class="mkt-prov-c"><div class="row"><b>Google (GA4 / GSC)</b><span class="bd ${(prov.ga4_configured||prov.gsc_configured)?'':'mut'}">${prov.ga4_configured&&prov.gsc_configured?'GA4 + GSC OK':prov.ga4_configured?'Chỉ có GA4':prov.gsc_configured?'Chỉ có GSC':'Chưa kết nối'}</span></div><small>Auth: ${esc(prov.google_auth_method||'unconfigured')}</small></div>
     <div class="mkt-prov-c"><div class="row"><b>Google Drive Export</b><span class="bd ${prov.drive_configured?'':'mut'}">${prov.drive_configured?'Đã cấu hình':'Chưa kết nối'}</span></div><small>Xuất báo cáo & kế hoạch (non-PII)</small></div>
@@ -4022,9 +4038,17 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
     const lockedPub=item.status==='published';
     const reappWarn=(Number(item.approved_revision||0)>0&&['approved','scheduled','failed'].includes(item.status))?'<div class="mkt-warn">Mục này đã từng được duyệt. Nếu bạn thay đổi nội dung hoặc trạng thái xác minh rồi lưu, hệ thống sẽ tự tăng revision và chuyển về <b>Chờ duyệt lại</b>.</div>':'';
 
+    const isIncompleteMktTitle=raw=>{
+      const t=String(raw||'').trim();
+      if(!t||t.length<6)return true;
+      if(/^(mẫu sản phẩm|sản phẩm mẫu|bài viết mẫu|bài mẫu|bài fanpage|mục marketing|nháp|draft|test)\b/i.test(t))return true;
+      if(/^gợi ý quà tặng & hoa tươi t flora\b/i.test(t)&&/#\d+/.test(t))return true;
+      if(/^#\d+\b/.test(t)||/\s+#\d+$/.test(t))return true;
+      return false;
+    };
     const bodyHtml=`${reappWarn}
     <form id="mk-ed-f" class="f" style="margin:0;box-shadow:none;border:0;padding:0">
-      <label style="grid-column:1/-1">${reqLbl(isProd?'Tên sản phẩm hiển thị công khai':isFb?'Tiêu đề nội dung Fanpage':'Tiêu đề bài viết')}<input name="title" value="${esc(item.title)}" required ${lockedPub?'disabled':''} placeholder="${isProd?'Ví dụ: Bó hoa hồng đỏ tặng sinh nhật':'Nhập tiêu đề tự nhiên, rõ nội dung'}">${isProd&&/^mẫu sản phẩm/i.test(String(item.title||''))?'<small class="mkt-warn" style="display:block;margin-top:5px">Tên hiện tại là tên mẫu nội bộ, không phù hợp để xuất bản. Hãy đổi thành tên sản phẩm thực tế trước khi duyệt.</small>':''}</label>
+      <label style="grid-column:1/-1">${reqLbl(isProd?'Tên sản phẩm hiển thị công khai':isFb?'Tiêu đề nội dung Fanpage':'Tiêu đề bài viết')}<input name="title" value="${esc(item.title)}" required ${lockedPub?'disabled':''} placeholder="${isProd?'Ví dụ: Bó hoa hồng đỏ tặng sinh nhật':'Nhập tiêu đề tự nhiên, hoàn chỉnh để sẵn sàng đăng'}">${isIncompleteMktTitle(item.title)?'<small class="mkt-warn" style="display:block;margin-top:5px">Tiêu đề hiện tại chưa hoàn chỉnh (còn tên mẫu hoặc gắn #số). Hãy đặt tên đầy đủ, rõ ràng trước khi duyệt xuất bản.</small>':''}</label>
       ${!isFb?`<label>Slug URL<input name="slug" value="${esc(item.slug||'')}" ${lockedPub?'disabled':''}></label>`:''}
       ${isProd?`<label>Danh mục sản phẩm<select name="category_id" ${lockedPub?'disabled':''}><option value="">Chọn danh mục...</option>${catList.map(c=>`<option value="${c.id}" ${c.id==item.category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`:''}
       ${isPost?`<label>Danh mục bài viết<select name="post_category_id" ${lockedPub?'disabled':''}><option value="">Tự động theo loại bài</option>${pcatList.map(c=>`<option value="${c.id}" ${c.id==item.post_category_id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></label>`:''}
@@ -4145,8 +4169,8 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       }
       const imVal=String(fd.get('image_url')||'').trim();
       const finalTitle=String(fd.get('title')||'').trim();
-      if(isProd&&/^(mẫu sản phẩm|sản phẩm mẫu)\b/i.test(finalTitle)){
-        toast('Tên này vẫn là tên mẫu nội bộ. Hãy nhập tên sản phẩm thực tế trước khi lưu/duyệt.','err');
+      if(isIncompleteMktTitle(finalTitle)){
+        toast('Tên/tiêu đề chưa hoàn thiện (không dùng tên mẫu hoặc gắn #số thứ tự). Hãy nhập tên hoàn chỉnh trước khi lưu/duyệt.','err');
         f.querySelector('[name=title]')?.focus();
         return;
       }
@@ -4189,7 +4213,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
     ${canW?`<form class="f" id="mk-gen-f">
       <label>${reqLbl('Tuần ISO (YYYY-Www)')}<input name="week_key" id="mk-wk" value="${esc(defWk)}" placeholder="2026-W49" required></label>
       <label class="mk-focus-lbl">Chủ đề / Từ khóa ưu tiên trong tuần (tùy chọn)<input name="focus_note" id="mk-focus" placeholder="Ví dụ: Hoa khai trương, giỏ nho mẫu đơn, chăm sóc lan hồ điệp"></label>
-      <label>Model Gemini AI${canGoogleEdit?`<div class="mk-model-row"><select id="mk-model"><option value="gemini-4-hydrogen" ${curModel==='gemini-4-hydrogen'?'selected':''}>gemini-4-hydrogen (Free ưu tiên)</option><option value="gemini-2.5-flash" ${curModel==='gemini-2.5-flash'?'selected':''}>gemini-2.5-flash</option><option value="gemini-2.5-flash-lite" ${curModel==='gemini-2.5-flash-lite'?'selected':''}>gemini-2.5-flash-lite</option></select><button type="button" class="g" id="mk-save-model">Lưu</button></div>`:`<input value="${esc(curModel)}" disabled>`}</label>
+      <label>Model Gemini AI${canGoogleEdit?`<div class="mk-model-row"><select id="mk-model"><option value="gemini-4-hydrogen" ${curModel==='gemini-4-hydrogen'?'selected':''}>gemini-4-hydrogen (Free ưu tiên)</option><option value="gemini-3.1-flash-lite" ${curModel==='gemini-3.1-flash-lite'?'selected':''}>gemini-3.1-flash-lite (Nhanh, ổn định)</option><option value="gemini-2.5-flash" ${curModel==='gemini-2.5-flash'?'selected':''}>gemini-2.5-flash</option><option value="gemini-2.5-flash-lite" ${curModel==='gemini-2.5-flash-lite'?'selected':''}>gemini-2.5-flash-lite</option></select><button type="button" class="g" id="mk-save-model">Lưu</button></div>`:`<input value="${esc(curModel)}" disabled>`}</label>
       <div class="f-act">
         <button type="button" class="g mkt-act-btn" id="mk-btn-ai">Tạo 22 nội dung bằng Gemini AI</button>
         <button type="button" class="g" id="mk-btn-test-ai">Kiểm tra Gemini AI</button>
@@ -4378,7 +4402,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
         ${it.external_url?`<small>Kết quả: <a href="${esc(it.external_url)}" target="_blank" rel="noopener noreferrer">${esc(it.external_url)} ↗</a></small>`:''}
         <div class="mkt-card-acts">
           <button type="button" class="g" data-ia="edit">${it.status==='published'?'Xem chi tiết':'Chỉnh sửa & Xem trước'}</button>
-          ${canApp&&!['published','scheduled'].includes(it.status)&&!(it.status==='approved'&&!needsReapp)?'<button type="button" data-ia="app">Duyệt mục</button>':''}
+          ${canApp&&!['published','scheduled'].includes(it.status)&&!(it.status==='approved'&&!needsReapp)?`<button type="button" data-ia="app">${canPub?'Duyệt & Đăng ngay':'Duyệt mục'}</button>`:''}
           ${canW&&['draft','pending_review'].includes(it.status)&&Number(it.approved_revision||0)===0&&!it.external_post_id&&!it.published_at?'<button type="button" class="dg" data-ia="delete">Xóa mục</button>':''}
           ${canPub&&it.status==='failed'?'<button type="button" class="dg" data-ia="retry">Thử lại</button>':''}
           ${canPub&&it.item_type==='fanpage'&&['approved','failed'].includes(it.status)&&Number(it.approved_revision||0)===Number(it.revision_no||1)?'<button type="button" class="g" data-ia="manualfb">Xác nhận đã đăng FB</button>':''}
@@ -4412,14 +4436,15 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
     };
     if($('#mk-app-all'))$('#mk-app-all').onclick=async()=>{
       const msg=unverifiedProds>0
-        ?`Duyệt các nội dung đã sẵn sàng trong tuần ${plan.week_key||plan.month_key}? (${unverifiedProds} sản phẩm chưa xác minh thông số sẽ được giữ lại chờ kiểm tra riêng; giá cố định không tự duyệt hàng loạt.)`
-        :`Xác nhận duyệt kế hoạch tuần ${plan.week_key||plan.month_key} và ghi snapshot phiên bản duyệt?`;
-      if(!await askConfirm(msg,{title:'Xác nhận duyệt kế hoạch',okText:'Duyệt kế hoạch'}))return;
+        ?`Duyệt các nội dung đã hoàn thiện tên trong tuần ${plan.week_key||plan.month_key}${canPub?' và thực hiện đăng hiển thị ngay':'?'} (${unverifiedProds} sản phẩm chưa xác minh thông số sẽ giữ lại để kiểm tra riêng.)`
+        :`Xác nhận duyệt kế hoạch tuần ${plan.week_key||plan.month_key}${canPub?' và thực hiện đăng hiển thị ngay toàn bộ sản phẩm, bài viết, Fanpage?':' và ghi snapshot phiên bản duyệt?'}`;
+      if(!await askConfirm(msg,{title:canPub?'Xác nhận duyệt & đăng kế hoạch':'Xác nhận duyệt kế hoạch',okText:canPub?'Duyệt & Đăng ngay':'Duyệt kế hoạch'}))return;
       try{
-        const r=await call('/api/admin/marketing/plans/'+plan.id+'/approve','POST',{approve_prices:false,note:'Duyệt tập trung từ trang quản trị'});
+        const r=await call('/api/admin/marketing/plans/'+plan.id+'/approve','POST',{approve_prices:true,publish_now:!!canPub,note:canPub?'Duyệt & đăng hiển thị ngay từ trang quản trị':'Duyệt tập trung từ trang quản trị'});
         invRef('mkt_st');
         const blk=(r.blocked_unverified_products||[]).length;
-        toast(`Đã duyệt ${r.approved_items} mục (Snapshot v${r.approved_version})${blk?` · Giữ lại ${blk} SP chưa xác minh`:''}`);
+        const pubCnt=Number(r.published||0),failCnt=Number(r.failed||0);
+        toast(`Đã duyệt ${r.approved_items} mục${canPub?` · Đã đăng hiển thị ${pubCnt} mục`:''}${failCnt?` · Lỗi ${failCnt} mục`:''}${blk?` · Giữ lại ${blk} SP chưa xác minh`:''}`,failCnt?'err':'ok');
         V.mkt('detail',plan.id,typeFilter,extraArg);
       }catch(x){toast(x.message,'err')}
     };
@@ -4452,17 +4477,28 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
           invRef('mkt_st');resetDirty();toast('Đã xóa riêng nội dung khỏi kế hoạch tuần.');return V.mkt('detail',plan.id,typeFilter,extraArg);
         }
         if(ia==='app'){
-          const approveBody={};
+          const approveBody={publish_now:!!canPub};
           if(it.item_type==='product'&&!it.specs_verified){
-            if(!await askConfirm(`Sản phẩm mục ${it.item_order} chưa tích xác minh thông số (specs_verified). Bạn đã kiểm tra thông số thực tế và muốn xác nhận luôn khi duyệt?`,{title:'Xác nhận thông số sản phẩm',okText:'Xác nhận & Duyệt'}))return;
+            if(!await askConfirm(`Sản phẩm mục ${it.item_order} chưa tích xác minh thông số (specs_verified). Bạn đã kiểm tra thông số thực tế và muốn xác nhận luôn khi duyệt${canPub?' & đăng hiển thị ngay':''}?`,{title:'Xác nhận thông số sản phẩm',okText:canPub?'Xác nhận & Đăng ngay':'Xác nhận & Duyệt'}))return;
             approveBody.specs_verified=true;
+            if(it.price_mode!=='fixed')approveBody.price_approved=true;
           }
           if(it.item_type==='product'&&it.price_mode==='fixed'&&!it.price_approved){
-            if(!await askConfirm(`Xác nhận duyệt giá bán cố định ${Number(it.proposed_price||0).toLocaleString('vi-VN')}đ cho sản phẩm này?`,{title:'Xác nhận duyệt giá bán',okText:'Duyệt giá bán'}))return;
+            if(!await askConfirm(`Xác nhận duyệt giá bán cố định ${Number(it.proposed_price||0).toLocaleString('vi-VN')}đ cho sản phẩm này${canPub?' và đăng hiển thị ngay':''}?`,{title:'Xác nhận duyệt giá bán',okText:canPub?'Duyệt giá & Đăng ngay':'Duyệt giá bán'}))return;
+            approveBody.price_approved=true;
+          }else if(it.item_type==='product'&&!it.price_approved){
             approveBody.price_approved=true;
           }
-          await call('/api/admin/marketing/items/'+it.id+'/approve','POST',approveBody);
-          toast('Đã duyệt mục '+it.item_order);
+          const r=await call('/api/admin/marketing/items/'+it.id+'/approve','POST',approveBody);
+          invRef('mkt_st');
+          const pr=r?.publish_result;
+          if(pr?.ok){
+            toast(`Đã duyệt và đăng hiển thị ngay mục ${it.item_order}${pr.external_url?' ('+pr.external_url+')':''}!`);
+          }else if(pr&&pr.error){
+            toast(`Đã duyệt mục ${it.item_order}, nhưng chưa đăng được: ${pr.error}`,'err');
+          }else{
+            toast('Đã duyệt mục '+it.item_order);
+          }
           return V.mkt('detail',plan.id,typeFilter,extraArg);
         }
         if(ia==='retry'){const r=await call('/api/admin/marketing/items/'+it.id+'/retry','POST');toast(r.ok?'Đã xuất bản lại thành công!':(r.error||'Vẫn lỗi'),r.ok?'ok':'err');return V.mkt('detail',plan.id,typeFilter,extraArg)}

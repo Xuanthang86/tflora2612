@@ -52,7 +52,17 @@ export function getSocialConfigStatus(env: Env, googleCfg?: EffectiveGoogleConfi
     : !!(env.GOOGLE_DRIVE_FOLDER_ID && (env.GOOGLE_REFRESH_TOKEN || env.GOOGLE_SERVICE_ACCOUNT_JSON));
   const geminiModel = googleCfg?.gemini_model || resolveGeminiModel(env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL);
   const geminiKeySet = !!env.GEMINI_API_KEY;
-  const geminiRawStatus = geminiKeySet ? googleCfg?.gemini_last_status || 'unverified' : 'not_configured';
+  const rawStoredErr = geminiKeySet ? googleCfg?.gemini_last_error || '' : '';
+  const isStored503 = /\b503\b|unavailable|high demand|overloaded|try again later/i.test(rawStoredErr);
+  const geminiRawStatus = !geminiKeySet
+    ? 'not_configured'
+    : googleCfg?.gemini_last_status === 'error' && isStored503
+      ? 'high_demand'
+      : googleCfg?.gemini_last_status || 'unverified';
+  const geminiLastError =
+    geminiRawStatus === 'high_demand' && rawStoredErr.includes('{')
+      ? 'Hệ thống Gemini AI hiện đang quá tải tạm thời (503 UNAVAILABLE) trên các model khả dụng. Vui lòng thử lại sau 1–2 phút hoặc dùng nút "Tạo khung nháp 22 mục thủ công" / đổi sang model gemini-3.1-flash-lite.'
+      : rawStoredErr;
   const geminiStatusLabels: Record<string, string> = {
     connected: 'Đã kết nối',
     high_demand: 'Quá tải tạm thời (503)',
@@ -76,7 +86,7 @@ export function getSocialConfigStatus(env: Env, googleCfg?: EffectiveGoogleConfi
     gemini_connected: geminiKeySet && geminiRawStatus === 'connected',
     gemini_status: geminiRawStatus,
     gemini_status_label: geminiStatusLabels[geminiRawStatus] || 'Lỗi kết nối',
-    gemini_last_error: geminiKeySet ? googleCfg?.gemini_last_error || '' : '',
+    gemini_last_error: geminiLastError,
     gemini_last_checked_at: googleCfg?.gemini_last_checked_at || '',
     gemini_last_colo: googleCfg?.gemini_last_colo || '',
     gemini_via_gateway: geminiViaGateway,

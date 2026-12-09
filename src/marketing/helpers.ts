@@ -185,27 +185,50 @@ export function selectOwnerMedia(
   };
 }
 
+export function isIncompleteMarketingTitle(rawTitle: unknown): boolean {
+  const t = s(rawTitle, 200).trim();
+  if (!t || t.length < 6) return true;
+  if (/^(mẫu sản phẩm|sản phẩm mẫu|bài viết mẫu|bài mẫu|bài fanpage|mục marketing|nháp|draft|test)\b/i.test(t)) return true;
+  if (/^gợi ý quà tặng & hoa tươi t flora\b/i.test(t) && /#\d+/.test(t)) return true;
+  if (/^#\d+\b/.test(t) || /\s+#\d+$/.test(t)) return true;
+  return false;
+}
+
 export function isProductReadyToPublish(item: Row): { ok: boolean; error?: string } {
+  if (isIncompleteMarketingTitle(item.title)) {
+    return { ok: false, error: 'Tên nội dung chưa hoàn thiện (không được để tên mẫu hoặc gắn #số thứ tự). Hãy cập nhật tên hoàn chỉnh trước khi duyệt.' };
+  }
   if (item.item_type !== 'product') return { ok: true };
   if (Number(item.specs_verified || 0) !== 1) {
     return { ok: false, error: 'Sản phẩm chưa có thông số đã xác minh từ nguồn dữ liệu được chủ shop duyệt.' };
   }
   const payload = parseJsonObj(item.payload_json);
-  const sourceTab = String(payload.source_tab || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();
-  const isApprovedOrchidContact = payload.source_sheet_approved === true && sourceTab === 'hoa lan';
+  const sourceTab = String(payload.source_tab || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const fromSheet = payload.source_sheet_approved === true;
+  const isApprovedOrchidContact = fromSheet && sourceTab === 'hoa lan';
   const originalPrice = n(item.proposed_price);
   const salePrice = n(payload.source_sale_price);
+  const humanApprovedCurrent = Number(item.approved_revision || 0) > 0 && Number(item.approved_revision || 0) === Number(item.revision_no || 1) && Number(item.price_approved || 0) === 1;
 
-  if (item.price_mode === 'contact') {
-    if (!isApprovedOrchidContact || originalPrice !== 0 || salePrice !== 0) {
-      return { ok: false, error: 'Chỉ sản phẩm có nguồn Google Sheets từ tab Hoa Lan mới được áp dụng giá Liên hệ.' };
+  if (fromSheet) {
+    if (item.price_mode === 'contact') {
+      if (!isApprovedOrchidContact || originalPrice !== 0 || salePrice !== 0) {
+        return { ok: false, error: 'Chỉ sản phẩm có nguồn Google Sheets từ tab Hoa Lan mới được áp dụng giá Liên hệ.' };
+      }
+    } else if (item.price_mode !== 'fixed' || Number(item.price_approved || 0) !== 1 || originalPrice <= 0) {
+      return { ok: false, error: 'Sản phẩm chưa có giá gốc hợp lệ đã được chủ shop duyệt trong Google Sheets.' };
     }
-  } else if (item.price_mode !== 'fixed' || Number(item.price_approved || 0) !== 1 || originalPrice <= 0) {
-    return { ok: false, error: 'Sản phẩm chưa có giá gốc hợp lệ đã được chủ shop duyệt trong Google Sheets.' };
-  }
-
-  if (item.price_mode === 'fixed' && salePrice > 0 && salePrice >= originalPrice) {
-    return { ok: false, error: 'Giá giảm phải thấp hơn giá gốc trong Google Sheets.' };
+    if (item.price_mode === 'fixed' && salePrice > 0 && salePrice >= originalPrice) {
+      return { ok: false, error: 'Giá giảm phải thấp hơn giá gốc trong Google Sheets.' };
+    }
+  } else {
+    if (item.price_mode === 'fixed') {
+      if (Number(item.price_approved || 0) !== 1 || originalPrice <= 0) {
+        return { ok: false, error: 'Sản phẩm giá cụ thể cần giá > 0 và được chủ shop xác nhận duyệt giá.' };
+      }
+    } else if (!humanApprovedCurrent) {
+      return { ok: false, error: 'Sản phẩm giá Liên hệ thủ công cần được quản trị viên xác nhận duyệt trực tiếp.' };
+    }
   }
   if (!n(item.category_id)) {
     return { ok: false, error: 'Sản phẩm chưa được ánh xạ đúng danh mục website.' };

@@ -38,8 +38,9 @@ import {
   DEFAULT_GEMINI_MODEL,
   getIsoWeekInfo,
   hydrateMarketingItem,
-  isProductReadyToPublish,
+  isIncompleteMarketingTitle,
   isMarketingMediaEligible,
+  isProductReadyToPublish,
   ITEM_TYPES,
   logMarketing,
   normalizeMonthKey,
@@ -265,7 +266,11 @@ export async function publishApprovedItem(
   plan: Row,
   siteOrigin: string,
   actorLabel: string,
-  forceRetry = false
+  forceRetry = false,
+  opts: {
+    publishNow?: boolean;
+    verifiedImageCache?: Map<string, Promise<{ ok: boolean; permanent?: boolean; transient?: boolean; error?: string }>>;
+  } = {}
 ): Promise<{ ok: boolean; status: string; target_id?: number; external_url?: string; error?: string; error_code?: string }> {
   const db = env.DB;
 
@@ -312,9 +317,14 @@ export async function publishApprovedItem(
     return { ok: false, status: 'failed', error_code: 'ADS_DISABLED', error: 'Chặn tham số quảng cáo trả phí (Ads/Boost).' };
   }
 
-  // Pre-publish image reachability verification
+  // Pre-publish image reachability verification (cached per batch)
   if (mainImg) {
-    const imgCheck = await verifyImageReachable(env, mainImg, siteOrigin);
+    let imgCheckPromise = opts.verifiedImageCache?.get(mainImg);
+    if (!imgCheckPromise) {
+      imgCheckPromise = verifyImageReachable(env, mainImg, siteOrigin);
+      opts.verifiedImageCache?.set(mainImg, imgCheckPromise);
+    }
+    const imgCheck = await imgCheckPromise;
     if (!imgCheck.ok) {
       await markItemFailed(
         db,
@@ -352,19 +362,23 @@ export async function publishApprovedItem(
       const catId = n(item.category_id);
       const matchedCategory = catId ? await db.prepare('SELECT id FROM categories WHERE id=? AND visible=1').bind(catId).first<{id:number}>() : null;
       if (!matchedCategory) {
-        await markItemFailed(db, Number(plan.id), item, actorLabel, 'item.category_check', 'CATEGORY_UNMAPPED', 'Không tìm thấy danh mục website khớp chính xác với tab Google Sheets; hệ thống không tự đưa sản phẩm vào danh mục mặc định.', false);
+        await markItemFailed(db, Number(plan.id), item, actorLabel, 'item.category_check', 'CATEGORY_UNMAPPED', 'Không tìm thấy danh mục website khớp chính xác với sản phẩm; vui lòng chọn lại danh mục trước khi xuất bản.', false);
         return { ok: false, status: 'failed', error_code: 'CATEGORY_UNMAPPED', error: 'Danh mục sản phẩm chưa được ánh xạ chính xác.' };
       }
       const stockQty = n(payload.stock_qty);
       const originalPrice = n(item.proposed_price);
       const salePrice = n(payload.source_sale_price);
-      const sourceTab = String(payload.source_tab || '').trim().toLowerCase();
-      const isOrchidContact = item.price_mode === 'contact' && payload.source_sheet_approved === true &&
+      const fromSheet = payload.source_sheet_approved === true;
+      const sourceTab = String(payload.source_tab || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+      const isOrchidContact = item.price_mode === 'contact' && fromSheet &&
         sourceTab === 'hoa lan' && originalPrice === 0 && salePrice === 0;
-      if (!isOrchidContact && (item.price_mode !== 'fixed' || Number(item.price_approved || 0) !== 1 || originalPrice <= 0 || (salePrice > 0 && salePrice >= originalPrice))) {
-        await markItemFailed(db, Number(plan.id), item, actorLabel, 'item.price_check', 'SHEET_PRICE_INVALID', 'Giá gốc/giá giảm trong nguồn Google Sheets không hợp lệ; sản phẩm không được xuất bản.', false);
-        return { ok: false, status: 'failed', error_code: 'SHEET_PRICE_INVALID', error: 'Giá sản phẩm trong Google Sheets không hợp lệ.' };
+      const isHumanManualContact = !fromSheet && item.price_mode === 'contact' && Number(item.price_approved || 0) === 1 && Number(item.approved_revision || 0) > 0;
+      const isFixedOk = item.price_mode === 'fixed' && Number(item.price_approved || 0) === 1 && originalPrice > 0 && (!salePrice || salePrice < originalPrice);
+      if (!isOrchidContact && !isHumanManualContact && !isFixedOk) {
+        await markItemFailed(db, Number(plan.id), item, actorLabel, 'item.price_check', 'SHEET_PRICE_INVALID', 'Giá gốc/giá giảm sản phẩm chưa hợp lệ hoặc chưa được duyệt; sản phẩm không được xuất bản.', false);
+        return { ok: false, status: 'failed', error_code: 'SHEET_PRICE_INVALID', error: 'Giá sản phẩm chưa hợp lệ hoặc chưa được duyệt.' };
       }
+      const isContactFinal = isOrchidContact || isHumanManualContact;
       const prodObj = cleanProduct({
         code,
         slug,
@@ -373,9 +387,9 @@ export async function publishApprovedItem(
         image: mainImg,
         short_desc: payload.short_desc || '',
         description: payload.description || payload.short_desc || item.title,
-        price_mode: isOrchidContact ? 'contact' : 'fixed',
-        price: isOrchidContact ? 0 : originalPrice,
-        sale_price: isOrchidContact ? 0 : salePrice,
+        price_mode: isContactFinal ? 'contact' : 'fixed',
+        price: isContactFinal ? 0 : originalPrice,
+        sale_price: isContactFinal ? 0 : salePrice,
         visible: 1,
         featured: 0,
         is_new: 1,
@@ -443,8 +457,8 @@ export async function publishApprovedItem(
         const fallback = await db.prepare('SELECT id FROM post_categories ORDER BY sort,id LIMIT 1').first<{ id: number }>();
         pcatId = matched?.id || fallback?.id || null;
       }
-      const pubAt = s(item.scheduled_at, 20).replace('T', ' ') || now;
-      const isFuture = pubAt > now;
+      const pubAt = opts.publishNow ? now : (s(item.scheduled_at, 20).replace('T', ' ') || now);
+      const isFuture = !opts.publishNow && pubAt > now;
       const postObj = cleanPostInput(
         {
           title: item.title,
@@ -489,7 +503,7 @@ export async function publishApprovedItem(
       message: msgParts.join('\n\n'),
       image_urls: gallery.length ? gallery : mainImg ? [mainImg] : [],
       link: s(payload.link_path, 200) || '/san-pham',
-      scheduled_at: item.scheduled_at,
+      scheduled_at: opts.publishNow ? '' : item.scheduled_at,
       site_origin: siteOrigin,
       is_ad: !!payload.is_ad,
       boost: !!payload.boost,
@@ -965,11 +979,24 @@ export async function handleMarketingRoutes(
   // 1. Secret/Provider status & overview
   if (sub === '/marketing/status' && m === 'GET') {
     await requirePerm('marketing.read', 'marketing:read');
-    const [plansCountRow, itemRows, googleCfg] = await Promise.all([
+    const [plansCountRow, itemRows, initialGoogleCfg] = await Promise.all([
       db.prepare('SELECT COUNT(*) c FROM marketing_plans').first<{ c: number }>(),
       db.prepare('SELECT status, item_type FROM marketing_items').all<Row>(),
       getEffectiveGoogleConfig(env),
     ]);
+    let googleCfg = initialGoogleCfg;
+    const rawSt = String(googleCfg.gemini_last_status || '');
+    const rawErr = String(googleCfg.gemini_last_error || '');
+    const stale503 = rawSt === 'high_demand' || (rawSt === 'error' && /\b503\b|unavailable|high demand|overloaded/i.test(rawErr));
+    const shouldAutoVerify =
+      !isAi &&
+      !!env.GEMINI_API_KEY &&
+      (!rawSt || rawSt === 'unverified' || stale503) &&
+      (!googleCfg.gemini_last_checked_at || Date.now() - Date.parse(googleCfg.gemini_last_checked_at.replace(' ', 'T') + '+07:00') > 45_000);
+    if (shouldAutoVerify) {
+      await verifyGeminiConnection(env, runtimeColo).catch(() => null);
+      googleCfg = await getEffectiveGoogleConfig(env);
+    }
     return J({
       providers: getSocialConfigStatus(env, googleCfg),
       current_week: getIsoWeekInfo(),
@@ -1096,6 +1123,10 @@ export async function handleMarketingRoutes(
         );
       }
       if (!incomingItems.length) return bad('Cần cung cấp danh sách items cho kế hoạch');
+      const badItem = incomingItems.find((it) => isIncompleteMarketingTitle(it?.title));
+      if (badItem) {
+        return bad(`Mục "${s(badItem?.title, 120) || 'Chưa đặt tên'}" chưa hoàn thiện tên. Vui lòng đặt tên đầy đủ cho từng sản phẩm, bài viết và bài đăng Fanpage trước khi lưu kế hoạch.`, 400);
+      }
 
       const initialStatus: 'draft' | 'pending_review' = b.submit_review ? 'pending_review' : 'draft';
       let planId = 0;
@@ -1269,11 +1300,12 @@ export async function handleMarketingRoutes(
     for (const it of items) {
       if (['published', 'scheduled'].includes(String(it.status))) continue;
 
+      if (isIncompleteMarketingTitle(it.title)) {
+        blockedProducts.push({ id: it.id, item_order: it.item_order, title: it.title, reason: 'Tên nội dung chưa hoàn thiện (không được để tên mẫu hoặc gắn #số thứ tự); cần cập nhật tên đầy đủ trước khi duyệt' });
+        continue;
+      }
+
       if (it.item_type === 'product') {
-        if (/^(mẫu sản phẩm|sản phẩm mẫu)\b/i.test(String(it.title || '').trim())) {
-          blockedProducts.push({ id: it.id, item_order: it.item_order, title: it.title, reason: 'Tên sản phẩm vẫn là tên mẫu nội bộ; cần đổi thành tên sản phẩm thực tế trước khi duyệt' });
-          continue;
-        }
         if (Number(it.specs_verified || 0) !== 1) {
           blockedProducts.push({ id: it.id, item_order: it.item_order, title: it.title, reason: 'Chưa xác minh thông số (specs_verified=0)' });
           continue;
@@ -1313,13 +1345,27 @@ export async function handleMarketingRoutes(
       .prepare('UPDATE marketing_plans SET approved_version=?, approved_by=?, approved_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?')
       .bind(nextVer, actorLabel, now, planId)
       .run();
+
+    const pubResults: Row[] = [];
+    if (b.publish_now === true && hasPerm(ctx.perms, 'marketing.publish')) {
+      const updatedPlan = (await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(planId).first<Row>()) || { ...plan, approved_version: nextVer };
+      const imgCache = new Map<string, Promise<{ ok: boolean; permanent?: boolean; transient?: boolean; error?: string }>>();
+      for (const it of refreshed) {
+        if (it.status !== 'approved') continue;
+        const r = await publishApprovedItem(env, it, updatedPlan, u.origin, actorLabel, true, { publishNow: true, verifiedImageCache: imgCache });
+        pubResults.push({ id: it.id, item_type: it.item_type, title: it.title, ...r });
+      }
+    }
+
     const nextPlanStatus = await recomputePlanStatus(db, planId);
+    const pubOkCount = pubResults.filter((r) => r.ok).length;
+    const pubFailCount = pubResults.length - pubOkCount;
     await record(
       planId,
       0,
       'plan.approve',
-      `v${nextVer} (approved=${stmts.length}, blocked_unverified_products=${blockedProducts.length})`,
-      blockedProducts.length ? 'warn' : 'ok'
+      `v${nextVer} (approved=${stmts.length}, blocked=${blockedProducts.length}, published=${pubOkCount}, failed=${pubFailCount})`,
+      blockedProducts.length || pubFailCount ? 'warn' : 'ok'
     );
     return J({
       ok: true,
@@ -1327,6 +1373,9 @@ export async function handleMarketingRoutes(
       status: nextPlanStatus,
       approved_items: stmts.length,
       blocked_unverified_products: blockedProducts,
+      published: pubOkCount,
+      failed: pubFailCount,
+      results: pubResults,
     });
   }
 
@@ -1343,6 +1392,7 @@ export async function handleMarketingRoutes(
     const b = (await req.json().catch(() => ({}))) as Row;
     const onlyIds = Array.isArray(b.item_ids) ? new Set(b.item_ids.map((x: unknown) => n(x)).filter(Boolean)) : null;
     const includeFailed = !!b.retry_failed;
+    const publishNow = b.publish_now === true;
     const allItems = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>()).results;
     const candidates = allItems.filter((it) => {
       if (onlyIds && !onlyIds.has(Number(it.id))) return false;
@@ -1362,8 +1412,9 @@ export async function handleMarketingRoutes(
     }
 
     const results: Row[] = [];
+    const imgCache = new Map<string, Promise<{ ok: boolean; permanent?: boolean; transient?: boolean; error?: string }>>();
     for (const it of candidates) {
-      const r = await publishApprovedItem(env, it, plan, u.origin, actorLabel, includeFailed);
+      const r = await publishApprovedItem(env, it, plan, u.origin, actorLabel, includeFailed, { publishNow, verifiedImageCache: imgCache });
       results.push({ id: it.id, item_type: it.item_type, title: it.title, ...r });
     }
     const nextPlanStatus = await recomputePlanStatus(db, planId);
@@ -1510,8 +1561,8 @@ export async function handleMarketingRoutes(
     const item = await db.prepare('SELECT * FROM marketing_items WHERE id=?').bind(itemId).first<Row>();
     if (!item) return bad('Không tìm thấy nội dung', 404);
     const b = (await req.json().catch(() => ({}))) as Row;
-    if (item.item_type === 'product' && /^(mẫu sản phẩm|sản phẩm mẫu)\b/i.test(String(item.title || '').trim())) {
-      return bad('Tên sản phẩm vẫn là tên mẫu nội bộ. Hãy sửa thành tên sản phẩm thực tế trước khi duyệt.', 409);
+    if (isIncompleteMarketingTitle(item.title)) {
+      return bad('Tên nội dung vẫn chưa hoàn thiện (không dùng tên mẫu hoặc #số thứ tự). Hãy đặt tên đầy đủ trước khi duyệt.', 409);
     }
 
     let specsOk = Number(item.specs_verified || 0);
@@ -1540,10 +1591,22 @@ export async function handleMarketingRoutes(
       .prepare("UPDATE marketing_plans SET approved_version=MAX(1,approved_version), approved_by=?, approved_at=? WHERE id=? AND approved_version=0")
       .bind(actorLabel, nowVN(), item.plan_id)
       .run();
-    await recomputePlanStatus(db, Number(item.plan_id));
-    await record(Number(item.plan_id), itemId, 'item.approve', `rev=${item.revision_no}`);
+
+    let publishResult: { ok: boolean; status: string; target_id?: number; external_url?: string; error?: string; error_code?: string } | null = null;
+    if (b.publish_now !== false && hasPerm(ctx.perms, 'marketing.publish')) {
+      const [freshItem, freshPlan] = await Promise.all([
+        db.prepare('SELECT * FROM marketing_items WHERE id=?').bind(itemId).first<Row>(),
+        db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(item.plan_id).first<Row>(),
+      ]);
+      if (freshItem && freshPlan) {
+        publishResult = await publishApprovedItem(env, freshItem, freshPlan, u.origin, actorLabel, true, { publishNow: true });
+      }
+    }
+
+    const nextPlanStatus = await recomputePlanStatus(db, Number(item.plan_id));
+    await record(Number(item.plan_id), itemId, 'item.approve', `rev=${item.revision_no}${publishResult ? ` -> ${publishResult.status}` : ''}`);
     const updated = await db.prepare('SELECT * FROM marketing_items WHERE id=?').bind(itemId).first<Row>();
-    return J({ ok: true, item: hydrateMarketingItem(updated!) });
+    return J({ ok: true, item: hydrateMarketingItem(updated!), publish_result: publishResult, plan_status: nextPlanStatus });
   }
 
   if ((mm = /^\/marketing\/items\/(\d+)\/retry$/.exec(sub)) && m === 'POST') {
