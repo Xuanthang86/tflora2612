@@ -32,35 +32,42 @@ async function listProductsQuery(db: D1Database, q: URLSearchParams, includeHidd
   const w: string[] = [];
   const a: unknown[] = [];
   const delMode = q.get('deleted');
-  if (delMode === '1' || delMode === 'only') w.push("COALESCE(TRIM(deleted_at),'')!=''");
-  else if (delMode !== 'all') w.push("COALESCE(TRIM(deleted_at),'')=''");
+  if (delMode === '1' || delMode === 'only') w.push("COALESCE(TRIM(p.deleted_at),'')!=''");
+  else if (delMode !== 'all') w.push("COALESCE(TRIM(p.deleted_at),'')=''");
 
-  if (!includeHidden) w.push('visible=1');
+  if (!includeHidden) w.push('p.visible=1');
   if (q.get('category_id') || q.get('cat')) {
-    w.push('category_id=?');
+    w.push('p.category_id=?');
     a.push(n(q.get('category_id') || q.get('cat')));
   }
   if (q.get('status') && ['selling', 'hidden', 'out_of_stock'].includes(q.get('status')!)) {
-    w.push('status=?');
+    w.push('p.status=?');
     a.push(q.get('status'));
   }
   if (q.get('price_mode') === 'fixed' || q.get('price_mode') === 'contact') {
-    w.push('price_mode=?');
+    w.push('p.price_mode=?');
     a.push(q.get('price_mode'));
   }
   if (q.get('q')) {
     const term = '%' + s(q.get('q'), 80) + '%';
-    w.push('(name LIKE ? OR code LIKE ? OR slug LIKE ?)');
+    w.push('(p.name LIKE ? OR p.code LIKE ? OR p.slug LIKE ?)');
     a.push(term, term, term);
   }
   const whereSql = w.length ? 'WHERE ' + w.join(' AND ') : '';
-  const totalRow = await db.prepare(`SELECT COUNT(*) c FROM products ${whereSql}`).bind(...a).first<{ c: number }>();
+  const totalRow = await db.prepare(`SELECT COUNT(*) c FROM products p ${whereSql}`).bind(...a).first<{ c: number }>();
   const total = totalRow?.c || 0;
   const pg = Math.max(1, n(q.get('page')) || 1);
   const lim = Math.min(100, Math.max(1, n(q.get('limit')) || 20));
+  const sortMode = s(q.get('sort'), 24);
+  const orderSql =
+    sortMode === 'category'
+      ? 'ORDER BY CASE WHEN c.id IS NULL THEN 1 ELSE 0 END ASC, COALESCE(c.sort, 999999) ASC, COALESCE(p.category_id, 999999) ASC, p.id DESC'
+      : 'ORDER BY p.id DESC';
   const rows = (
     await db
-      .prepare(`SELECT * FROM products ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`)
+      .prepare(
+        `SELECT p.*, COALESCE(c.name,'') category_name, COALESCE(c.sort,999999) category_sort FROM products p LEFT JOIN categories c ON c.id=p.category_id ${whereSql} ${orderSql} LIMIT ? OFFSET ?`
+      )
       .bind(...a, lim, (pg - 1) * lim)
       .all<Row>()
   ).results;
@@ -207,9 +214,18 @@ export async function handleResourceRoutes(
         u.searchParams.has('cat') ||
         u.searchParams.has('status') ||
         u.searchParams.has('price_mode') ||
-        u.searchParams.has('deleted');
+        u.searchParams.has('deleted') ||
+        u.searchParams.has('sort');
       if (!isAi && !hasPagingOrFilter) {
-        return J((await db.prepare("SELECT * FROM products WHERE COALESCE(TRIM(deleted_at),'')='' ORDER BY id DESC").all<Row>()).results.map(hydrateProduct));
+        return J(
+          (
+            await db
+              .prepare(
+                "SELECT p.*, COALESCE(c.name,'') category_name, COALESCE(c.sort,999999) category_sort FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE COALESCE(TRIM(p.deleted_at),'')='' ORDER BY CASE WHEN c.id IS NULL THEN 1 ELSE 0 END ASC, COALESCE(c.sort,999999) ASC, COALESCE(p.category_id,999999) ASC, p.id DESC"
+              )
+              .all<Row>()
+          ).results.map(hydrateProduct)
+        );
       }
       return J(await listProductsQuery(db, u.searchParams, true));
     }

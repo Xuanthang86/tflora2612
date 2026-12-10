@@ -27,7 +27,7 @@ export function extractDriveFileId(raw: unknown): string {
   } else if (host === 'drive.usercontent.google.com') {
     cand = u.searchParams.get('id') || '';
   } else if (/^lh\d+\.googleusercontent\.com$/i.test(host)) {
-    const dMatch = /^\/d\/([a-zA-Z0-9_-]{10,120})(?:[=/]|$)/i.exec(u.pathname);
+    const dMatch = /^(?:\/u\/\d+)?\/d\/([a-zA-Z0-9_-]{10,120})(?:[=/]|$)/i.exec(u.pathname);
     if (dMatch) cand = dMatch[1];
   }
 
@@ -41,7 +41,8 @@ export function isAllowedDriveHost(hostRaw: string): boolean {
     host === 'drive.google.com' ||
     host === 'docs.google.com' ||
     host === 'drive.usercontent.google.com' ||
-    /^[a-z0-9-]+\.googleusercontent\.com$/i.test(host)
+    /^[a-z0-9-]+\.googleusercontent\.com$/i.test(host) ||
+    /^[a-z0-9-]+\.ggpht\.com$/i.test(host)
   );
 }
 
@@ -81,14 +82,14 @@ async function fetchSafeDriveUrl(startUrl: string, headers: Record<string, strin
   } catch {
     return null;
   }
-  for (let hop = 0; hop < 5; hop++) {
+  for (let hop = 0; hop < 6; hop++) {
     if (target.protocol !== 'https:' || !isAllowedDriveHost(target.hostname)) {
       return null;
     }
     const res = await fetch(target.toString(), {
       method: 'GET',
       headers: {
-        'user-agent': 'Mozilla/5.0 (compatible; TFloraMediaProxy/1.0)',
+        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
         accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
         ...headers,
       },
@@ -133,8 +134,9 @@ export async function fetchGoogleDriveImageBytes(
   }
 
   const publicCandidates = [
-    `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1600`,
     `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1600`,
+    `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1600`,
+    `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`,
     `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`,
   ];
 

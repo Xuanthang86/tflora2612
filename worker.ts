@@ -77,6 +77,12 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
   // =========================================================================
   if (m === 'GET' && p === '/api/media/gdrive') {
     const fileId = s(u.searchParams.get('id'), 120).trim();
+    const edgeCache = typeof caches !== 'undefined' && (caches as unknown as { default?: Cache }).default ? (caches as unknown as { default: Cache }).default : null;
+    const cacheKey = new Request(`${u.origin}/api/media/gdrive?id=${encodeURIComponent(fileId)}`, { method: 'GET' });
+    if (edgeCache && fileId) {
+      const cached = await edgeCache.match(cacheKey).catch(() => undefined);
+      if (cached) return cached;
+    }
     let res = await fetchGoogleDriveImageBytes(fileId);
     if (!res.ok && res.status !== 400) {
       try {
@@ -95,7 +101,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     }
     const bodyBytes = new Uint8Array(res.bytes.byteLength);
     bodyBytes.set(res.bytes);
-    return new Response(bodyBytes, {
+    const outRes = new Response(bodyBytes, {
       status: 200,
       headers: {
         'content-type': res.mime,
@@ -104,6 +110,10 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         'access-control-allow-origin': '*',
       },
     });
+    if (edgeCache && fileId) {
+      await edgeCache.put(cacheKey, outRes.clone()).catch(() => {});
+    }
+    return outRes;
   }
 
   if (m === 'GET' && p === '/api/settings') {
