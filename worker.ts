@@ -17,6 +17,7 @@ import {
   deactivateExpiredPromotions,
   eff,
   enc,
+  ensureMediaRecords,
   fuzzyTextScore,
   getBestSellerIdSet,
   getCategoryCodePrefix,
@@ -30,6 +31,7 @@ import {
   limit,
   log,
   logApi,
+  type MediaSeedItem,
   n,
   nextCategoryProductCode,
   norm,
@@ -1968,6 +1970,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const usedSlugs = new Set(existingProdsRes.results.map((x) => String(x.slug || '').trim().toLowerCase()).filter(Boolean));
     let ok = 0;
     const createdItems: Array<{ code: string; name: string; category: string }> = [];
+    const bulkMediaItems: MediaSeedItem[] = [];
     const errors: string[] = [];
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
@@ -2040,12 +2043,22 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         usedSlugs.add(o.slug.toLowerCase());
         if (o.image && res.meta?.last_row_id) {
           await db.prepare('INSERT INTO product_images(product_id,url,sort,alt) VALUES(?,?,1,?)').bind(res.meta.last_row_id, o.image, o.name).run();
+          bulkMediaItems.push({
+            url: o.image,
+            alt: o.name,
+            category_id: o.category_id,
+            usage_type: 'product',
+            is_owner_photo: 1,
+          });
         }
         createdItems.push({ code: o.code, name: o.name, category: String(c?.name || rawCat || '') });
         ok++;
       } catch (e) {
         errors.push(`Dòng ${i + 2}: ` + (e instanceof Response ? ((await e.json()) as Row).error : 'Mã hoặc slug đã tồn tại'));
       }
+    }
+    if (bulkMediaItems.length) {
+      await ensureMediaRecords(db, bulkMediaItems, us.email).catch(() => 0);
     }
     await log(env, us, 'product.bulk', String(ok));
     return J({ created: ok, created_items: createdItems, errors: errors.slice(0, 30) });

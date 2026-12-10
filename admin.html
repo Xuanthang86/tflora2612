@@ -1464,7 +1464,7 @@ async function openMediaPicker(opts={}){
   });
   const closeMe=()=>wrap.remove();
   const loadList=async()=>{
-    const qp=new URLSearchParams({limit:'80'});
+    const qp=new URLSearchParams({limit:'250'});
     if(q)qp.set('q',q);
     if(cat)qp.set('category_id',cat);
     if(usage)qp.set('usage_type',usage);
@@ -1813,7 +1813,19 @@ async media(editId){
     if(ownerF)qp.set('owner_only','1');
     const [catList,dRes]=await Promise.all([catP,call('/api/admin/media?'+qp.toString())]);
     if(vt!==viewTok)return;
-    data=dRes;
+    const allItems=[...(dRes.items||[])];
+    const totalMedia=Number(dRes.total||allItems.length);
+    if(totalMedia>allItems.length&&allItems.length>0){
+      const totalPgs=Math.min(10,Math.ceil(totalMedia/500));
+      const morePages=await Promise.all(Array.from({length:totalPgs-1},(_,i)=>{
+        const pq=new URLSearchParams(qp);
+        pq.set('page',String(i+2));
+        return call('/api/admin/media?'+pq.toString()).catch(()=>null);
+      }));
+      if(vt!==viewTok)return;
+      for(const r of morePages){if(Array.isArray(r?.items))allItems.push(...r.items)}
+    }
+    data={...dRes,items:allItems,total:totalMedia};
     $('#v').innerHTML=`${pageHd('Thư viện hình ảnh','Quản lý ảnh theo danh mục, thẻ từ khóa, mục đích sử dụng, ưu tiên ảnh thật cửa hàng và chống tải trùng SHA-256.')}
     ${canUp?`<form class="f" id="mf">
       <label>${reqLbl('Chọn ảnh từ thiết bị (tối đa 5MB)')}<input type="file" id="m-file" accept="image/jpeg,image/png,image/webp" required></label>
@@ -1847,15 +1859,15 @@ async media(editId){
     const drawMediaList=()=>{
       const box=$('#media-list-wrap');if(!box)return;
       const pg=paginateAdmList(data.items||[],'media','ảnh');
-      box.innerHTML=pg.pgTopBar+`<div class="gal">${pg.pageRows.map(m=>`<div class="gi" data-id="${m.id}">
-        <div class="gi-thumb"><img src="${esc(m.url)}" alt="${esc(m.alt||m.filename)}"></div>
+      box.innerHTML=pg.pgTopBar+`<div class="gal">${pg.pageRows.map(m=>{const mu=normImgClient(m.url,true);return`<div class="gi" data-id="${m.id}">
+        <div class="gi-thumb"><img src="${esc(mu)}" alt="${esc(m.alt||m.filename)}"></div>
         <div class="gi-title" title="${esc(m.alt||m.filename||'Ảnh T Flora')}">${esc(m.alt||m.filename||'Ảnh T Flora')}</div>
         <div class="gi-acts">
           <button type="button" class="g" data-a="cp" data-u="${esc(m.url)}">Copy URL</button>
           ${canEd?'<button type="button" class="g" data-a="ed">Chỉnh sửa</button>':''}
           ${canDel?'<button type="button" class="g" data-a="dl">Xóa</button>':''}
         </div>
-      </div>`).join('')||'<p>Chưa có ảnh nào khớp bộ lọc.</p>'}</div>`+pg.pgBotBar;
+      </div>`}).join('')||'<p>Chưa có ảnh nào khớp bộ lọc.</p>'}</div>`+pg.pgBotBar;
       bindAdmPager(box,'media',pg.totalPages,drawMediaList);
     };
     drawMediaList();

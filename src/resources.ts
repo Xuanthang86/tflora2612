@@ -7,6 +7,7 @@ import {
   cleanProduct,
   cleanTags,
   deactivateExpiredPromotions,
+  ensureMediaRecords,
   handleMediaUpload,
   hydrateProduct,
   isConflictErr,
@@ -24,6 +25,7 @@ import {
   purgeExpiredTrashedProducts,
   s,
   slugify,
+  syncMissingProductImagesToMedia,
 } from './utils';
 
 async function listProductsQuery(db: D1Database, q: URLSearchParams, includeHidden: boolean) {
@@ -244,6 +246,19 @@ export async function handleResourceRoutes(
           )
         );
       }
+      if (mergedImgs.length) {
+        await ensureMediaRecords(
+          db,
+          mergedImgs.map((u2) => ({
+            url: u2,
+            alt: o.name,
+            category_id: o.category_id,
+            usage_type: 'product',
+            is_owner_photo: 1,
+          })),
+          actorLabel
+        ).catch(() => 0);
+      }
       await record('product.create', o.code);
       const created = await db.prepare('SELECT * FROM products WHERE id=?').bind(id).first<Row>();
       return J({ ok: true, id, product: hydrateProduct(created || { id, ...o }) }, 201);
@@ -423,6 +438,13 @@ export async function handleResourceRoutes(
         if (isConflictErr(e)) return bad('Mã hoặc slug sản phẩm đã tồn tại', 409);
         throw e;
       }
+      if (o.image) {
+        await ensureMediaRecords(
+          db,
+          [{ url: o.image, alt: o.name, category_id: o.category_id, usage_type: 'product', is_owner_photo: 1 }],
+          actorLabel
+        ).catch(() => 0);
+      }
       await record('product.update', String(id));
       const updated = await db.prepare('SELECT * FROM products WHERE id=?').bind(id).first<Row>();
       return J({ ok: true, product: hydrateProduct(updated || { id, ...o }) });
@@ -459,7 +481,7 @@ export async function handleResourceRoutes(
   // =========================================================================
   if ((mm = /^\/products\/(\d+)\/images$/.exec(sub))) {
     const id = +mm[1];
-    const prod = await db.prepare('SELECT id,image FROM products WHERE id=?').bind(id).first<Row>();
+    const prod = await db.prepare('SELECT id,name,category_id,image FROM products WHERE id=?').bind(id).first<Row>();
     if (!prod) return bad('Không tìm thấy sản phẩm', 404);
 
     if (m === 'GET') {
@@ -480,13 +502,29 @@ export async function handleResourceRoutes(
       if (!url || !isImgUrl(url)) return bad('Ảnh phải là đường dẫn https, /assets/ hoặc tải từ thiết bị');
       const mx = await db.prepare('SELECT COALESCE(MAX(sort),0)+1 c FROM product_images WHERE product_id=?').bind(id).first<{ c: number }>();
       const sortVal = b.sort !== undefined ? n(b.sort) : mx?.c || 1;
+      const altVal = s(b.alt, 200);
+      const capVal = s(b.caption, 300);
       const res = await db
         .prepare('INSERT INTO product_images(product_id,url,sort,alt,caption) VALUES(?,?,?,?,?)')
-        .bind(id, url, sortVal, s(b.alt, 200), s(b.caption, 300))
+        .bind(id, url, sortVal, altVal, capVal)
         .run();
       if (b.is_cover || !prod.image) {
         await db.prepare('UPDATE products SET image=? WHERE id=?').bind(url, id).run();
       }
+      await ensureMediaRecords(
+        db,
+        [
+          {
+            url,
+            alt: altVal || s(prod.name, 200),
+            caption: capVal,
+            category_id: prod.category_id ? Number(prod.category_id) : null,
+            usage_type: 'product',
+            is_owner_photo: 1,
+          },
+        ],
+        actorLabel
+      ).catch(() => 0);
       await record('image.add', `${id}:${res.meta?.last_row_id || ''}`);
       return J({ ok: true, id: res.meta?.last_row_id, url, is_cover: !!(b.is_cover || !prod.image) }, 201);
     }
@@ -519,6 +557,18 @@ export async function handleResourceRoutes(
           );
           const cover = list.find((x) => x.is_cover) || list[0];
           await db.prepare('UPDATE products SET image=? WHERE id=?').bind(cover.url, id).run();
+          await ensureMediaRecords(
+            db,
+            list.map((x) => ({
+              url: x.url,
+              alt: x.alt || s(prod.name, 200),
+              caption: x.caption,
+              category_id: prod.category_id ? Number(prod.category_id) : null,
+              usage_type: 'product',
+              is_owner_photo: 1,
+            })),
+            actorLabel
+          ).catch(() => 0);
         } else {
           await db.prepare("UPDATE products SET image='' WHERE id=?").bind(id).run();
         }
@@ -588,10 +638,24 @@ export async function handleResourceRoutes(
       const nextCap = b.caption !== undefined ? s(b.caption, 300) : im.caption || '';
       await db.prepare('UPDATE product_images SET url=?, alt=?, caption=?, sort=? WHERE id=?').bind(nextUrl, nextAlt, nextCap, nextSort, im.id).run();
       if (b.url) {
-        const prod = await db.prepare('SELECT image FROM products WHERE id=?').bind(im.product_id).first<Row>();
+        const prod = await db.prepare('SELECT name,category_id,image FROM products WHERE id=?').bind(im.product_id).first<Row>();
         if (prod && (prod.image === im.url || b.is_cover)) {
           await db.prepare('UPDATE products SET image=? WHERE id=?').bind(nextUrl, im.product_id).run();
         }
+        await ensureMediaRecords(
+          db,
+          [
+            {
+              url: nextUrl,
+              alt: nextAlt || s(prod?.name, 200),
+              caption: nextCap,
+              category_id: prod?.category_id ? Number(prod.category_id) : null,
+              usage_type: 'product',
+              is_owner_photo: 1,
+            },
+          ],
+          actorLabel
+        ).catch(() => 0);
       }
       await record('image.update', String(im.id));
       const updated = await db.prepare('SELECT * FROM product_images WHERE id=?').bind(im.id).first<Row>();
@@ -604,6 +668,7 @@ export async function handleResourceRoutes(
   // =========================================================================
   if (sub === '/media' && m === 'GET') {
     await requirePerm('media.read', 'media:read');
+    await syncMissingProductImagesToMedia(db, actorLabel).catch(() => 0);
     const q = s(u.searchParams.get('q'), 80);
     const tag = s(u.searchParams.get('tag'), 50);
     const catId = n(u.searchParams.get('category_id'));

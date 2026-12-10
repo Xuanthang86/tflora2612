@@ -1,6 +1,6 @@
 import { extractDriveFileId } from './drive';
 import { AI_SCOPES, hasPerm, resolveUserPerms } from './rbac';
-import type { D1Database, Env, Row } from './types';
+import type { D1Database, D1PreparedStatement, Env, Row } from './types';
 
 export const IDLE_MS = 40 * 60 * 1000;
 
@@ -1476,5 +1476,290 @@ export function fuzzyTextScore(queryRaw: string, targetRaw: string): number {
   if (qTokens.length >= 2 && ratio < 0.5) return 0;
   return score + Math.round(ratio * 20);
 }
+
+export interface MediaSeedItem {
+  url: string;
+  filename?: string;
+  mime?: string;
+  size?: number;
+  alt?: string;
+  caption?: string;
+  category_id?: number | null;
+  tags?: string;
+  keywords?: string;
+  usage_type?: string;
+  is_owner_photo?: number;
+  sha256?: string;
+}
+
+function mediaDedupKey(rawUrl: string): string {
+  const u = normImg(rawUrl);
+  if (!u) return '';
+  if (u.startsWith('/api/media/gdrive')) {
+    const id = extractDriveFileId(u);
+    return id ? `gdrive:${id}` : u;
+  }
+  if (/^https:\/\/ik\.imagekit\.io\//i.test(u)) {
+    return u.split('?')[0].toLowerCase();
+  }
+  return u;
+}
+
+function inferMediaMeta(url: string, altHint = '', explicitFilename = '', explicitMime = '') {
+  const isGdrive = url.startsWith('/api/media/gdrive');
+  const isIk = /^https:\/\/ik\.imagekit\.io\//i.test(url);
+  const isAsset = url.startsWith('/assets/');
+  const isInline = url.startsWith('data:image/');
+
+  const storage = isIk ? 'imagekit' : isGdrive ? 'gdrive' : isAsset ? 'asset' : isInline ? 'inline' : 'external';
+  const externalId = isGdrive ? extractDriveFileId(url) : '';
+
+  let mime = s(explicitMime, 60).toLowerCase();
+  if (!mime) {
+    if (isInline) {
+      const m = /^data:(image\/[a-z0-9.+-]+);/i.exec(url);
+      mime = m ? m[1].toLowerCase() : 'image/jpeg';
+    } else {
+      const cleanPath = url.split('?')[0].toLowerCase();
+      if (cleanPath.endsWith('.png')) mime = 'image/png';
+      else if (cleanPath.endsWith('.webp')) mime = 'image/webp';
+      else if (cleanPath.endsWith('.svg')) mime = 'image/svg+xml';
+      else if (cleanPath.endsWith('.gif')) mime = 'image/gif';
+      else mime = 'image/jpeg';
+    }
+  }
+
+  let filename = s(explicitFilename, 120);
+  if (!filename) {
+    if (isGdrive && externalId) {
+      const base = slugify(altHint || 'san-pham') || 'gdrive';
+      filename = `${base.slice(0, 48)}-${externalId.slice(0, 8)}.jpg`;
+    } else if (isInline) {
+      const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : mime.includes('svg') ? 'svg' : 'jpg';
+      filename = `${(slugify(altHint || 'san-pham') || 'tflora').slice(0, 48)}.${ext}`;
+    } else {
+      const pathPart = url.split('?')[0].split('/').pop() || '';
+      let decoded = pathPart;
+      try {
+        decoded = decodeURIComponent(pathPart);
+      } catch {}
+      filename = s(decoded, 120) || `${(slugify(altHint || 'san-pham') || 'tflora').slice(0, 48)}.jpg`;
+    }
+  }
+
+  return { storage, externalId, mime, filename };
+}
+
+export async function ensureMediaRecords(db: D1Database, items: MediaSeedItem[], actorLabel = 'system'): Promise<number> {
+  if (!Array.isArray(items) || !items.length) return 0;
+
+  const normalized: Array<MediaSeedItem & { _url: string; _key: string }> = [];
+  for (const item of items) {
+    if (!item || !item.url) continue;
+    const rawStr = String(item.url).trim();
+    if (!rawStr) continue;
+    const keepRatio = item.usage_type === 'banner' || item.usage_type === 'partner_logo' || item.usage_type === 'brand_logo' || item.usage_type === 'cover';
+    const url = normImg(rawStr, keepRatio);
+    if (!url || !isImgUrl(url)) continue;
+    const key = mediaDedupKey(url);
+    if (!key) continue;
+    normalized.push({ ...item, _url: url, _key: key });
+  }
+  if (!normalized.length) return 0;
+
+  const [existingRes, catsRes] = await Promise.all([
+    db.prepare('SELECT url, external_id FROM media').all<Row>(),
+    db.prepare('SELECT id FROM categories').all<{ id: number }>(),
+  ]);
+
+  const seenKeys = new Set<string>();
+  for (const row of existingRes.results) {
+    const k = mediaDedupKey(String(row.url || ''));
+    if (k) seenKeys.add(k);
+    if (row.external_id) seenKeys.add(`gdrive:${String(row.external_id)}`);
+  }
+  const validCatIds = new Set(catsRes.results.map((c) => Number(c.id)));
+
+  const toInsert: D1PreparedStatement[] = [];
+  for (const item of normalized) {
+    if (seenKeys.has(item._key)) continue;
+    seenKeys.add(item._key);
+
+    const alt = s(item.alt, 200);
+    const { storage, externalId, mime, filename } = inferMediaMeta(item._url, alt, item.filename, item.mime);
+    const catId = item.category_id && validCatIds.has(Number(item.category_id)) ? Number(item.category_id) : null;
+    const usageType = (MEDIA_USAGE_TYPES as readonly string[]).includes(String(item.usage_type || ''))
+      ? String(item.usage_type)
+      : 'product';
+    const isOwner = item.is_owner_photo === 0 ? 0 : 1;
+
+    toInsert.push(
+      db
+        .prepare(
+          'INSERT INTO media(url,filename,mime,size,alt,caption,storage,external_id,uploaded_by,category_id,tags,keywords,usage_type,is_owner_photo,sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+        )
+        .bind(
+          item._url,
+          filename,
+          mime,
+          Math.max(0, Math.round(Number(item.size || 0))),
+          alt,
+          s(item.caption, 300),
+          storage,
+          externalId,
+          s(actorLabel, 120),
+          catId,
+          cleanTags(item.tags),
+          cleanTags(item.keywords),
+          usageType,
+          isOwner,
+          s(item.sha256, 128)
+        )
+    );
+  }
+
+  for (let i = 0; i < toInsert.length; i += 40) {
+    await db.batch(toInsert.slice(i, i + 40));
+  }
+  return toInsert.length;
+}
+
+export async function syncMissingProductImagesToMedia(db: D1Database, actorLabel = 'product-sync'): Promise<number> {
+  const [prodsRes, prodImgsRes, sheetRes, catsRes, mediaRes] = await Promise.all([
+    db
+      .prepare(
+        "SELECT id, name, category_id, image FROM products WHERE COALESCE(TRIM(deleted_at),'')='' AND COALESCE(TRIM(image),'')!='' ORDER BY id DESC"
+      )
+      .all<Row>(),
+    db
+      .prepare(
+        "SELECT pi.url, pi.alt, pi.caption, p.name prod_name, p.category_id FROM product_images pi JOIN products p ON p.id=pi.product_id WHERE COALESCE(TRIM(p.deleted_at),'')='' AND COALESCE(TRIM(pi.url),'')!='' ORDER BY pi.id DESC"
+      )
+      .all<Row>(),
+    db
+      .prepare(
+        "SELECT source_tab, category_name, name, image_url, gallery_json, product_json FROM marketing_sheet_products WHERE status='active' ORDER BY id DESC"
+      )
+      .all<Row>()
+      .catch(() => ({ results: [] as Row[] })),
+    db.prepare('SELECT id, name, slug FROM categories').all<Row>(),
+    db.prepare('SELECT url, external_id FROM media').all<Row>(),
+  ]);
+
+  const seenKeys = new Set<string>();
+  for (const row of mediaRes.results) {
+    const k = mediaDedupKey(String(row.url || ''));
+    if (k) seenKeys.add(k);
+    if (row.external_id) seenKeys.add(`gdrive:${String(row.external_id)}`);
+  }
+
+  const catByName = new Map<string, number>();
+  for (const c of catsRes.results) {
+    const id = Number(c.id);
+    if (c.name) catByName.set(norm(String(c.name)), id);
+    if (c.slug) catByName.set(norm(String(c.slug)), id);
+  }
+
+  const candidates: MediaSeedItem[] = [];
+  const checkAndPush = (urlRaw: unknown, item: Omit<MediaSeedItem, 'url'>) => {
+    const rawStr = String(urlRaw || '').trim();
+    if (!rawStr) return;
+    const url = normImg(rawStr);
+    if (!url || !isImgUrl(url)) return;
+    const key = mediaDedupKey(url);
+    if (!key || seenKeys.has(key)) return;
+    seenKeys.add(key);
+    candidates.push({ url, ...item });
+  };
+
+  for (const p of prodsRes.results) {
+    checkAndPush(p.image, {
+      alt: s(p.name, 200),
+      category_id: p.category_id ? Number(p.category_id) : null,
+      usage_type: 'product',
+      is_owner_photo: 1,
+    });
+  }
+
+  for (const pi of prodImgsRes.results) {
+    checkAndPush(pi.url, {
+      alt: s(pi.alt || pi.prod_name, 200),
+      caption: s(pi.caption, 300),
+      category_id: pi.category_id ? Number(pi.category_id) : null,
+      usage_type: 'product',
+      is_owner_photo: 1,
+    });
+  }
+
+  for (const sh of sheetRes.results) {
+    let parsed: Row = {};
+    try {
+      parsed = JSON.parse(String(sh.product_json || '{}')) as Row;
+    } catch {}
+    const cid =
+      catByName.get(norm(String(sh.source_tab || sh.category_name || ''))) || null;
+    const alt = s(sh.name || parsed.name, 200);
+    const tags = s(parsed.tags, 300);
+    checkAndPush(sh.image_url || parsed.image_url, {
+      alt,
+      category_id: cid,
+      tags,
+      keywords: tags,
+      usage_type: 'product',
+      is_owner_photo: 1,
+    });
+    let gal: unknown[] = [];
+    try {
+      gal = JSON.parse(String(sh.gallery_json || '[]'));
+    } catch {}
+    if (Array.isArray(gal)) {
+      for (const gUrl of gal) {
+        checkAndPush(gUrl, {
+          alt,
+          category_id: cid,
+          tags,
+          keywords: tags,
+          usage_type: 'product',
+          is_owner_photo: 1,
+        });
+      }
+    }
+  }
+
+  if (!candidates.length) return 0;
+
+  const stmts: D1PreparedStatement[] = candidates.map((item) => {
+    const alt = s(item.alt, 200);
+    const { storage, externalId, mime, filename } = inferMediaMeta(item.url, alt);
+    return db
+      .prepare(
+        'INSERT INTO media(url,filename,mime,size,alt,caption,storage,external_id,uploaded_by,category_id,tags,keywords,usage_type,is_owner_photo,sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+      )
+      .bind(
+        item.url,
+        filename,
+        mime,
+        0,
+        alt,
+        s(item.caption, 300),
+        storage,
+        externalId,
+        s(actorLabel, 120),
+        item.category_id || null,
+        cleanTags(item.tags),
+        cleanTags(item.keywords),
+        'product',
+        1,
+        ''
+      );
+  });
+
+  for (let i = 0; i < stmts.length; i += 40) {
+    await db.batch(stmts.slice(i, i + 40));
+  }
+  return stmts.length;
+}
+
+
 
 

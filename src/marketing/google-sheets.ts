@@ -1,6 +1,6 @@
 import { extractDriveFileId, fetchGoogleDriveImageBytes } from '../drive';
 import type { Env, Row } from '../types';
-import { shaBytes, s, nowVN } from '../utils';
+import { ensureMediaRecords, type MediaSeedItem, norm, shaBytes, s, nowVN } from '../utils';
 import { getEffectiveGoogleConfig, getGoogleAccessToken } from './google';
 
 const MAX_ROWS_PER_TAB = 500;
@@ -318,6 +318,13 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offse
   }).filter((item) => !!item.name);
 
   const { accessToken } = await getToken(env);
+  const catRows = (await env.DB.prepare('SELECT id,name,slug FROM categories').all<Row>()).results;
+  const catByName = new Map<string, number>();
+  for (const c of catRows) {
+    if (c.name) catByName.set(norm(String(c.name)), Number(c.id));
+    if (c.slug) catByName.set(norm(String(c.slug)), Number(c.id));
+  }
+  const sheetMediaItems: MediaSeedItem[] = [];
   let synced = 0, imageFailures = 0;
   for (const item of batch) {
     const existing = await env.DB.prepare('SELECT product_json,content_hash FROM marketing_sheet_products WHERE source_key=?').bind(item.source_key).first<Row>();
@@ -343,21 +350,37 @@ export async function syncGoogleSheetCatalog(env: Env, spreadsheetId = '', offse
       }
       if (image.warning) imageFailures++;
     }
+    const dedupedGallery = Array.from(new Set(gallery)).slice(0, 10);
     record = {
       ...item,
       image_url: imageUrl,
-      gallery_urls: Array.from(new Set(gallery)).slice(0, 10),
+      gallery_urls: dedupedGallery,
       source_image_url: primaryRaw,
       source_gallery_urls: sourceGallery,
       image_warning: imageWarning,
       source_spreadsheet_id: session.spreadsheet_id,
     };
+    const cid = catByName.get(norm(String(item.source_tab || ''))) || null;
+    for (const mUrl of dedupedGallery) {
+      sheetMediaItems.push({
+        url: mUrl,
+        alt: s(item.name, 200),
+        category_id: cid,
+        tags: s(item.tags, 300),
+        keywords: s(item.tags, 300),
+        usage_type: 'product',
+        is_owner_photo: 1,
+      });
+    }
     await env.DB.prepare(
       `INSERT INTO marketing_sheet_products(source_key,source_spreadsheet_id,source_tab,source_row,product_code,name,category_name,price,price_text,image_url,gallery_json,product_json,content_hash,status,synced_at)
        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
        ON CONFLICT(source_key) DO UPDATE SET source_spreadsheet_id=excluded.source_spreadsheet_id,source_tab=excluded.source_tab,source_row=excluded.source_row,product_code=excluded.product_code,name=excluded.name,category_name=excluded.category_name,price=excluded.price,price_text=excluded.price_text,image_url=excluded.image_url,gallery_json=excluded.gallery_json,product_json=excluded.product_json,content_hash=excluded.content_hash,status='active',synced_at=CURRENT_TIMESTAMP`
     ).bind(item.source_key, session.spreadsheet_id, item.source_tab, item.source_row, item.code, item.name, item.source_tab, item.price, item.price_text, imageUrl, JSON.stringify(record.gallery_urls), JSON.stringify(record), rawHash, 'active').run();
     synced++;
+  }
+  if (sheetMediaItems.length) {
+    await ensureMediaRecords(env.DB, sheetMediaItems, 'google-sheets').catch(() => 0);
   }
 
   const nextOffset = startAt + batch.length;

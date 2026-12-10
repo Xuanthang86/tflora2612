@@ -8,6 +8,7 @@ import {
   cleanPostInput,
   cleanProduct,
   cleanTags,
+  ensureMediaRecords,
   isConflictErr,
   isImgUrl,
   J,
@@ -458,6 +459,17 @@ export async function publishApprovedItem(
             db.prepare('INSERT INTO product_images(product_id,url,sort,alt) VALUES(?,?,?,?)').bind(prodId, url, idx + 1, imgAlt)
           )
         );
+        await ensureMediaRecords(
+          db,
+          allImgs.map((url) => ({
+            url,
+            alt: imgAlt,
+            category_id: catId,
+            usage_type: 'product',
+            is_owner_photo: 1,
+          })),
+          actorLabel
+        ).catch(() => 0);
       }
       const extUrl = `/p/${prodObj.slug}`;
       await db
