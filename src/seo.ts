@@ -455,7 +455,7 @@ export async function seoData(req: Request, env: Env, u: URL) {
     if (qTerm) {
       d.noindex = true;
       d.title = `Tìm "${qTerm}" – Sản phẩm ${brand}`;
-      d.desc = `Kết quả tìm kiếm cho "${qTerm}" tại ${brand} cùng hướng dẫn danh mục sản phẩm phù hợp.`;
+      d.desc = `Kết quả tìm kiếm sản phẩm "${qTerm}" tại ${brand}.`;
     } else {
       d.title = `Tất Cả Sản Phẩm Hoa Tươi & Giỏ Quà – ${brand}`;
       d.desc = DEFAULT_HOME_DESC;

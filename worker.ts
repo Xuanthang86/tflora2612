@@ -14,6 +14,7 @@ import {
   body,
   buildDynamicEmvQr,
   cleanProduct,
+  classifyHomeSearchIntent,
   deactivateExpiredPromotions,
   eff,
   enc,
@@ -47,6 +48,8 @@ import {
   purgeExpiredTrashedProducts,
   rnd,
   s,
+  scorePostSearch,
+  scoreProductSearch,
   sha,
   signOrderDraftToken,
   signOrderReceiptToken,
@@ -65,6 +68,131 @@ const CR: Record<string, { t: string; f: string[]; permR: string; permW: string 
   partners: { t: 'partners', f: ['name', 'logo', 'link', 'sort', 'active'], permR: 'partners.read', permW: 'partners.write' },
   'post-categories': { t: 'post_categories', f: ['name', 'slug', 'sort', 'active'], permR: 'posts.read', permW: 'posts.update' },
 };
+
+async function searchProductsForStore(
+  db: D1Database,
+  whereSqlNoQ: string,
+  binds: unknown[],
+  rawQ: string,
+  bestIds: Set<number>,
+  sortMode = ''
+): Promise<{ items: Row[]; scores: number[] }> {
+  const [prodRes, catRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT products.*, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE product_id=products.id) _sold FROM products WHERE ${whereSqlNoQ} ORDER BY id DESC`
+      )
+      .bind(...binds)
+      .all<Row>(),
+    db.prepare('SELECT id,name,slug,seo_keywords,description FROM categories').all<Row>(),
+  ]);
+  const catMap = new Map<number, Row>();
+  for (const c of catRes.results) catMap.set(Number(c.id), c);
+
+  const runPass = (allowFuzzy: boolean) => {
+    const out: { row: Row; score: number }[] = [];
+    for (const rawRow of prodRes.results) {
+      const cat = catMap.get(Number(rawRow.category_id || 0));
+      const enriched: Row = {
+        ...rawRow,
+        category_name: cat?.name || '',
+        category_slug: cat?.slug || '',
+        category_keywords: cat?.seo_keywords || '',
+        category_desc: cat?.description || '',
+      };
+      const sc = scoreProductSearch(rawQ, enriched, allowFuzzy);
+      if (sc > 0) out.push({ row: rawRow, score: sc });
+    }
+    return out;
+  };
+
+  let scored = runPass(false);
+  if (!scored.length) scored = runPass(true);
+
+  const effPrice = (r: Row) => (Number(r.sale_price) > 0 && Number(r.sale_price) < Number(r.price) ? Number(r.sale_price) : Number(r.price));
+  scored.sort((x, y) => {
+    const a = x.row;
+    const b = y.row;
+    if (sortMode === 'price_asc') {
+      const ma = a.price_mode === 'fixed' ? 0 : 1;
+      const mb = b.price_mode === 'fixed' ? 0 : 1;
+      if (ma !== mb) return ma - mb;
+      return effPrice(a) - effPrice(b) || y.score - x.score;
+    }
+    if (sortMode === 'price_desc') {
+      const ma = a.price_mode === 'fixed' ? 0 : 1;
+      const mb = b.price_mode === 'fixed' ? 0 : 1;
+      if (ma !== mb) return ma - mb;
+      return effPrice(b) - effPrice(a) || y.score - x.score;
+    }
+    if (sortMode === 'featured') {
+      return Number(b.featured || 0) - Number(a.featured || 0) || y.score - x.score || Number(b.id) - Number(a.id);
+    }
+    if (sortMode === 'best') {
+      return Number(b._sold || 0) - Number(a._sold || 0) || y.score - x.score || Number(b.id) - Number(a.id);
+    }
+    const aBest = bestIds.has(Number(a.id)) ? 1 : 0;
+    const bBest = bestIds.has(Number(b.id)) ? 1 : 0;
+    return y.score - x.score || bBest - aBest || Number(b.featured || 0) - Number(a.featured || 0) || Number(b.id) - Number(a.id);
+  });
+
+  const items = scored.map(({ row }) => {
+    const { _sold: _s, ...rest } = row;
+    const isBest = bestIds.has(Number(rest.id)) ? 1 : 0;
+    return { ...rest, image: normImg(rest.image), is_best: isBest, is_new: isBest ? 0 : rest.is_new };
+  });
+  return { items, scores: scored.map((x) => x.score) };
+}
+
+async function searchPostsForStore(
+  db: D1Database,
+  pv: boolean,
+  catSlug: string,
+  rawQ: string
+): Promise<{ items: Row[]; scores: number[] }> {
+  const now = nowVN();
+  const w = pv
+    ? ["COALESCE(TRIM(p.deleted_at),'')=''"]
+    : ["COALESCE(TRIM(p.deleted_at),'')=''", "p.status='published'", "(COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)"];
+  const a: unknown[] = pv ? [] : [now];
+  if (catSlug) {
+    w.push('c.slug=?');
+    a.push(catSlug);
+  }
+  const rows = (
+    await db
+      .prepare(
+        `SELECT p.id,p.title,p.slug,p.excerpt,p.content,p.image,p.tags,p.seo_title,p.seo_desc,COALESCE(NULLIF(p.published_at,''),p.created_at) published_at,p.created_at,c.name category,c.slug category_slug FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE ${w.join(' AND ')} ORDER BY COALESCE(NULLIF(p.published_at,''),p.created_at) DESC,p.id DESC`
+      )
+      .bind(...a)
+      .all<Row>()
+  ).results;
+
+  const runPass = (allowFuzzy: boolean) => {
+    const out: { row: Row; score: number }[] = [];
+    for (const row of rows) {
+      const sc = scorePostSearch(rawQ, row, allowFuzzy);
+      if (sc > 0) out.push({ row, score: sc });
+    }
+    return out;
+  };
+
+  let scored = runPass(false);
+  if (!scored.length) scored = runPass(true);
+
+  scored.sort(
+    (x, y) =>
+      y.score - x.score ||
+      String(y.row.published_at || y.row.created_at || '').localeCompare(String(x.row.published_at || x.row.created_at || '')) ||
+      Number(y.row.id) - Number(x.row.id)
+  );
+
+  const items = scored.map(({ row }) => {
+    const { content: _c, seo_title: _st, seo_desc: _sd, ...rest } = row;
+    return { ...rest, image: normImg(rest.image) };
+  });
+  return { items, scores: scored.map((x) => x.score) };
+}
 
 async function route(req: Request, env: Env, u: URL, p: string): Promise<Response> {
   const m = req.method;
@@ -214,19 +342,6 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       w.push('id=?');
       a.push(n(q.get('id')));
     }
-    if (q.get('q')) {
-      const rawQ = s(q.get('q'), 60);
-      const term = '%' + rawQ + '%';
-      const normClean = norm(rawQ).replace(/[^a-z0-9]+/g, ' ').trim();
-      if (normClean) {
-        const normTerm = '%' + normClean + '%';
-        w.push("(name LIKE ? OR code LIKE ? OR slug LIKE ? OR REPLACE(slug,'-',' ') LIKE ?)");
-        a.push(term, term, term, normTerm);
-      } else {
-        w.push('(name LIKE ? OR code LIKE ? OR slug LIKE ?)');
-        a.push(term, term, term);
-      }
-    }
     if (q.get('slug')) {
       w.push('slug=?');
       a.push(s(q.get('slug'), 120));
@@ -255,6 +370,39 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     };
     const pg = Math.max(1, n(q.get('page')) || 1);
     const lim = Math.min(100, n(q.get('limit')) || 15);
+    const rawSearchQ = s(q.get('q'), 80).trim();
+    if (rawSearchQ && !q.get('id') && !q.get('slug')) {
+      const { items: matched } = await searchProductsForStore(db, w.join(' AND '), a, rawSearchQ, bestIds, s(q.get('sort'), 24));
+      const total = matched.length;
+      const totalPages = Math.max(1, Math.ceil(total / lim));
+      const curPage = Math.min(pg, totalPages);
+      const offset = (curPage - 1) * lim;
+      const items = matched.slice(offset, offset + lim);
+      const startIdx = items.length ? offset + 1 : 0;
+      const endIdx = offset + items.length;
+      return J({
+        items,
+        total,
+        page: curPage,
+        limit: lim,
+        total_pages: totalPages,
+        start_index: startIdx,
+        end_index: endIdx,
+        more: offset + items.length < total,
+      });
+    }
+    if (rawSearchQ) {
+      const term = '%' + rawSearchQ + '%';
+      const normClean = norm(rawSearchQ).replace(/[^a-z0-9]+/g, ' ').trim();
+      if (normClean) {
+        const normTerm = '%' + normClean + '%';
+        w.push("(name LIKE ? OR code LIKE ? OR slug LIKE ? OR REPLACE(slug,'-',' ') LIKE ?)");
+        a.push(term, term, term, normTerm);
+      } else {
+        w.push('(name LIKE ? OR code LIKE ? OR slug LIKE ?)');
+        a.push(term, term, term);
+      }
+    }
     const whereSql = w.join(' AND ');
 
     if (q.get('sort') === 'random') {
@@ -1122,21 +1270,67 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     return J({ items, applicable });
   }
 
+  if (m === 'GET' && p === '/api/search') {
+    const rawQ = s(u.searchParams.get('q'), 80).trim();
+    const lim = Math.max(1, Math.min(20, n(u.searchParams.get('limit')) || 6));
+    if (!rawQ) {
+      return J({ q: '', intent: 'products', products: [], products_total: 0, posts: [], posts_total: 0 });
+    }
+    const pv = await isAdminPreview(req, env, u);
+    const bestIds = await getBestSellerIdSet(db, 2);
+    const wProd = pv ? ["COALESCE(TRIM(deleted_at),'')=''"] : ['visible=1', "COALESCE(TRIM(deleted_at),'')=''"];
+    const [prodRes, postRes] = await Promise.all([
+      searchProductsForStore(db, wProd.join(' AND '), [], rawQ, bestIds, ''),
+      searchPostsForStore(db, pv, '', rawQ),
+    ]);
+    const intent = classifyHomeSearchIntent(rawQ, prodRes.scores, postRes.scores);
+    return J({
+      q: rawQ,
+      intent,
+      products: prodRes.items.slice(0, lim),
+      products_total: prodRes.items.length,
+      posts: postRes.items.slice(0, lim),
+      posts_total: postRes.items.length,
+    });
+  }
+
   if (m === 'GET' && p === '/api/posts') {
     const q = u.searchParams;
     const pv = await isAdminPreview(req, env, u);
     const now = nowVN();
+    const catSlug = s(q.get('cat'), 100);
+    const rawSearchQ = s(q.get('q'), 80).trim();
+    const lim = Math.min(24, n(q.get('limit')) || 9);
+    const pg = Math.max(1, n(q.get('page')) || 1);
+    if (rawSearchQ) {
+      const { items: matched } = await searchPostsForStore(db, pv, catSlug, rawSearchQ);
+      const total = matched.length;
+      const totalPages = Math.max(1, Math.ceil(total / lim));
+      const curPage = Math.min(pg, totalPages);
+      const offset = (curPage - 1) * lim;
+      const items = matched.slice(offset, offset + lim);
+      const startIdx = items.length ? offset + 1 : 0;
+      const endIdx = offset + items.length;
+      return J({
+        items,
+        total,
+        page: curPage,
+        limit: lim,
+        total_pages: totalPages,
+        start_index: startIdx,
+        end_index: endIdx,
+        more: endIdx < total,
+      });
+    }
     const w = pv
       ? ["COALESCE(TRIM(p.deleted_at),'')=''"]
       : ["COALESCE(TRIM(p.deleted_at),'')=''", "p.status='published'", "(COALESCE(p.published_at,'')='' OR REPLACE(p.published_at,'T',' ')<=?)"];
     const a: unknown[] = pv ? [] : [now];
-    if (q.get('cat')) {
+    if (catSlug) {
       w.push('c.slug=?');
-      a.push(s(q.get('cat'), 100));
+      a.push(catSlug);
     }
     const whereSql = w.join(' AND ');
-    const lim = Math.min(24, n(q.get('limit')) || 9);
-    const pg = Math.max(1, n(q.get('page')) || 1);
     const [cntRow, r] = await Promise.all([
       db
         .prepare(`SELECT COUNT(*) c FROM posts p LEFT JOIN post_categories c ON c.id=p.category_id WHERE ${whereSql}`)

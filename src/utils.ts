@@ -1760,6 +1760,207 @@ export async function syncMissingProductImagesToMedia(db: D1Database, actorLabel
   return stmts.length;
 }
 
+export function cleanSearchWords(raw: unknown): string {
+  return norm(String(raw ?? ''))
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function hasSearchPhrase(hayWords: string, phraseWords: string): boolean {
+  if (!hayWords || !phraseWords) return false;
+  return (' ' + hayWords + ' ').includes(' ' + phraseWords + ' ');
+}
+
+function hasSearchToken(hayWords: string, tok: string): boolean {
+  if (!hayWords || !tok) return false;
+  if (tok.length <= 2) return (' ' + hayWords + ' ').includes(' ' + tok + ' ');
+  return (' ' + hayWords + ' ').includes(' ' + tok) || hayWords.includes(tok);
+}
+
+export function scoreProductSearch(rawQ: string, row: Row, allowFuzzy = false): number {
+  const nq = cleanSearchWords(rawQ);
+  if (!nq) return 0;
+  const qTokens = nq.split(' ').filter(Boolean);
+  if (!qTokens.length) return 0;
+
+  const pCodeRaw = norm(String(row.code || ''));
+  const nqCompact = nq.replace(/\s+/g, '');
+  const codeCompact = pCodeRaw.replace(/[^a-z0-9]/g, '');
+
+  let codeScore = 0;
+  if (nqCompact && codeCompact) {
+    if (codeCompact === nqCompact) codeScore = 1000;
+    else if (nqCompact.length >= 2 && codeCompact.startsWith(nqCompact)) codeScore = 720;
+    else if (nqCompact.length >= 3 && codeCompact.includes(nqCompact)) codeScore = 540;
+  }
+
+  const pName = cleanSearchWords(row.name);
+  const pCode = cleanSearchWords(row.code);
+  const pSlug = cleanSearchWords(String(row.slug || '').replace(/-/g, ' '));
+  const pCatName = cleanSearchWords(row.category_name);
+  const pCatSlug = cleanSearchWords(String(row.category_slug || '').replace(/-/g, ' '));
+  const SHAPE_WORDS = new Set(['ke', 'vong', 'lang', 'bo', 'gio', 'hop', 'chau', 'binh']);
+  const pCatKw = cleanSearchWords(row.category_keywords)
+    .split(' ')
+    .filter((w) => w && !SHAPE_WORDS.has(w))
+    .join(' ');
+  const pCatMeta = [pCatSlug, pCatKw].filter(Boolean).join(' ');
+  const pShort = cleanSearchWords(row.short_desc);
+  const pSpecs = cleanSearchWords(row.specs);
+  const pDesc = cleanSearchWords(row.description);
+
+  const pPrimary = [pName, pCode, pSlug, pCatName, pCatMeta, pShort, pSpecs].filter(Boolean).join(' ');
+  const pAll = [pPrimary, pDesc].filter(Boolean).join(' ');
+
+  let matchedAll = 0;
+  let matchedPrimary = 0;
+  let tokScore = 0;
+  for (const tok of qTokens) {
+    const inAll = hasSearchToken(pAll, tok) || (tok.length >= 2 && codeCompact.includes(tok));
+    if (!inAll) continue;
+    matchedAll++;
+    const inName = hasSearchToken(pName, tok);
+    const inCatName = hasSearchToken(pCatName, tok);
+    const inShort = hasSearchToken(pShort, tok);
+    const inSpecs = hasSearchToken(pSpecs, tok);
+    const inCatMeta = hasSearchToken(pCatMeta, tok);
+    const inSlug = hasSearchToken(pSlug, tok);
+    const inCode = hasSearchToken(pCode, tok) || (tok.length >= 2 && codeCompact.includes(tok));
+    if (inName || inCode || inSlug || inCatName || inCatMeta || inShort || inSpecs) matchedPrimary++;
+    if (inCode) tokScore += 75;
+    if (inName) tokScore += (' ' + pName + ' ').includes(' ' + tok + ' ') ? 65 : 48;
+    if (inCatName) tokScore += (' ' + pCatName + ' ').includes(' ' + tok + ' ') ? 56 : 40;
+    if (inShort) tokScore += 24;
+    if (inSpecs) tokScore += 20;
+    if (inCatMeta) tokScore += 14;
+    if (inSlug) tokScore += 14;
+    if (hasSearchToken(pDesc, tok)) tokScore += 6;
+  }
+
+  if (codeScore > 0 || matchedAll === qTokens.length) {
+    let phraseScore = 0;
+    if (pName === nq) phraseScore += 600;
+    else if (pName.startsWith(nq)) phraseScore += 480;
+    else if (hasSearchPhrase(pName, nq)) phraseScore += 380;
+    else if (nq.length >= 3 && pName.includes(nq)) phraseScore += 320;
+
+    if (hasSearchPhrase(pSlug, nq)) phraseScore += 240;
+    if (pCatName === nq) phraseScore += 320;
+    else if (hasSearchPhrase(pCatName, nq)) phraseScore += 250;
+    if (hasSearchPhrase(pCatMeta, nq)) phraseScore += 120;
+    if (hasSearchPhrase(pShort, nq)) phraseScore += 130;
+    if (hasSearchPhrase(pSpecs, nq)) phraseScore += 100;
+    if (hasSearchPhrase(pDesc, nq)) phraseScore += 45;
+    if (matchedPrimary === qTokens.length) phraseScore += 120;
+
+    return Math.max(codeScore, phraseScore + tokScore);
+  }
+
+  if (allowFuzzy) {
+    const fz = Math.max(
+      fuzzyTextScore(rawQ, `${row.name || ''} ${row.code || ''}`),
+      fuzzyTextScore(rawQ, `${row.category_name || ''} ${row.name || ''}`),
+      fuzzyTextScore(rawQ, `${row.short_desc || ''}`)
+    );
+    return fz >= 48 ? fz : 0;
+  }
+
+  return 0;
+}
+
+export function scorePostSearch(rawQ: string, row: Row, allowFuzzy = false): number {
+  const nq = cleanSearchWords(rawQ);
+  if (!nq) return 0;
+  const qTokens = nq.split(' ').filter(Boolean);
+  if (!qTokens.length) return 0;
+
+  const pTitle = cleanSearchWords(row.title);
+  const pSlug = cleanSearchWords(String(row.slug || '').replace(/-/g, ' '));
+  const pCat = cleanSearchWords(`${row.category || ''} ${String(row.category_slug || '').replace(/-/g, ' ')}`);
+  const pTags = cleanSearchWords(row.tags);
+  const pExcerpt = cleanSearchWords(`${row.excerpt || ''} ${row.seo_title || ''} ${row.seo_desc || ''}`);
+  const pContent = cleanSearchWords(String(row.content || '').replace(/<[^>]+>/g, ' '));
+
+  const pPrimary = [pTitle, pSlug, pCat, pTags, pExcerpt].filter(Boolean).join(' ');
+  const pAll = [pPrimary, pContent].filter(Boolean).join(' ');
+
+  let matchedAll = 0;
+  let matchedPrimary = 0;
+  let tokScore = 0;
+  for (const tok of qTokens) {
+    if (!hasSearchToken(pAll, tok)) continue;
+    matchedAll++;
+    const inTitle = hasSearchToken(pTitle, tok);
+    const inCat = hasSearchToken(pCat, tok);
+    const inTags = hasSearchToken(pTags, tok);
+    const inExcerpt = hasSearchToken(pExcerpt, tok);
+    const inSlug = hasSearchToken(pSlug, tok);
+    if (inTitle || inCat || inTags || inExcerpt || inSlug) matchedPrimary++;
+    if (inTitle) tokScore += (' ' + pTitle + ' ').includes(' ' + tok + ' ') ? 65 : 48;
+    if (inCat) tokScore += 42;
+    if (inTags) tokScore += 36;
+    if (inExcerpt) tokScore += 24;
+    if (inSlug) tokScore += 14;
+    if (hasSearchToken(pContent, tok)) tokScore += 8;
+  }
+
+  if (matchedAll === qTokens.length) {
+    let phraseScore = 0;
+    if (pTitle === nq) phraseScore += 600;
+    else if (pTitle.startsWith(nq)) phraseScore += 480;
+    else if (hasSearchPhrase(pTitle, nq)) phraseScore += 380;
+    else if (nq.length >= 3 && pTitle.includes(nq)) phraseScore += 320;
+
+    if (hasSearchPhrase(pCat, nq)) phraseScore += 250;
+    if (hasSearchPhrase(pTags, nq)) phraseScore += 220;
+    if (hasSearchPhrase(pExcerpt, nq)) phraseScore += 160;
+    if (hasSearchPhrase(pSlug, nq)) phraseScore += 140;
+    if (hasSearchPhrase(pContent, nq)) phraseScore += 65;
+    if (matchedPrimary === qTokens.length) phraseScore += 100;
+
+    return phraseScore + tokScore;
+  }
+
+  if (allowFuzzy) {
+    const fz = Math.max(
+      fuzzyTextScore(rawQ, `${row.title || ''}`),
+      fuzzyTextScore(rawQ, `${row.category || ''} ${row.tags || ''} ${row.excerpt || ''}`)
+    );
+    return fz >= 48 ? fz : 0;
+  }
+
+  return 0;
+}
+
+export function classifyHomeSearchIntent(rawQ: string, prodScores: number[], postScores: number[]): 'products' | 'posts' {
+  const nq = cleanSearchWords(rawQ);
+  const topProd = prodScores[0] || 0;
+  const topPost = postScores[0] || 0;
+
+  const hasExplicitPostIntent =
+    /(?:^| )(?:chon hoa|cach chon|kinh nghiem|bi quyet|huong dan|y nghia|cach giu|giu hoa|bao quan|cham soc|phong tuc|nghi thuc|bang ron|cau chu|xu huong|quy trinh|bai viet|tin tuc|meo|goi y chon|cach cam)(?: |$)/.test(
+      nq
+    ) || /^(?:cach|kinh nghiem|bi quyet|huong dan|y nghia|meo) /.test(nq);
+
+  const hasExplicitProdIntent =
+    topProd >= 500 ||
+    /(?:^| )(?:ke hoa|ke vieng|vong hoa|lang hoa|bo hoa|gio hoa|hop hoa|chau hoa|binh hoa|hoa sinh nhat|hoa vieng|hoa dam tang|hoa chia buon|hoa tang le|hoa khai truong|hoa cuoi|hoa tinh yeu|hoa tot nghiep|hoa tulip|tulip|hoa lan|lan ho diep|gio qua|trai cay|combo|ma sp)(?: |$)/.test(
+      nq
+    );
+
+  if (hasExplicitPostIntent && postScores.length > 0) return 'posts';
+  if (hasExplicitProdIntent && prodScores.length > 0) return 'products';
+  if (prodScores.length > 0 && postScores.length === 0) return 'products';
+  if (postScores.length > 0 && prodScores.length === 0) return 'posts';
+  if (postScores.length > 0 && prodScores.length > 0) {
+    if (topPost > topProd + 40) return 'posts';
+    return 'products';
+  }
+  return hasExplicitPostIntent ? 'posts' : 'products';
+}
+
+
 
 
 
