@@ -1135,7 +1135,7 @@ async function login(msg=''){
 }
 
 const extractDriveIdAdm=raw=>{const v=String(raw||'').trim();if(!v)return'';if(v.startsWith('/api/media/gdrive')){const m=/[?&]id=([a-zA-Z0-9_-]{10,})/.exec(v);return m?m[1]:''}const p=[/^https?:\/\/(?:drive|docs)\.google\.com\/file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,})/i,/^https?:\/\/(?:drive|docs)\.google\.com\/(?:open|uc|thumbnail|viewer)\b[^#]*[?&]id=([a-zA-Z0-9_-]{10,})/i,/^https?:\/\/drive\.usercontent\.google\.com\/download\b[^#]*[?&]id=([a-zA-Z0-9_-]{10,})/i,/^https?:\/\/lh\d+\.googleusercontent\.com\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,})/i];for(const rx of p){const m=rx.exec(v);if(m?.[1])return m[1]}return''};
-const normImgClient=(raw,keepRatio=false)=>{let v=String(raw||'').trim();if(!v)return'';if(v.startsWith('data:image/'))return v;if(/^http:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(v))v='https://'+v.slice(7);const gdId=extractDriveIdAdm(v);if(gdId)return'/api/media/gdrive?id='+encodeURIComponent(gdId);if(/^https:\/\/ik\.imagekit\.io\//.test(v)){if(keepRatio){v=v.replace(/\/tr:[^/]+(?=\/)/g,'').replace(/\?tr=[^&]*(&|$)/,(_,t)=>t?'?':'').replace(/&tr=[^&]*/g,'')}else if(!/[?&]tr=/.test(v)&&!/\/tr:/.test(v)){v+=(v.includes('?')?'&':'?')+'tr=w-900,h-720,fo-auto,q-85'}}return v};
+const normImgClient=(raw,keepRatio=false)=>{let v=String(raw||'').trim();if(!v)return'';if(v.startsWith('data:image/'))return v;if(/^http:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(v))v='https://'+v.slice(7);const gdId=extractDriveIdAdm(v);if(gdId)return'/api/media/gdrive?id='+encodeURIComponent(gdId);if(/^https:\/\/ik\.imagekit\.io\//.test(v)){if(keepRatio){v=v.replace(/\/tr:[^/]+(?=\/)/g,'').replace(/\?tr=[^&]*(&|$)/,(_,t)=>t?'?':'').replace(/&tr=[^&]*/g,'')}else if(/([?&]tr=)w-900,h-720,fo-auto,q-85(?=&|$)/.test(v)){v=v.replace(/([?&]tr=)w-900,h-720,fo-auto,q-85(?=&|$)/,'$1w-1200,h-960,fo-auto,q-92,e-sharpen')}else if(!/[?&]tr=/.test(v)&&!/\/tr:/.test(v)){v+=(v.includes('?')?'&':'?')+'tr=w-1200,h-960,fo-auto,q-92,e-sharpen'}}return v};
 const imgTagAttrs=raw=>`data-orig-src="${esc(raw||'')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window._tfImgErr&&window._tfImgErr(this)"`;
 window._tfImgErr=img=>{
   if(!img||img.dataset.tfDone==='1')return;
@@ -1146,8 +1146,8 @@ window._tfImgErr=img=>{
   const gdId=extractDriveIdAdm(orig)||extractDriveIdAdm(cur);
   if(gdId){
     const cands=[
-      `https://drive.google.com/thumbnail?id=${encodeURIComponent(gdId)}&sz=w1000`,
-      `https://lh3.googleusercontent.com/d/${encodeURIComponent(gdId)}=w1000`,
+      `https://drive.google.com/thumbnail?id=${encodeURIComponent(gdId)}&sz=w2048`,
+      `https://lh3.googleusercontent.com/d/${encodeURIComponent(gdId)}=w2048`,
       `https://drive.google.com/uc?export=view&id=${encodeURIComponent(gdId)}`
     ];
     if(step<cands.length){
@@ -1298,6 +1298,38 @@ const cleanAdminParLogo=im=>{
     if((im.dataset.ptOrig||im.getAttribute('src')||'')===orig)im.src=out;
   });
 };
+const enhanceCanvasSharpness=(ctx,w,h,strength=0.3)=>{
+  try{
+    if(!ctx||w<16||h<16||w*h>5_000_000)return false;
+    const src=ctx.getImageData(0,0,w,h),d=src.data;
+    const out=new Uint8ClampedArray(d);
+    const amt=Math.max(0.1,Math.min(0.85,Number(strength)||0.3));
+    const thr=3;
+    const stride=w*4;
+    for(let y=1;y<h-1;y++){
+      const row=y*stride;
+      for(let x=1;x<w-1;x++){
+        const i=row+x*4;
+        if(d[i+3]<12)continue;
+        for(let c=0;c<3;c++){
+          const k=i+c;
+          const blur=(
+            d[k]*4+
+            (d[k-4]+d[k+4]+d[k-stride]+d[k+stride])*2+
+            d[k-stride-4]+d[k-stride+4]+d[k+stride-4]+d[k+stride+4]
+          )*0.0625;
+          const diff=d[k]-blur;
+          if(Math.abs(diff)>thr){
+            out[k]=d[k]+diff*amt;
+          }
+        }
+      }
+    }
+    src.data.set(out);
+    ctx.putImageData(src,0,0);
+    return true;
+  }catch{return false}
+};
 const prepImageFile=(file,opts={})=>new Promise(resolve=>{
   if(!file||!file.type.startsWith('image/')||file.type==='image/svg+xml'||file.type==='image/gif')return resolve(file);
   const logoWait=opts.addLogo?loadLogoOverlay():Promise.resolve(null);
@@ -1312,9 +1344,20 @@ const prepImageFile=(file,opts={})=>new Promise(resolve=>{
       if(srcRatio>targetRatio*1.12){cw=Math.round(sh*targetRatio);sx=Math.round((sw-cw)/2)}
       else if(srcRatio<targetRatio*0.88){ch=Math.round(sw/targetRatio);sy=Math.round((sh-ch)*0.32)}
     }
-    const maxW=opts.maxW||1000,scale=cw>maxW?maxW/cw:1,dw=Math.max(1,Math.round(cw*scale)),dh=Math.max(1,Math.round(ch*scale));
+    const maxW=opts.maxW||1400;
+    const minCrispW=opts.minCrispW||(opts.keepRatio?1280:1150);
+    const shouldSharpen=opts.sharpen!==false&&!opts.cleanBg;
+    let scale=cw>maxW?maxW/cw:1;
+    let wasUpscaled=false;
+    if(shouldSharpen&&!opts.preserveSize&&cw<minCrispW&&cw>=180){
+      const upScale=Math.min(2.1,minCrispW/cw);
+      if(upScale>1.08){scale=upScale;wasUpscaled=true}
+    }
+    const dw=Math.max(1,Math.round(cw*scale)),dh=Math.max(1,Math.round(ch*scale));
     const c=document.createElement('canvas');c.width=dw;c.height=dh;
-    const ctx=c.getContext('2d');if(!ctx)return resolve(file);
+    const ctx=c.getContext('2d',{willReadFrequently:true});if(!ctx)return resolve(file);
+    ctx.imageSmoothingEnabled=true;
+    ctx.imageSmoothingQuality='high';
     ctx.clearRect(0,0,dw,dh);
     ctx.drawImage(img,sx,sy,cw,ch,0,0,dw,dh);
     let hasAlpha=false;
@@ -1326,10 +1369,14 @@ const prepImageFile=(file,opts={})=>new Promise(resolve=>{
         for(let i=0;i<dw*dh;i+=step){if(pd[i*4+3]<250){hasAlpha=true;break}}
       }catch{}
     }
+    if(shouldSharpen){
+      const sharpAmt=typeof opts.sharpenStrength==='number'?opts.sharpenStrength:(wasUpscaled?(cw<720?0.46:0.36):0.24);
+      enhanceCanvasSharpness(ctx,dw,dh,sharpAmt);
+    }
     if(opts.addLogo){
       const logoImg=await logoWait;
       if(logoImg&&logoImg.naturalWidth){
-        const logoSize=Math.max(44,Math.min(180,Math.round(dw*0.2)));
+        const logoSize=Math.max(44,Math.min(220,Math.round(dw*0.2)));
         const pad=Math.max(8,Math.round(dw*0.022));
         const lx=dw-logoSize-pad,ly=pad;
         ctx.save();
@@ -1345,12 +1392,13 @@ const prepImageFile=(file,opts={})=>new Promise(resolve=>{
     const wantAlpha=Boolean(hasAlpha||opts.preserveAlpha);
     const outMime=opts.mime||(wantAlpha?'image/png':'image/jpeg');
     const ext=outMime==='image/png'?'png':outMime==='image/webp'?'webp':'jpg';
+    const qVal=outMime==='image/png'?undefined:(opts.quality||0.92);
     c.toBlob(blob=>{
       if(!blob)return resolve(file);
       const base=(file.name||'image').replace(/\.[^.]+$/,'').replace(/-tfl$/i,'');
       const outName=base+(opts.addLogo?'-tfl':'')+'.'+ext;
       resolve(new File([blob],outName,{type:outMime}));
-    },outMime,outMime==='image/png'?undefined:(opts.quality||0.85));
+    },outMime,qVal);
   };
   img.onerror=()=>{URL.revokeObjectURL(u);resolve(file)};
   img.src=u;
@@ -1805,14 +1853,27 @@ async media(editId){
   const openMediaEdit=(m,catList)=>{
     if(!m)return;
     modalDirty=false;
+    let sharpenedFile=null,previewBlobUrl='';
+    const origUrl=normImgClient(m.url,true);
     const bodyHtml=`<form class="f tf-ed-form" id="mef" style="margin:0;border:0;padding:0;box-shadow:none">
       <div class="ban-prev-box" style="justify-content:space-between">
-        <div class="row" style="gap:14px">
-          <img src="${esc(normImgClient(m.url,true))}" alt="${esc(m.alt||m.filename)}" ${imgTagAttrs(m.url)} style="width:min(240px,100%);max-height:180px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid #d8d0c4">
-          <div style="min-width:180px">
+        <div class="row" style="gap:14px;align-items:flex-start">
+          <img id="me-prev-img" src="${esc(origUrl)}" alt="${esc(m.alt||m.filename)}" ${imgTagAttrs(m.url)} style="width:min(240px,100%);max-height:180px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid #d8d0c4">
+          <div style="min-width:200px;flex:1">
             <b>${esc(m.filename)}</b><br>
-            <small>${Math.round((m.size||0)/1024)}KB${m.category_name?' · '+esc(m.category_name):''}</small>
-            <div class="row" style="margin-top:8px"><button type="button" class="g" id="me-cp">Copy URL</button>${/^https?:\/\//i.test(m.url||'')?`<a class="g" style="display:inline-flex;align-items:center;padding:8px 12px;border:1px solid #d8d0c4;border-radius:9px;text-decoration:none;color:var(--ink);font-size:13px;font-weight:600" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Mở ảnh gốc ↗</a>`:''}</div>
+            <small id="me-file-meta">${Math.round((m.size||0)/1024)}KB${m.category_name?' · '+esc(m.category_name):''}</small>
+            <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">
+              <button type="button" class="g" id="me-cp">Copy URL</button>
+              ${/^https?:\/\//i.test(m.url||'')?`<a class="g" style="display:inline-flex;align-items:center;padding:8px 12px;border:1px solid #d8d0c4;border-radius:9px;text-decoration:none;color:var(--ink);font-size:13px;font-weight:600" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Mở ảnh gốc ↗</a>`:''}
+              ${canEd&&canUp?`<button type="button" class="g" id="me-sharp">Làm nét ảnh</button>`:''}
+            </div>
+            <div id="me-sharp-bar" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;background:#eef6f0;border:1px solid #b9d7c2;font-size:12.5px">
+              <div id="me-sharp-msg" style="margin-bottom:6px;color:#244832;font-weight:600"></div>
+              <div class="row" style="gap:6px">
+                <button type="button" id="me-sharp-save">Lưu bản ảnh nét</button>
+                <button type="button" class="g" id="me-sharp-undo">Hoàn tác xem trước</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1831,6 +1892,61 @@ async media(editId){
       {checkDirty:true}
     );
     wrap.querySelector('#me-cp').onclick=async()=>{try{await navigator.clipboard.writeText(m.url);toast('Đã sao chép URL ảnh!')}catch{prompt('Sao chép URL:',m.url)}};
+    const sharpBtn=wrap.querySelector('#me-sharp'),sharpBar=wrap.querySelector('#me-sharp-bar'),sharpMsg=wrap.querySelector('#me-sharp-msg'),sharpSave=wrap.querySelector('#me-sharp-save'),sharpUndo=wrap.querySelector('#me-sharp-undo'),prevImg=wrap.querySelector('#me-prev-img');
+    if(sharpBtn&&prevImg){
+      const resetSharpPreview=()=>{
+        sharpenedFile=null;
+        if(previewBlobUrl){URL.revokeObjectURL(previewBlobUrl);previewBlobUrl=''}
+        prevImg.src=origUrl;
+        if(sharpBar)sharpBar.style.display='none';
+      };
+      if(sharpUndo)sharpUndo.onclick=resetSharpPreview;
+      sharpBtn.onclick=async()=>{
+        sharpBtn.disabled=true;sharpBtn.textContent='Đang tăng độ nét...';
+        try{
+          const isSameOrig=origUrl.startsWith('data:')||origUrl.startsWith('/')||new URL(origUrl,location.href).origin===location.origin;
+          const resp=await fetch(origUrl,isSameOrig?{credentials:'same-origin'}:{mode:'cors',credentials:'omit',cache:'no-store'});
+          if(!resp.ok)throw new Error('Không đọc được tệp ảnh gốc');
+          const rawBlob=await resp.blob();
+          const rawFile=new File([rawBlob],m.filename||'tflora.jpg',{type:rawBlob.type||'image/jpeg'});
+          const isKr=['banner','partner_logo','brand_logo','cover','category'].includes(m.usage_type||'');
+          const enhanced=await prepImageFile(rawFile,{keepRatio:true,preserveAlpha:rawFile.type==='image/png',sharpen:true,sharpenStrength:0.46,maxW:isKr?2048:1500,minCrispW:1320,quality:0.93});
+          if(!enhanced||enhanced===rawFile)throw new Error('Không thể xử lý làm nét định dạng ảnh này');
+          sharpenedFile=enhanced;
+          if(previewBlobUrl)URL.revokeObjectURL(previewBlobUrl);
+          previewBlobUrl=URL.createObjectURL(enhanced);
+          prevImg.src=previewBlobUrl;
+          if(sharpMsg)sharpMsg.textContent=`Đã tăng độ nét (${Math.round(enhanced.size/1024)}KB) — xem trước ở ảnh bên trái.`;
+          if(sharpBar)sharpBar.style.display='block';
+        }catch(x){
+          toast(x?.message||'Ảnh từ nguồn ngoài không cho phép đọc pixel để làm nét trực tiếp.','err');
+        }finally{
+          sharpBtn.disabled=false;sharpBtn.textContent='Làm nét ảnh';
+        }
+      };
+      if(sharpSave){
+        sharpSave.onclick=async()=>{
+          if(!sharpenedFile)return;
+          sharpSave.disabled=true;sharpSave.textContent='Đang lưu ảnh nét...';
+          try{
+            const fd=new FormData();
+            fd.append('file',sharpenedFile,sharpenedFile.name||'tflora-sharp.jpg');
+            const isKr=['banner','partner_logo','brand_logo','cover','category'].includes(m.usage_type||'');
+            if(isKr)fd.append('keepRatio','1');
+            const headers={};const tok=getTok();if(tok)headers['authorization']='Bearer '+tok;
+            const r=await fetch('/api/admin/media/'+m.id+'/replace-image',{method:'POST',credentials:'same-origin',headers,body:fd});
+            const d=await r.json().catch(()=>({}));
+            if(!r.ok)throw new Error(d.error||'Lưu ảnh nét thất bại');
+            if(previewBlobUrl){URL.revokeObjectURL(previewBlobUrl);previewBlobUrl=''}
+            modalDirty=false;wrap.remove();await load();
+            toast('Đã cập nhật bản ảnh nét cho thư viện và các sản phẩm liên quan!');
+          }catch(x){
+            toast(x.message,'err');
+            sharpSave.disabled=false;sharpSave.textContent='Lưu bản ảnh nét';
+          }
+        };
+      }
+    }
     const svBtn=wrap.querySelector('#m-ed-save'),frm=wrap.querySelector('#mef');
     if(svBtn&&frm){
       svBtn.onclick=()=>{if(frm.requestSubmit)frm.requestSubmit();else frm.dispatchEvent(new Event('submit',{cancelable:true}))};
@@ -1891,6 +2007,7 @@ async media(editId){
       <label class="rem-row"><input type="checkbox" name="is_owner_photo" checked><span>Ảnh thật do cửa hàng chụp (AI ưu tiên dùng)</span></label>
       <label class="rem-row"><input type="checkbox" name="keepRatio" id="m-kr"><span>Giữ nguyên tỷ lệ gốc (dùng cho Banner)</span></label>
       <label class="rem-row"><input type="checkbox" name="add_logo" id="m-logo" checked><span>Tự động gắn Logo T Flora góc phải trên (ảnh sản phẩm)</span></label>
+      <label class="rem-row"><input type="checkbox" name="sharpen" id="m-sharp" checked><span>Tự động làm nét &amp; tăng chất lượng ảnh mờ/thiếu nét</span></label>
       <div class="f-act"><button type="submit">Tải ảnh lên</button><span id="mo"></span></div>
       ${dupInfo?`<div class="mkt-warn" style="grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
         <img src="${esc(dupInfo.url)}" alt="" style="width:72px;height:auto;max-height:68px;object-fit:contain;border-radius:8px;border:1px solid #d8d0c4;background:#fff">
@@ -1936,7 +2053,8 @@ async media(editId){
       const usg=fd.get('usage_type')||'general';
       const keepRatio=fd.has('keepRatio')||usg==='banner';
       const addLogo=fd.has('add_logo');
-      $('#mo').textContent='Đang kiểm tra trùng & tải ảnh lên...';
+      const sharpen=fd.has('sharpen');
+      $('#mo').textContent='Đang kiểm tra trùng, làm nét & tải ảnh lên...';
       try{
         await ikUpload(f,{
           alt:String(fd.get('alt')||'').trim(),
@@ -1948,11 +2066,12 @@ async media(editId){
           is_owner_photo:fd.has('is_owner_photo'),
           keepRatio,
           preserveAlpha:!addLogo&&(f.type==='image/png'||f.type==='image/webp'),
-          addLogo
+          addLogo,
+          sharpen
         });
         resetDirty();
         await load();
-        toast('Đã tải ảnh lên thư viện!');
+        toast('Đã làm nét & tải ảnh lên thư viện!');
       }catch(x){
         $('#mo').textContent='';
         if(x&&x.status===409&&x.data&&x.data.duplicate&&x.data.existing){
@@ -2483,7 +2602,7 @@ async img(id){
   const canUp=can('media.upload'),canEd=can('media.update'),canDel=can('media.delete');
   $('#v').innerHTML=`${pageHd('Thư viện ảnh sản phẩm',esc(p.name),'<button class="g" id="bk">← Về danh sách sản phẩm</button><button class="g" id="pvp">Xem trước sản phẩm</button>')}
   ${p.image?`<div class="f" style="grid-template-columns:96px 1fr;align-items:center"><img src="${esc(normImgClient(p.image,true))}" alt="" ${imgTagAttrs(p.image)} style="width:96px;height:96px;object-fit:cover;border-radius:10px"><div><b>Ảnh đại diện hiện tại</b><br><small>${esc(p.image.startsWith('data:')?'Ảnh tải lên từ thiết bị':p.image)}</small></div></div>`:''}
-  ${canUp?`<div class="f"><label>Thêm ảnh bằng URL (https hoặc /assets/)<input id="iu" placeholder="/assets/images/... hoặc https://..."></label><label>Hoặc tải ảnh từ thiết bị<input type="file" id="if" accept="image/jpeg,image/png,image/webp"></label><label>Alt ảnh<input id="ia-alt" placeholder="${esc(p.name)}"></label><label class="rem-row" style="grid-column:1/-1"><input type="checkbox" id="i-logo" checked><span>Tự động gắn Logo T Flora đã tách nền vào góc phải trên khi tải lên</span></label><div class="f-act"><button id="ia">Thêm ảnh vào thư viện</button><button type="button" class="g" id="ia-pick">+ Chọn nhiều ảnh từ Thư viện T Flora</button><span id="io"></span></div></div>`:''}
+  ${canUp?`<div class="f"><label>Thêm ảnh bằng URL (https hoặc /assets/)<input id="iu" placeholder="/assets/images/... hoặc https://..."></label><label>Hoặc tải ảnh từ thiết bị<input type="file" id="if" accept="image/jpeg,image/png,image/webp"></label><label>Alt ảnh<input id="ia-alt" placeholder="${esc(p.name)}"></label><label class="rem-row" style="grid-column:1/-1"><input type="checkbox" id="i-logo" checked><span>Tự động gắn Logo T Flora đã tách nền vào góc phải trên khi tải lên</span></label><label class="rem-row" style="grid-column:1/-1"><input type="checkbox" id="i-sharp" checked><span>Tự động làm nét &amp; tăng chất lượng ảnh mờ/thiếu nét</span></label><div class="f-act"><button id="ia">Thêm ảnh vào thư viện</button><button type="button" class="g" id="ia-pick">+ Chọn nhiều ảnh từ Thư viện T Flora</button><span id="io"></span></div></div>`:''}
   <div class="gal">${ims.map((m,i)=>{const mu=normImgClient(m.url,true);return`<div class="gi" data-id="${m.id}"><div class="gi-thumb"><img src="${esc(mu)}" alt="${esc(m.alt||p.name)}" ${imgTagAttrs(m.url)}></div><div class="gi-title" title="${esc(m.alt||'Chưa có Alt')}">${esc(m.alt||'Chưa có Alt')}</div>${canEd?`<div class="gi-acts"><button class="g" data-a="up" ${i?'':'disabled'}>↑</button><button class="g" data-a="down" ${i<ims.length-1?'':'disabled'}>↓</button><button class="g" data-a="cover">${m.url===p.image?'Đại diện ✓':'Làm đại diện'}</button></div>`:''}${canDel?'<div class="gi-acts"><button class="g" data-a="del">Xóa</button></div>':''}</div>`}).join('')||'<p>Chưa có ảnh trong bộ sưu tập.</p>'}</div>`;
   const add=async u=>{try{await call('/api/admin/products/'+id+'/images','POST',{url:u,alt:$('#ia-alt')?.value?.trim()||p.name});await V.img(id);toast('Đã thêm ảnh vào thư viện!')}catch(x){toast(x.message,'err')}};
   $('#bk').onclick=async()=>{if(await confirmDiscard())goTab('prod')};$('#pvp').onclick=()=>{previewPath='/p/'+p.slug;goTab('prev')};
@@ -2504,7 +2623,7 @@ async img(id){
       }catch(x){toast(x.message,'err')}
     }
   });
-  if($('#if'))$('#if').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#io').textContent='Đang tải ảnh lên...';try{await ikUpload(f,{product_id:id,category_id:p.category_id||'',usage_type:'product',alt:$('#ia-alt')?.value?.trim()||p.name,reuseOnDuplicate:true,addLogo:$('#i-logo')?.checked!==false});await V.img(id);toast('Đã gắn ảnh sản phẩm!')}catch(x){$('#io').textContent='';toast(x.message,'err')}};
+  if($('#if'))$('#if').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#io').textContent='Đang làm nét & tải ảnh lên...';try{await ikUpload(f,{product_id:id,category_id:p.category_id||'',usage_type:'product',alt:$('#ia-alt')?.value?.trim()||p.name,reuseOnDuplicate:true,addLogo:$('#i-logo')?.checked!==false,sharpen:$('#i-sharp')?.checked!==false});await V.img(id);toast('Đã làm nét & gắn ảnh sản phẩm!')}catch(x){$('#io').textContent='';toast(x.message,'err')}};
   $('#v').onclick=async e=>{const k=e.target.dataset.a,g=e.target.closest('.gi');if(!k||!g)return;try{if(k==='del'){if(!await askConfirm('Xóa ảnh này?',{title:'Xác nhận xóa ảnh',okText:'Xóa',danger:true}))return;await call('/api/admin/images/'+g.dataset.id,'DELETE');await V.img(id);toast('Đã xóa ảnh!')}else{await call('/api/admin/images/'+g.dataset.id,'PUT',{action:k});await V.img(id);toast('Đã cập nhật ảnh!')}}catch(x){toast(x.message,'err')}};
 },
 
@@ -3254,7 +3373,7 @@ async prod(editId){
           <label>Ảnh chính (https hoặc /assets/)<div class="row"><input name="image" class="j-im" value="${esc(p.image)}" style="flex:1 1 160px;min-width:0"><button type="button" class="g j-pick-im">Chọn từ Thư viện</button></div></label>
           ${canUp?'<label>Hoặc tải ảnh từ thiết bị (tự căn chỉnh 5:4)<input type="file" class="j-fi" accept="image/jpeg,image/png,image/webp"></label>':''}
         </div>
-        ${canUp?'<label class="rem-row"><input type="checkbox" class="j-add-logo" checked><span>Tự động gắn Logo T Flora đã tách nền vào góc phải trên khi tải ảnh lên</span></label>':''}
+        ${canUp?'<label class="rem-row"><input type="checkbox" class="j-add-logo" checked><span>Tự động gắn Logo T Flora đã tách nền vào góc phải trên khi tải ảnh lên</span></label><label class="rem-row"><input type="checkbox" class="j-sharpen" checked><span>Tự động làm nét &amp; tăng chất lượng ảnh mờ/thiếu nét</span></label>':''}
         <div class="img-field-prev"><img class="j-im-prev" src="${esc(normImgClient(p.image||''))}" alt="" style="width:90px;aspect-ratio:5/4;object-fit:cover;${p.image?'':'display:none'}"><small class="j-im-note">${p.image?'Ảnh được tự động căn chỉnh hiển thị 5:4':'Chưa chọn ảnh'}</small></div>
         ${!isModal?`<div style="min-width:0;max-width:100%"><button type="button" class="g j-pick-gal">+ Chọn nhiều ảnh phụ (Gallery) từ Thư viện T Flora</button><div class="gal-strip j-gal-strip"></div></div>`:''}
       </div>
@@ -3302,7 +3421,7 @@ async prod(editId){
     let slugEdited=isModal||!!(slugIn&&slugIn.value.trim());
     if(slugIn)slugIn.addEventListener('input',()=>{slugEdited=!!slugIn.value.trim()});
     if(nameIn&&slugIn)nameIn.addEventListener('input',()=>{if(!slugEdited)slugIn.value=norm(nameIn.value).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')});
-    if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;if(po)po.textContent='Đang căn chỉnh & tải ảnh...';try{const addLogo=root.querySelector('.j-add-logo')?.checked!==false;const url=await ikUpload(f,{alt:frm.querySelector('[name=name]')?.value?.trim()||pObj?.name||'Sản phẩm T Flora',usage_type:'product',reuseOnDuplicate:true,addLogo});im.value=url;syncPrev();if(isModal)modalDirty=true;else formDirty=true;if(po)po.textContent='';toast('Đã gắn ảnh sản phẩm!')}catch(x){if(po)po.textContent='';toast(x.message,'err')}};
+    if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;if(po)po.textContent='Đang căn chỉnh, làm nét & tải ảnh...';try{const addLogo=root.querySelector('.j-add-logo')?.checked!==false;const sharpen=root.querySelector('.j-sharpen')?.checked!==false;const url=await ikUpload(f,{alt:frm.querySelector('[name=name]')?.value?.trim()||pObj?.name||'Sản phẩm T Flora',usage_type:'product',reuseOnDuplicate:true,addLogo,sharpen});im.value=url;syncPrev();if(isModal)modalDirty=true;else formDirty=true;if(po)po.textContent='';toast('Đã làm nét & gắn ảnh sản phẩm!')}catch(x){if(po)po.textContent='';toast(x.message,'err')}};
     frm.onsubmit=async e=>{
       e.preventDefault();
       const fd=new FormData(frm),o=Object.fromEntries(fd);
@@ -5284,6 +5403,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
             ${canGoogleEdit?'<button type="button" class="g" id="gg-sync-btn">Đồng bộ dữ liệu ngay</button>':''}
             ${canGoogleEdit?'<button type="button" class="g" id="gg-sheets-preview">Đọc thử Google Sheets</button>':''}
             ${canGoogleEdit?'<button type="button" class="g" id="gg-sheets-sync">Đồng bộ sản phẩm từ Sheets</button>':''}
+            ${canGoogleEdit?'<button type="button" class="g" id="gg-ping-index">Đẩy chỉ mục tìm kiếm (SEO)</button>':''}
           </div>
           ${canGoogleEdit?'<button type="button" class="dg" id="gg-disc-btn">Ngắt kết nối Google</button>':''}
         </div>
@@ -5372,6 +5492,22 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
           invRef('mkt_st');V.mkt('google');
         }catch(x){toast(x.message,'err')}
         finally{if(syncBtn){syncBtn.disabled=false;syncBtn.textContent=syncBtn.dataset.originalText||'Đồng bộ sản phẩm từ Sheets';}}
+      };
+      if($('#gg-ping-index'))$('#gg-ping-index').onclick=async()=>{
+        const btn=$('#gg-ping-index');if(!btn||btn.disabled)return;
+        btn.disabled=true;btn.textContent='Đang gửi chỉ mục...';
+        try{
+          const r=await call('/api/admin/seo/ping-index','POST',{});
+          const ix=r.indexnow||{},gsc=r.gsc_sitemap||{},vf=r.verification||{};
+          const msgs=[
+            ix.ok?`IndexNow: Đã gửi ${ix.submitted_count||0} URL tới Bing & Cốc Cốc`:`IndexNow: ${ix.error||ix.message||'Chưa gửi được'}`,
+            gsc.ok?'Google Search Console: Đã gửi lại Sitemap':`Google Search Console: ${gsc.reason||'Cần gửi sitemap thủ công trong GSC'}`,
+            vf.local_served?'Tệp xác minh Google: Hợp lệ':'Tệp xác minh Google: Cần kiểm tra'
+          ];
+          openMktModal('Kết quả đẩy chỉ mục tìm kiếm (SEO)',`<div class="bulk-note" style="display:grid;gap:8px"><div><b>Domain chính:</b> <code>${esc(r.production_url||'https://tflora.xuanthang.io.vn/')}</code></div><div><b>Sitemap XML:</b> <code>${esc(r.sitemap_url||'https://tflora.xuanthang.io.vn/sitemap.xml')}</code></div><div>• ${esc(msgs[0])}</div><div>• ${esc(msgs[1])}</div><div>• ${esc(msgs[2])}</div><hr style="border:0;border-top:1px solid var(--line);margin:4px 0"><div><b>Lưu ý để lên trang đầu Google Search:</b> Sau khi chạy <code>wrangler deploy</code>, hãy mở <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" style="color:var(--leaf-d);text-decoration:underline">Google Search Console</a> → Chọn <code>https://tflora.xuanthang.io.vn/</code> → Mục <b>Sitemaps</b> gửi <code>sitemap.xml</code> và dùng <b>URL Inspection</b> yêu cầu lập chỉ mục trang chủ cùng các danh mục chính.</div></div>`,'');
+          toast(ix.ok?'Đã đẩy chỉ mục tìm kiếm thành công!':'Đã kiểm tra trạng thái chỉ mục SEO');
+        }catch(x){toast(x.message,'err')}
+        finally{btn.disabled=false;btn.textContent='Đẩy chỉ mục tìm kiếm (SEO)';}
       };
       $('#gg-disc-btn').onclick=async()=>{
         if(!await askConfirm('Ngắt kết nối Google trên hệ thống? (Không xóa Secrets phía server.)',{title:'Xác nhận ngắt kết nối',okText:'Ngắt kết nối',danger:true}))return;

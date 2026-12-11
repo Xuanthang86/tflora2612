@@ -23,6 +23,7 @@ import {
   PF,
   PO,
   purgeExpiredTrashedProducts,
+  replaceMediaImageFile,
   s,
   slugify,
   syncMissingProductImagesToMedia,
@@ -734,6 +735,17 @@ export async function handleResourceRoutes(
     const uploaded = await handleMediaUpload(req, env, actorLabel);
     await record('media.upload', `${uploaded.filename} (${uploaded.storage})`);
     return J(uploaded, 201);
+  }
+
+  if ((mm = /^\/media\/(\d+)\/replace-image$/.exec(sub)) && m === 'POST') {
+    await requirePerm('media.update', 'media:write');
+    await requirePerm('media.upload', 'media:write');
+    const id = +mm[1];
+    const row = await db.prepare('SELECT m.*, c.name category_name FROM media m LEFT JOIN categories c ON c.id=m.category_id WHERE m.id=?').bind(id).first<Row>();
+    if (!row) return bad('Không tìm thấy tệp ảnh', 404);
+    const updated = await replaceMediaImageFile(req, env, row);
+    await record('media.sharpen_replace', `${id}:${updated?.filename || ''}`);
+    return J({ ok: true, media: updated });
   }
 
   if ((mm = /^\/media\/(\d+)$/.exec(sub))) {

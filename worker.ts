@@ -1,10 +1,10 @@
 import { fetchGoogleDriveImageBytes } from './src/drive';
-import { getEffectiveGoogleConfig, getGoogleAccessToken } from './src/marketing/google';
+import { checkGscVerificationFile, getEffectiveGoogleConfig, getGoogleAccessToken, submitGscSitemap } from './src/marketing/google';
 import { handleMarketingRoutes, runMarketingCron } from './src/marketing/routes';
 import { buildOpenApiSpec } from './src/openapi';
 import { AI_SCOPES, hasPerm, isPermAllowedForRole, normalizeRole, PERM_CATALOG, resolveUserPerms, ROLE_DEFAULTS, ROLE_LEVEL, ROLE_META } from './src/rbac';
 import { handleResourceRoutes } from './src/resources';
-import { page, robotsTxt, sitemap } from './src/seo';
+import { getIndexNowKey, indexNowKeyTxt, page, robotsTxt, sitemap, submitIndexNow } from './src/seo';
 import type { AuthCtx, D1Database, D1PreparedStatement, Env, Fetcher, Row } from './src/types';
 import {
   applyPromo,
@@ -2888,6 +2888,26 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     return J({ ok: true });
   }
 
+  if (p === '/api/admin/seo/ping-index' && m === 'POST') {
+    const us = await auth(req, env, 'settings.write');
+    const b = (await body(req).catch(() => ({}))) as Row;
+    const extra = Array.isArray(b.urls) ? b.urls.slice(0, 20).map((x) => s(x, 200)).filter(Boolean) : [];
+    const [indexnow, gscSitemap, verification] = await Promise.all([
+      submitIndexNow(env, extra),
+      submitGscSitemap(env, 'https://tflora.xuanthang.io.vn/sitemap.xml'),
+      checkGscVerificationFile(env, 'https://tflora.xuanthang.io.vn'),
+    ]);
+    await log(env, us, 'seo.ping_index', `indexnow=${indexnow.ok ? indexnow.submitted_count : 'err'}, gsc_sitemap=${gscSitemap.ok ? 'ok' : 'skip'}`);
+    return J({
+      ok: true,
+      production_url: 'https://tflora.xuanthang.io.vn/',
+      sitemap_url: 'https://tflora.xuanthang.io.vn/sitemap.xml',
+      indexnow,
+      gsc_sitemap: gscSitemap,
+      verification,
+    });
+  }
+
   return bad('Không tìm thấy', 404);
 }
 
@@ -2896,10 +2916,20 @@ export default {
     const u = new URL(req.url);
     const p = u.pathname;
     try {
+      const idxKey = getIndexNowKey(env);
+      if (p === `/${idxKey}.txt`) return indexNowKeyTxt(env);
       if (p === '/sitemap.xml') return await sitemap(env, u);
       if (p === '/robots.txt') return robotsTxt(u);
       if (/^\/($|san-pham\/?$|danh-muc\/|p\/|bai-viet|tu-van\/?$|gio-hang\/?$|tra-cuu\/?$|chinh-sach\/)/.test(p)) return await page(req, env, u);
-      if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
+      if (!p.startsWith('/api/')) {
+        const assetRes = await env.ASSETS.fetch(req);
+        if (/^\/admin(?:\.html|\/.*)?$/i.test(p)) {
+          const h = new Headers(assetRes.headers);
+          h.set('x-robots-tag', 'noindex, nofollow');
+          return new Response(assetRes.body, { status: assetRes.status, headers: h });
+        }
+        return assetRes;
+      }
       return await route(req, env, u, p);
     } catch (e) {
       if (e instanceof Response) return e;

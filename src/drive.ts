@@ -134,8 +134,8 @@ export async function fetchGoogleDriveImageBytes(
   }
 
   const publicCandidates = [
-    `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1600`,
-    `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w1600`,
+    `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w2048`,
+    `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w2048`,
     `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`,
     `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`,
   ];

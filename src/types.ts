@@ -42,6 +42,7 @@ export interface Env {
   GSC_SITE_URL?: string;
   GSC_ACCESS_TOKEN?: string;
   MARKETING_CRON_SECRET?: string;
+  INDEXNOW_KEY?: string;
 }
 
 export type Row = Record<string, any>;

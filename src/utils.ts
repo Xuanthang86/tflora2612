@@ -505,8 +505,10 @@ export const normImg = (raw: any, keepRatio = false) => {
         .replace(/\/tr:[^/]+(?=\/)/g, '')
         .replace(/\?tr=[^&]*(&|$)/, (_, tail) => (tail ? '?' : ''))
         .replace(/&tr=[^&]*/g, '');
+    } else if (/([?&]tr=)w-900,h-720,fo-auto,q-85(?=&|$)/.test(v)) {
+      v = v.replace(/([?&]tr=)w-900,h-720,fo-auto,q-85(?=&|$)/, '$1w-1200,h-960,fo-auto,q-92,e-sharpen');
     } else if (!/[?&]tr=/.test(v) && !/\/tr:/.test(v)) {
-      v += (v.includes('?') ? '&' : '?') + 'tr=w-900,h-720,fo-auto,q-85';
+      v += (v.includes('?') ? '&' : '?') + 'tr=w-1200,h-960,fo-auto,q-92,e-sharpen';
     }
   }
   return v;
@@ -1110,6 +1112,113 @@ export async function handleMediaUpload(req: Request, env: Env, actorLabel: stri
     is_owner_photo: isOwnerPhoto,
     sha256: digest,
   };
+}
+
+export async function replaceMediaImageFile(req: Request, env: Env, row: Row) {
+  const ct = (req.headers.get('content-type') || '').toLowerCase();
+  if (!ct.includes('multipart/form-data')) {
+    throw bad('Yêu cầu multipart/form-data chứa tệp ảnh mới');
+  }
+  const fd = await req.formData();
+  const f = fd.get('file');
+  if (!f || typeof f === 'string') throw bad('Thiếu tệp hình ảnh (field "file")');
+  const bytes = new Uint8Array(await (f as File).arrayBuffer());
+  if (!bytes.length) throw bad('Tệp ảnh rỗng');
+  if (bytes.length > 5 * 1024 * 1024) throw bad('Dung lượng ảnh tối đa 5MB');
+
+  const detected = inspectImageBytes(bytes);
+  if (!detected) throw bad('Định dạng ảnh không hợp lệ (JPG, PNG hoặc WebP)');
+
+  const usageType = String(row.usage_type || 'general');
+  const keepRatio =
+    fd.get('keepRatio') === '1' ||
+    fd.get('keepRatio') === 'true' ||
+    ['banner', 'partner_logo', 'brand_logo', 'cover', 'category'].includes(usageType);
+  const addLogo = fd.get('add_logo') === '1' || fd.get('add_logo') === 'true';
+
+  const origName = s((f as File).name, 120) || String(row.filename || `tflora-${row.id}`);
+  const safeBase = (origName.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '-') || 'tflora').slice(0, 60);
+  const safeName = `${safeBase}.${detected.ext}`;
+  const digest = await shaBytes(bytes);
+
+  let nextUrl = '';
+  let nextStorage = 'inline';
+  let nextExternalId = '';
+
+  if (env.IMAGEKIT_PRIVATE_KEY) {
+    const ikFd = new FormData();
+    const copy = new Uint8Array(bytes.length);
+    copy.set(bytes);
+    const blob = new Blob([copy.buffer], { type: detected.mime });
+    ikFd.append('file', blob, safeName);
+    ikFd.append('fileName', safeName);
+    ikFd.append('useUniqueFileName', 'true');
+    ikFd.append('folder', '/tflora');
+
+    const ikRes = await fetch('https://upload.imagekit.io/api/v1/files/upload', {
+      method: 'POST',
+      headers: {
+        authorization: 'Basic ' + btoa(`${env.IMAGEKIT_PRIVATE_KEY}:`),
+      },
+      body: ikFd,
+    });
+    const ikData = (await ikRes.json().catch(() => ({}))) as Row;
+    if (!ikRes.ok || !ikData.url) {
+      throw bad(String(ikData.message || 'Lỗi tải ảnh lên ImageKit'), 502);
+    }
+    const rawUrl = String(ikData.url);
+    nextUrl = keepRatio ? rawUrl : normImg(rawUrl);
+    nextStorage = 'imagekit';
+    nextExternalId = s(ikData.fileId, 120);
+  } else {
+    if (bytes.length > 280_000) {
+      throw bad(
+        'Hệ thống chưa cấu hình ImageKit nên chỉ lưu ảnh trực tiếp dưới 270KB. Vui lòng nén nhẹ ảnh hoặc cấu hình ImageKit.',
+        400
+      );
+    }
+    nextUrl = `data:${detected.mime};base64,${bytesToBase64(bytes)}${addLogo ? '#tfwm' : ''}`;
+    nextStorage = 'inline';
+  }
+
+  const oldUrl = String(row.url || '').trim();
+  const oldStorage = String(row.storage || '');
+  const oldExternalId = String(row.external_id || '');
+  const oldBase = oldUrl.split('?')[0];
+  const canMatchBase = /^https:\/\/ik\.imagekit\.io\//i.test(oldBase);
+
+  await env.DB.prepare('UPDATE media SET url=?, filename=?, mime=?, size=?, storage=?, external_id=?, sha256=? WHERE id=?')
+    .bind(nextUrl, safeName, detected.mime, bytes.length, nextStorage, nextExternalId, digest, row.id)
+    .run();
+
+  if (oldUrl && nextUrl && oldUrl !== nextUrl) {
+    const nextKeepRatioUrl = normImg(nextUrl, true);
+    const matchClause = canMatchBase ? '(url=? OR url LIKE ?)' : 'url=?';
+    const imgMatchClause = canMatchBase ? '(image=? OR image LIKE ?)' : 'image=?';
+    const logoMatchClause = canMatchBase ? '(logo=? OR logo LIKE ?)' : 'logo=?';
+    const args = canMatchBase ? [nextUrl, oldUrl, `${oldBase}%`] : [nextUrl, oldUrl];
+    const argsKr = canMatchBase ? [nextKeepRatioUrl, oldUrl, `${oldBase}%`] : [nextKeepRatioUrl, oldUrl];
+
+    await Promise.all([
+      env.DB.prepare(`UPDATE products SET image=? WHERE ${imgMatchClause}`).bind(...args).run().catch(() => {}),
+      env.DB.prepare(`UPDATE product_images SET url=? WHERE ${matchClause}`).bind(...args).run().catch(() => {}),
+      env.DB.prepare(`UPDATE categories SET image=? WHERE ${imgMatchClause}`).bind(...argsKr).run().catch(() => {}),
+      env.DB.prepare(`UPDATE posts SET image=? WHERE ${imgMatchClause}`).bind(...argsKr).run().catch(() => {}),
+      env.DB.prepare(`UPDATE banners SET image=? WHERE ${imgMatchClause}`).bind(...argsKr).run().catch(() => {}),
+      env.DB.prepare(`UPDATE partners SET logo=? WHERE ${logoMatchClause}`).bind(...argsKr).run().catch(() => {}),
+    ]);
+  }
+
+  if (oldStorage === 'imagekit' && oldExternalId && oldExternalId !== nextExternalId && env.IMAGEKIT_PRIVATE_KEY) {
+    await fetch(`https://api.imagekit.io/v1/files/${encodeURIComponent(oldExternalId)}`, {
+      method: 'DELETE',
+      headers: { authorization: 'Basic ' + btoa(`${env.IMAGEKIT_PRIVATE_KEY}:`) },
+    }).catch(() => {});
+  }
+
+  return env.DB.prepare('SELECT m.*, c.name category_name FROM media m LEFT JOIN categories c ON c.id=m.category_id WHERE m.id=?')
+    .bind(row.id)
+    .first<Row>();
 }
 
 export const extSocialUrl = (raw: any, kind: 'fb' | 'tiktok') => {

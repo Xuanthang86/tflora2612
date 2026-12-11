@@ -1003,6 +1003,36 @@ export async function checkGscVerificationFile(env: Env, origin: string): Promis
   }
 }
 
+export async function submitGscSitemap(env: Env, sitemapUrl = 'https://tflora.xuanthang.io.vn/sitemap.xml'): Promise<Row> {
+  const cfg = await getEffectiveGoogleConfig(env);
+  if (!cfg.gsc_site_url) {
+    return { ok: false, skipped: true, reason: 'Chưa cấu hình Search Console Site URL' };
+  }
+  const tok = await getGoogleAccessToken(env, cfg, 'gsc');
+  if (!tok.ok || !tok.access_token) {
+    return { ok: false, skipped: true, reason: tok.error || 'Chưa có token Google Search Console' };
+  }
+  try {
+    const endpoint = `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(cfg.gsc_site_url)}/sitemaps/${encodeURIComponent(sitemapUrl)}`;
+    const res = await fetch(endpoint, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${tok.access_token}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok || res.status === 204) {
+      return { ok: true, site_url: cfg.gsc_site_url, sitemap_url: sitemapUrl };
+    }
+    const errData = (await res.json().catch(() => ({}))) as Row;
+    return {
+      ok: false,
+      status: res.status,
+      reason: String(errData?.error?.message || `HTTP ${res.status} (nếu dùng scope webmasters.readonly, hãy bấm gửi sitemap trực tiếp trong Google Search Console)`),
+    };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export async function verifyGoogleConnections(env: Env, origin: string, markSync = false): Promise<Row> {
   const cfg = await getEffectiveGoogleConfig(env);
   const now = nowVN();
