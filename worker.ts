@@ -207,7 +207,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
   if (m === 'GET' && p === '/api/media/gdrive') {
     const fileId = s(u.searchParams.get('id'), 120).trim();
     const edgeCache = typeof caches !== 'undefined' && (caches as unknown as { default?: Cache }).default ? (caches as unknown as { default: Cache }).default : null;
-    const cacheKey = new Request(`${u.origin}/api/media/gdrive?id=${encodeURIComponent(fileId)}`, { method: 'GET' });
+    const cacheKey = new Request(`${u.origin}/api/media/gdrive?id=${encodeURIComponent(fileId)}&hq=2`, { method: 'GET' });
     if (edgeCache && fileId) {
       const cached = await edgeCache.match(cacheKey).catch(() => undefined);
       if (cached) return cached;
@@ -256,7 +256,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         await db
           .prepare('SELECT id,name,slug,parent_id,description,image,seo_title,seo_desc,seo_content,seo_keywords FROM categories WHERE visible=1 ORDER BY sort,id')
           .all<Row>()
-      ).results.map((c) => ({ ...c, image: normImg(c.image) }))
+      ).results.map((c) => ({ ...c, image: normImg(c.image, true) }))
     );
   }
 
@@ -1346,7 +1346,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     ]);
     const total = Number(cntRow?.c || 0);
     const totalPages = Math.max(1, Math.ceil(total / lim));
-    const items = r.results.map((x) => ({ ...x, image: normImg(x.image) }));
+    const items = r.results.map((x) => ({ ...x, image: normImg(x.image, true) }));
     const startIdx = items.length ? (pg - 1) * lim + 1 : 0;
     const endIdx = (pg - 1) * lim + items.length;
     return J({
@@ -1372,7 +1372,7 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       )
       .bind(...(pv ? [mm[1]] : [mm[1], now]))
       .first<Row>();
-    return r ? J({ ...r, image: normImg(r.image) }) : bad('Không tìm thấy bài viết', 404);
+    return r ? J({ ...r, image: normImg(r.image, true) }) : bad('Không tìm thấy bài viết', 404);
   }
 
   if (m === 'POST' && p === '/api/track') {

@@ -111,7 +111,7 @@ async function listPostsQuery(db: D1Database, q: URLSearchParams) {
       )
       .bind(...a, lim, (pg - 1) * lim)
       .all<Row>()
-  ).results.map((x) => ({ ...x, image: normImg(x.image) }));
+  ).results.map((x) => ({ ...x, image: normImg(x.image, true) }));
   return { items, total, page: pg, limit: lim };
 }
 

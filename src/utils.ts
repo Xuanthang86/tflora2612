@@ -499,16 +499,22 @@ export const normImg = (raw: any, keepRatio = false) => {
   v = v.slice(0, 500);
   const gdId = extractDriveFileId(v);
   if (gdId) return `/api/media/gdrive?id=${encodeURIComponent(gdId)}`;
+  if (/^https:\/\/(?:lh\d+\.googleusercontent\.com|[a-z0-9-]+\.bp\.blogspot\.com)\//i.test(v)) {
+    v = v.replace(/=(?:w|h|s)\d+(?:-[a-z0-9_]+)*$/i, (m) => (/-c(?:[=-]|$)/i.test(m) ? '=s600-c' : '=s0'));
+  }
   if (/^https:\/\/ik\.imagekit\.io\//.test(v)) {
     if (keepRatio) {
       v = v
         .replace(/\/tr:[^/]+(?=\/)/g, '')
         .replace(/\?tr=[^&]*(&|$)/, (_, tail) => (tail ? '?' : ''))
         .replace(/&tr=[^&]*/g, '');
-    } else if (/([?&]tr=)w-900,h-720,fo-auto,q-85(?=&|$)/.test(v)) {
-      v = v.replace(/([?&]tr=)w-900,h-720,fo-auto,q-85(?=&|$)/, '$1w-1200,h-960,fo-auto,q-92,e-sharpen');
+    } else if (/([?&]tr=)w-(?:900|1200),h-(?:720|960),fo-auto,q-(?:85|92)(?:,e-sharpen)?(?=&|$)/.test(v)) {
+      v = v.replace(
+        /([?&]tr=)w-(?:900|1200),h-(?:720|960),fo-auto,q-(?:85|92)(?:,e-sharpen)?(?=&|$)/,
+        '$1w-1600,q-95,e-sharpen'
+      );
     } else if (!/[?&]tr=/.test(v) && !/\/tr:/.test(v)) {
-      v += (v.includes('?') ? '&' : '?') + 'tr=w-1200,h-960,fo-auto,q-92,e-sharpen';
+      v += (v.includes('?') ? '&' : '?') + 'tr=w-1600,q-95,e-sharpen';
     }
   }
   return v;
@@ -1352,14 +1358,14 @@ export async function getHomePayload(db: D1Database, pv = false) {
 
   return {
     settings: Object.fromEntries(stRes.results.map((x) => [x.k, x.v])),
-    categories: catsRes.results.map((c) => ({ ...c, image: normImg(c.image) })),
+    categories: catsRes.results.map((c) => ({ ...c, image: normImg(c.image, true) })),
     banners: banRes.results.map((b) => ({ ...b, image: normImg(b.image, true) })),
     partners: parRes.results.map((p) => ({ ...p, logo: normImg(p.logo, true) })),
     active_promos: displayPs,
     applicable_promos: ps,
     best: rotatedBest,
-    posts: postsRes.results.map((p) => ({ ...p, image: normImg(p.image) })),
-    guide: guideRes.results.map((p) => ({ ...p, image: normImg(p.image) })),
+    posts: postsRes.results.map((p) => ({ ...p, image: normImg(p.image, true) })),
+    guide: guideRes.results.map((p) => ({ ...p, image: normImg(p.image, true) })),
     by_cat: byCat,
     prod_hints: hintsRes.results.map((x) => x.name).filter(Boolean),
     prod_links: hintsRes.results,

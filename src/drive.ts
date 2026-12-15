@@ -1,7 +1,7 @@
 import { s } from './utils';
 
 const DRIVE_ID_RE = /^[a-zA-Z0-9_-]{10,120}$/;
-const MAX_DRIVE_IMG_BYTES = 10 * 1024 * 1024;
+const MAX_DRIVE_IMG_BYTES = 12 * 1024 * 1024;
 
 export function extractDriveFileId(raw: unknown): string {
   const v = s(raw, 1000).trim();
@@ -134,13 +134,15 @@ export async function fetchGoogleDriveImageBytes(
   }
 
   const publicCandidates = [
-    `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w2048`,
-    `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w2048`,
     `https://drive.google.com/uc?export=view&id=${encodeURIComponent(fileId)}`,
+    `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=s0`,
     `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`,
+    `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}=w2400`,
+    `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w2400`,
   ];
 
   let lastStatus = 404;
+  let sawOversize = false;
   for (const url of publicCandidates) {
     try {
       let res = await fetchSafeDriveUrl(url);
@@ -162,11 +164,16 @@ export async function fetchGoogleDriveImageBytes(
 
       const lenHdr = Number(res.headers.get('content-length') || 0);
       if (lenHdr > MAX_DRIVE_IMG_BYTES) {
-        return { ok: false, status: 413, error: 'Ảnh Google Drive vượt quá 10MB.' };
+        sawOversize = true;
+        continue;
       }
 
       const buf = await res.arrayBuffer();
-      if (!buf.byteLength || buf.byteLength > MAX_DRIVE_IMG_BYTES) continue;
+      if (!buf.byteLength) continue;
+      if (buf.byteLength > MAX_DRIVE_IMG_BYTES) {
+        sawOversize = true;
+        continue;
+      }
       const bytes = new Uint8Array(buf);
       const mime = sniffImageMime(bytes, res.headers.get('content-type') || '');
       if (mime) {
@@ -198,6 +205,10 @@ export async function fetchGoogleDriveImageBytes(
         }
       }
     } catch {}
+  }
+
+  if (sawOversize) {
+    return { ok: false, status: 413, error: 'Ảnh Google Drive vượt quá giới hạn dung lượng 12MB.' };
   }
 
   return {

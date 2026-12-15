@@ -1144,7 +1144,7 @@ async function login(msg=''){
 }
 
 const extractDriveIdAdm=raw=>{const v=String(raw||'').trim();if(!v)return'';if(v.startsWith('/api/media/gdrive')){const m=/[?&]id=([a-zA-Z0-9_-]{10,})/.exec(v);return m?m[1]:''}const p=[/^https?:\/\/(?:drive|docs)\.google\.com\/file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,})/i,/^https?:\/\/(?:drive|docs)\.google\.com\/(?:open|uc|thumbnail|viewer)\b[^#]*[?&]id=([a-zA-Z0-9_-]{10,})/i,/^https?:\/\/drive\.usercontent\.google\.com\/download\b[^#]*[?&]id=([a-zA-Z0-9_-]{10,})/i,/^https?:\/\/lh\d+\.googleusercontent\.com\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,})/i];for(const rx of p){const m=rx.exec(v);if(m?.[1])return m[1]}return''};
-const normImgClient=(raw,keepRatio=false)=>{let v=String(raw||'').trim();if(!v)return'';if(v.startsWith('data:image/'))return v;if(/^http:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(v))v='https://'+v.slice(7);const gdId=extractDriveIdAdm(v);if(gdId)return'/api/media/gdrive?id='+encodeURIComponent(gdId);if(/^https:\/\/ik\.imagekit\.io\//.test(v)){if(keepRatio){v=v.replace(/\/tr:[^/]+(?=\/)/g,'').replace(/\?tr=[^&]*(&|$)/,(_,t)=>t?'?':'').replace(/&tr=[^&]*/g,'')}else if(/([?&]tr=)w-900,h-720,fo-auto,q-85(?=&|$)/.test(v)){v=v.replace(/([?&]tr=)w-900,h-720,fo-auto,q-85(?=&|$)/,'$1w-1200,h-960,fo-auto,q-92,e-sharpen')}else if(!/[?&]tr=/.test(v)&&!/\/tr:/.test(v)){v+=(v.includes('?')?'&':'?')+'tr=w-1200,h-960,fo-auto,q-92,e-sharpen'}}return v};
+const normImgClient=(raw,keepRatio=false)=>{let v=String(raw||'').trim();if(!v)return'';if(v.startsWith('data:image/'))return v;if(/^http:\/\/(?!localhost\b|127\.0\.0\.1\b)/i.test(v))v='https://'+v.slice(7);const gdId=extractDriveIdAdm(v);if(gdId)return'/api/media/gdrive?id='+encodeURIComponent(gdId);if(/^https:\/\/(?:lh\d+\.googleusercontent\.com|[a-z0-9-]+\.bp\.blogspot\.com)\//i.test(v))v=v.replace(/=(?:w|h|s)\d+(?:-[a-z0-9_]+)*$/i,m=>/-c(?:[=-]|$)/i.test(m)?'=s600-c':'=s0');if(/^https:\/\/ik\.imagekit\.io\//.test(v)){if(keepRatio){v=v.replace(/\/tr:[^/]+(?=\/)/g,'').replace(/\?tr=[^&]*(&|$)/,(_,t)=>t?'?':'').replace(/&tr=[^&]*/g,'')}else if(/([?&]tr=)w-(?:900|1200),h-(?:720|960),fo-auto,q-(?:85|92)(?:,e-sharpen)?(?=&|$)/.test(v)){v=v.replace(/([?&]tr=)w-(?:900|1200),h-(?:720|960),fo-auto,q-(?:85|92)(?:,e-sharpen)?(?=&|$)/,'$1w-1600,q-95,e-sharpen')}else if(!/[?&]tr=/.test(v)&&!/\/tr:/.test(v)){v+=(v.includes('?')?'&':'?')+'tr=w-1600,q-95,e-sharpen'}}return v};
 const imgTagAttrs=raw=>`data-orig-src="${esc(raw||'')}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window._tfImgErr&&window._tfImgErr(this)"`;
 window._tfImgErr=img=>{
   if(!img||img.dataset.tfDone==='1')return;
@@ -1155,9 +1155,10 @@ window._tfImgErr=img=>{
   const gdId=extractDriveIdAdm(orig)||extractDriveIdAdm(cur);
   if(gdId){
     const cands=[
-      `https://drive.google.com/thumbnail?id=${encodeURIComponent(gdId)}&sz=w2048`,
-      `https://lh3.googleusercontent.com/d/${encodeURIComponent(gdId)}=w2048`,
-      `https://drive.google.com/uc?export=view&id=${encodeURIComponent(gdId)}`
+      `https://drive.google.com/uc?export=view&id=${encodeURIComponent(gdId)}`,
+      `https://lh3.googleusercontent.com/d/${encodeURIComponent(gdId)}=s0`,
+      `https://lh3.googleusercontent.com/d/${encodeURIComponent(gdId)}=w2400`,
+      `https://drive.google.com/thumbnail?id=${encodeURIComponent(gdId)}&sz=w2400`
     ];
     if(step<cands.length){
       if(cur!==cands[step]){img.referrerPolicy='no-referrer';img.src=cands[step];return}
@@ -1287,7 +1288,7 @@ const cleanAdminParLogo=im=>{
         }
         const sw=probe.naturalWidth||probe.width,sh=probe.naturalHeight||probe.height;
         if(!sw||!sh){if(blobUrl)URL.revokeObjectURL(blobUrl);return ''}
-        const maxD=240,sc=Math.max(sw,sh)>maxD?maxD/Math.max(sw,sh):1;
+        const maxD=480,sc=Math.max(sw,sh)>maxD?maxD/Math.max(sw,sh):1;
         const w=Math.max(2,Math.round(sw*sc)),h=Math.max(2,Math.round(sh*sc));
         const c=document.createElement('canvas');c.width=w;c.height=h;
         const ctx=c.getContext('2d',{willReadFrequently:true});
@@ -1353,13 +1354,13 @@ const prepImageFile=(file,opts={})=>new Promise(resolve=>{
       if(srcRatio>targetRatio*1.12){cw=Math.round(sh*targetRatio);sx=Math.round((sw-cw)/2)}
       else if(srcRatio<targetRatio*0.88){ch=Math.round(sw/targetRatio);sy=Math.round((sh-ch)*0.32)}
     }
-    const maxW=opts.maxW||1400;
-    const minCrispW=opts.minCrispW||(opts.keepRatio?1280:1150);
+    const maxW=opts.maxW||1600;
+    const minCrispW=opts.minCrispW||(opts.keepRatio?1400:1280);
     const shouldSharpen=opts.sharpen!==false&&!opts.cleanBg;
     let scale=cw>maxW?maxW/cw:1;
     let wasUpscaled=false;
     if(shouldSharpen&&!opts.preserveSize&&cw<minCrispW&&cw>=180){
-      const upScale=Math.min(2.1,minCrispW/cw);
+      const upScale=Math.min(2.4,minCrispW/cw);
       if(upScale>1.08){scale=upScale;wasUpscaled=true}
     }
     const dw=Math.max(1,Math.round(cw*scale)),dh=Math.max(1,Math.round(ch*scale));
@@ -1401,7 +1402,7 @@ const prepImageFile=(file,opts={})=>new Promise(resolve=>{
     const wantAlpha=Boolean(hasAlpha||opts.preserveAlpha);
     const outMime=opts.mime||(wantAlpha?'image/png':'image/jpeg');
     const ext=outMime==='image/png'?'png':outMime==='image/webp'?'webp':'jpg';
-    const qVal=outMime==='image/png'?undefined:(opts.quality||0.92);
+    const qVal=outMime==='image/png'?undefined:(opts.quality||0.94);
     c.toBlob(blob=>{
       if(!blob)return resolve(file);
       const base=(file.name||'image').replace(/\.[^.]+$/,'').replace(/-tfl$/i,'');
@@ -1461,14 +1462,21 @@ const ikUpload=async(rawFile,opts={})=>{
     return await tryUp(f);
   }catch(err){
     if(err&&err.status===400&&/ImageKit|270KB/i.test(err.message)){
-      const keepAlpha=Boolean(opts.preserveAlpha||opts.cleanBg||f.type==='image/png');
-      const smaller=await prepImageFile(rawFile,{...opts,mime:keepAlpha?'image/webp':undefined,maxW:opts.keepRatio?920:760,quality:keepAlpha?0.82:0.7});
+      const smaller=await prepImageFile(rawFile,{...opts,mime:'image/webp',maxW:opts.keepRatio?1400:1280,quality:0.88});
       try{
         return await tryUp(smaller);
       }catch(err2){
         if(err2&&err2.status===400&&/ImageKit|270KB/i.test(err2.message)){
-          const tiny=await prepImageFile(rawFile,{...opts,mime:keepAlpha?'image/webp':undefined,maxW:opts.keepRatio?640:560,quality:keepAlpha?0.66:0.56});
-          return await tryUp(tiny);
+          const mid=await prepImageFile(rawFile,{...opts,mime:'image/webp',maxW:opts.keepRatio?1120:1000,quality:0.82});
+          try{
+            return await tryUp(mid);
+          }catch(err3){
+            if(err3&&err3.status===400&&/ImageKit|270KB/i.test(err3.message)){
+              const tiny=await prepImageFile(rawFile,{...opts,mime:'image/webp',maxW:opts.keepRatio?880:800,quality:0.74});
+              return await tryUp(tiny);
+            }
+            throw err3;
+          }
         }
         throw err2;
       }
@@ -1919,7 +1927,7 @@ async media(editId){
           const rawBlob=await resp.blob();
           const rawFile=new File([rawBlob],m.filename||'tflora.jpg',{type:rawBlob.type||'image/jpeg'});
           const isKr=['banner','partner_logo','brand_logo','cover','category'].includes(m.usage_type||'');
-          const enhanced=await prepImageFile(rawFile,{keepRatio:true,preserveAlpha:rawFile.type==='image/png',sharpen:true,sharpenStrength:0.46,maxW:isKr?2048:1500,minCrispW:1320,quality:0.93});
+          const enhanced=await prepImageFile(rawFile,{keepRatio:true,preserveAlpha:rawFile.type==='image/png',sharpen:true,sharpenStrength:0.46,maxW:isKr?2048:1600,minCrispW:1400,quality:0.94});
           if(!enhanced||enhanced===rawFile)throw new Error('Không thể xử lý làm nét định dạng ảnh này');
           sharpenedFile=enhanced;
           if(previewBlobUrl)URL.revokeObjectURL(previewBlobUrl);
@@ -2150,7 +2158,7 @@ async ban(editId){
     if(pv){pv.onload=onPrevLoad;if(pv.complete&&pv.src)onPrevLoad()}
     im.oninput=sync;
     if(pk)pk.onclick=()=>openMediaPicker({stack:isModal,usage:'banner',onSelect:url=>{im.value=normImgClient(url,true);sync();if(isModal)modalDirty=true;else formDirty=true;toast('Đã chọn ảnh banner từ thư viện!')}});
-    if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;if(bo)bo.textContent='Đang xử lý & tải ảnh banner...';try{const url=await ikUpload(f,{keepRatio:true,maxW:2056,quality:0.88,usage_type:'banner',alt:frm.querySelector('[name=title]')?.value?.trim()||cur.title||'Banner T Flora',reuseOnDuplicate:true});im.value=url;sync();if(isModal)modalDirty=true;else formDirty=true;if(bo)bo.textContent='';toast('Đã tải ảnh banner từ thiết bị!')}catch(x){if(bo)bo.textContent='';toast(x.message,'err')}};
+    if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;if(bo)bo.textContent='Đang xử lý & tải ảnh banner...';try{const url=await ikUpload(f,{keepRatio:true,maxW:2056,quality:0.93,usage_type:'banner',alt:frm.querySelector('[name=title]')?.value?.trim()||cur.title||'Banner T Flora',reuseOnDuplicate:true});im.value=url;sync();if(isModal)modalDirty=true;else formDirty=true;if(bo)bo.textContent='';toast('Đã tải ảnh banner từ thiết bị!')}catch(x){if(bo)bo.textContent='';toast(x.message,'err')}};
     frm.onsubmit=async e=>{e.preventDefault();const fd=new FormData(frm),o=Object.fromEntries(fd);o.image=normImgClient(o.image,true);o.active=fd.has('active');try{await call('/api/admin/x/banners'+(isModal?'/'+cur.id:''),isModal?'PUT':'POST',o);if(isModal){modalDirty=false;wrapEl.remove()}else resetDirty();await V.ban();toast(isModal?'Đã cập nhật banner thành công!':'Đã thêm banner mới thành công!')}catch(x){toast(x.message,'err')}};
   };
   const openBanEdit=b=>{
@@ -2210,7 +2218,7 @@ async par(editId){
     if(pv&&cur.logo)cleanAdminParLogo(pv);
     im.oninput=sync;
     if(pk)pk.onclick=()=>openMediaPicker({stack:isModal,onSelect:url=>{im.value=normImgClient(url,true);sync();if(isModal)modalDirty=true;else formDirty=true;toast('Đã chọn logo từ thư viện!')}});
-    if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;if(po)po.textContent='Đang xử lý nền & tải logo...';try{const url=await ikUpload(f,{keepRatio:true,preserveAlpha:true,cleanBg:cbClean?cbClean.checked:true,maxW:600,alt:frm.querySelector('[name=name]')?.value?.trim()||cur.name||'Logo đối tác T Flora',reuseOnDuplicate:true});im.value=url;sync();if(isModal)modalDirty=true;else formDirty=true;if(po)po.textContent='';toast('Đã xử lý & tải logo lên!')}catch(x){if(po)po.textContent='';toast(x.message,'err')}};
+    if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;if(po)po.textContent='Đang xử lý nền & tải logo...';try{const url=await ikUpload(f,{keepRatio:true,preserveAlpha:true,cleanBg:cbClean?cbClean.checked:true,maxW:800,alt:frm.querySelector('[name=name]')?.value?.trim()||cur.name||'Logo đối tác T Flora',reuseOnDuplicate:true});im.value=url;sync();if(isModal)modalDirty=true;else formDirty=true;if(po)po.textContent='';toast('Đã xử lý & tải logo lên!')}catch(x){if(po)po.textContent='';toast(x.message,'err')}};
     frm.onsubmit=async e=>{e.preventDefault();const fd=new FormData(frm),o=Object.fromEntries(fd);o.active=fd.has('active');if(o.link){const lv=String(o.link).trim();if(lv&&!/^https?:\/\//i.test(lv))o.link='https://'+lv.replace(/^\/+/,'')}try{await call('/api/admin/x/partners'+(isModal?'/'+cur.id:''),isModal?'PUT':'POST',o);if(isModal){modalDirty=false;wrapEl.remove()}else resetDirty();await V.par();toast(isModal?'Đã cập nhật đối tác!':'Đã thêm đối tác mới!')}catch(x){toast(x.message,'err')}};
   };
   const openParEdit=p=>{
@@ -4691,7 +4699,7 @@ async set(){
     let raw='';
     try{raw=await decodeQrFromSrc(blobUrl)}finally{URL.revokeObjectURL(blobUrl)}
     try{
-      const url=await ikUpload(f,{keepRatio:true,maxW:720,quality:0.9,usage_type:'general',alt:'Mã QR thanh toán '+(s.brand||'T Flora'),reuseOnDuplicate:true});
+      const url=await ikUpload(f,{keepRatio:true,maxW:1000,quality:0.94,usage_type:'general',alt:'Mã QR thanh toán '+(s.brand||'T Flora'),reuseOnDuplicate:true});
       if(qrUrlEl)qrUrlEl.value=url;
       if(qrPayEl)qrPayEl.value=raw;
       updateQrPreview(url,raw);
