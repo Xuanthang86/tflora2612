@@ -1518,8 +1518,7 @@ async home(tok){
     <div id="best"></div>
     <div id="secs"></div>
     <div id="pt"></div>
-    <div id="ps"></div>
-    <section id="home-seo" aria-label="Giới thiệu và câu hỏi thường gặp"></section>`;
+    <div id="ps"></div>`;
   let h=null;
   if(window.__TF_BOOT&&window.__TF_BOOT.home&&!isPv()){
     h=window.__TF_BOOT.home;
@@ -1740,21 +1739,6 @@ async home(tok){
   }else ptEl.innerHTML='';
   const pg=(t,r,u)=>r.items.length?`<div class="sec-head"><h2>${t}</h2><a class="sec-link" href="${u}">Xem tất cả →</a></div><div class="pgrid home-pgrid">${r.items.map(pcard).join('')}</div>`:'';
   psEl.innerHTML=pg('Bài viết mới',all,'/bai-viet'+pvQ())+pg('Kinh nghiệm chọn hoa',guide,'/bai-viet?cat=cach-chon-hoa'+pvQ('&'));
-  const hsEl=$('#home-seo');
-  if(hsEl){
-    const brand=S.brand||'T Flora';
-    const homeFaqs=[
-      ['Đặt kệ hoa khai trương và hoa sinh nhật đẹp tại T Flora giao nhanh bao lâu?','T Flora nhận thiết kế và giao hỏa tốc trong ngày theo đúng khung giờ Sáng, Trưa, Chiều, Tối bạn chọn, miễn phí giao nội thành cho đơn từ 900.000đ.'],
-      ['T Flora có chụp ảnh thành phẩm gửi duyệt trước khi giao không?','Có. Mọi đơn kệ hoa khai trương, bó hoa sinh nhật đẹp hay giỏ quà trái cây đều được T Flora chụp ảnh thực tế gửi khách duyệt trước khi giao.'],
-      ['Đặt hoa tại T Flora có được tặng kèm thiệp hoặc băng rôn không?','Tất cả đơn hàng tại T Flora đều được hỗ trợ thiệp chúc mừng hoặc băng rôn khai trương / chia buồn miễn phí theo lời nhắn của bạn.']
-    ];
-    hsEl.innerHTML=`<div class="home-seo-box">
-      <h2>${esc(brand)} – Đặt Kệ Hoa Khai Trương, Hoa Sinh Nhật Đẹp &amp; Giỏ Quà Giao Hỏa Tốc</h2>
-      <p class="home-seo-intro">${esc(brand)} tuyển chọn hoa tươi nhập mới mỗi ngày cho từng dịp quan trọng: từ <b>hoa sinh nhật đẹp</b>, <b>kệ hoa khai trương</b> hồng phát 2 tầng, <b>hoa tulip</b>, <b>chậu lan hồ điệp</b>, <b>hoa tốt nghiệp</b> đến <b>giỏ quà trái cây</b> nhập khẩu và <b>kệ hoa viếng</b> trang nghiêm. Mỗi sản phẩm đều có ảnh chụp thật duyệt mẫu trước khi giao đúng giờ hẹn.</p>
-      ${CATS.length?`<div class="home-seo-links" aria-label="Liên kết nhanh danh mục hoa">${CATS.map(c=>`<a href="${catHref(c)}">${esc(c.name)}</a>`).join('')}</div>`:''}
-      <div class="faq-list">${homeFaqs.map(([q,a],i)=>`<details class="faq-item"${i===0?' open':''}><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>
-    </div>`;
-  }
 },
 
 async products(q,tok,catSlug=''){
