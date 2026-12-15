@@ -78,12 +78,12 @@ header{position:sticky;top:0;z-index:30;background:var(--hdr);color:#fff;border-
 
 /* Single-line Marquee Ticker visible across all views */
 .ticker{overflow:hidden;white-space:nowrap;background:var(--stone);border:1px solid var(--line);border-radius:10px;margin-top:12px;padding:8px 0;color:var(--leaf-d);font-size:13.5px;font-weight:600}
-.ticker-track{display:inline-flex;align-items:center;width:max-content;animation:tflora-marquee 26s linear infinite}
+.ticker-track{display:flex;flex-wrap:nowrap;align-items:center;width:max-content;will-change:transform;animation:tflora-marquee 26s linear infinite}
 .ticker:hover .ticker-track{animation-play-state:paused}
-.ticker-group{display:inline-flex;align-items:center;gap:22px;padding-right:22px}
+.ticker-group{display:flex;flex-wrap:nowrap;align-items:center;gap:22px;padding-right:22px;flex-shrink:0}
 .ticker-item{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .ticker-sep{color:var(--rose);font-weight:700}
-@keyframes tflora-marquee{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+@keyframes tflora-marquee{0%{transform:translate3d(0,0,0)}100%{transform:translate3d(-50%,0,0)}}
 
 /* Typography & Buttons */
 h1,h2{font-family:'Playfair Display',Georgia,serif;color:var(--ink)}
@@ -163,10 +163,10 @@ h3{font-family:'Playfair Display',Georgia,serif;color:var(--ink)}
 .tools input,.tools select,.f input,.f select,.f textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface);min-width:0;font-size:14px}
 
 /* Partners Section - Horizontal Logo Marquee */
-.partners-box{background:var(--stone);border:1px solid var(--line);border-radius:16px;padding:16px 0;margin-top:10px;overflow:hidden}
-.partners-track{display:inline-flex;align-items:center;width:max-content;animation:tflora-marquee 24s linear infinite}
+.partners-box{background:var(--stone);border:1px solid var(--line);border-radius:16px;padding:16px 0;margin-top:10px;overflow:hidden;position:relative}
+.partners-track{display:flex;flex-wrap:nowrap;align-items:center;width:max-content;will-change:transform;animation:tflora-marquee 24s linear infinite}
 .partners-box:hover .partners-track{animation-play-state:paused}
-.partners-group{display:inline-flex;align-items:center;gap:14px;padding-right:14px}
+.partners-group{display:flex;flex-wrap:nowrap;align-items:center;gap:14px;padding-right:14px;flex-shrink:0}
 .partner-item{display:inline-flex;align-items:center;justify-content:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 16px;height:66px;min-width:190px;flex-shrink:0}
 .partner-item img{height:44px;width:auto;max-width:170px;object-fit:contain}
 
@@ -327,10 +327,7 @@ footer{margin-top:auto;background:var(--stone);border-top:1px solid var(--line);
   .quick .quick-toggle{width:42px;height:42px}
 }
 @media(prefers-reduced-motion:reduce){
-  .ticker-track,.partners-track{animation:none!important}
-  .partners-track{flex-wrap:wrap;width:100%;justify-content:center;padding:0 14px}
-  .partners-group:last-child{display:none}
-  *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
+  *:not(.ticker-track):not(.partners-track),*:not(.ticker-track):not(.partners-track)::before,*:not(.ticker-track):not(.partners-track)::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
 }
 </style>
 </head>
@@ -592,9 +589,9 @@ async home(tok){
   secsEl.innerHTML=CATS.map((c,i)=>cs[i].items.length?`<div class="sec-head"><h2>${esc(c.name)}</h2><a class="sec-link" href="/san-pham?cat=${c.id}${pvQ('&')}">Xem tất cả →</a></div>${grid(cs[i].items)}`:'').join('');
   bestEl.innerHTML=best.items.length?`<div class="sec-head"><h2>Sản phẩm bán chạy nhất</h2><a class="sec-link" href="/san-pham?sort=best${pvQ('&')}">Xem tất cả →</a></div>${grid(best.items)}`:'';
   if(pt.length){
-    const rep=pt.length<6?Math.ceil(8/pt.length):1;
+    const rep=pt.length<8?Math.ceil(10/pt.length):1;
     const oneSet=Array.from({length:rep},()=>pt).flat();
-    const renderItem=x=>{const inner=`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(x.logo)}" alt="${esc(x.name)}">`;return x.link?`<a class="partner-item" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${inner}</a>`:`<div class="partner-item">${inner}</div>`};
+    const renderItem=x=>{const inner=`<img referrerpolicy="no-referrer" src="${esc(x.logo)}" alt="${esc(x.name)}">`;return x.link?`<a class="partner-item" href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${inner}</a>`:`<div class="partner-item">${inner}</div>`};
     const grpHtml=`<div class="partners-group">${oneSet.map(renderItem).join('')}</div>`;
     ptEl.innerHTML=`<div class="sec-head"><h2>Đơn vị đồng hành cùng ${esc(S.brand||'T Flora')}</h2></div><div class="partners-box" aria-label="Logo các đơn vị đồng hành"><div class="partners-track">${grpHtml}${grpHtml}</div></div>`;
   }else ptEl.innerHTML='';
