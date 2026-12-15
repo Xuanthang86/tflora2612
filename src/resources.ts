@@ -6,8 +6,6 @@ import {
   cleanPostInput,
   cleanProduct,
   cleanTags,
-  deactivateExpiredPromotions,
-  ensureMediaRecords,
   handleMediaUpload,
   hydrateProduct,
   isConflictErr,
@@ -22,55 +20,43 @@ import {
   parseSpecs,
   PF,
   PO,
-  purgeExpiredTrashedProducts,
-  reindexPartnersSort,
-  reorderPartnersSort,
-  replaceMediaImageFile,
   s,
   slugify,
-  syncMissingProductImagesToMedia,
 } from './utils';
 
 async function listProductsQuery(db: D1Database, q: URLSearchParams, includeHidden: boolean) {
   const w: string[] = [];
   const a: unknown[] = [];
   const delMode = q.get('deleted');
-  if (delMode === '1' || delMode === 'only') w.push("COALESCE(TRIM(p.deleted_at),'')!=''");
-  else if (delMode !== 'all') w.push("COALESCE(TRIM(p.deleted_at),'')=''");
+  if (delMode === '1' || delMode === 'only') w.push("COALESCE(deleted_at,'')!=''");
+  else if (delMode !== 'all') w.push("COALESCE(deleted_at,'')=''");
 
-  if (!includeHidden) w.push('p.visible=1');
+  if (!includeHidden) w.push('visible=1');
   if (q.get('category_id') || q.get('cat')) {
-    w.push('p.category_id=?');
+    w.push('category_id=?');
     a.push(n(q.get('category_id') || q.get('cat')));
   }
   if (q.get('status') && ['selling', 'hidden', 'out_of_stock'].includes(q.get('status')!)) {
-    w.push('p.status=?');
+    w.push('status=?');
     a.push(q.get('status'));
   }
   if (q.get('price_mode') === 'fixed' || q.get('price_mode') === 'contact') {
-    w.push('p.price_mode=?');
+    w.push('price_mode=?');
     a.push(q.get('price_mode'));
   }
   if (q.get('q')) {
     const term = '%' + s(q.get('q'), 80) + '%';
-    w.push('(p.name LIKE ? OR p.code LIKE ? OR p.slug LIKE ?)');
+    w.push('(name LIKE ? OR code LIKE ? OR slug LIKE ?)');
     a.push(term, term, term);
   }
   const whereSql = w.length ? 'WHERE ' + w.join(' AND ') : '';
-  const totalRow = await db.prepare(`SELECT COUNT(*) c FROM products p ${whereSql}`).bind(...a).first<{ c: number }>();
+  const totalRow = await db.prepare(`SELECT COUNT(*) c FROM products ${whereSql}`).bind(...a).first<{ c: number }>();
   const total = totalRow?.c || 0;
   const pg = Math.max(1, n(q.get('page')) || 1);
   const lim = Math.min(100, Math.max(1, n(q.get('limit')) || 20));
-  const sortMode = s(q.get('sort'), 24);
-  const orderSql =
-    sortMode === 'category'
-      ? 'ORDER BY CASE WHEN c.id IS NULL THEN 1 ELSE 0 END ASC, COALESCE(c.sort, 999999) ASC, COALESCE(p.category_id, 999999) ASC, p.id DESC'
-      : 'ORDER BY p.id DESC';
   const rows = (
     await db
-      .prepare(
-        `SELECT p.*, COALESCE(c.name,'') category_name, COALESCE(c.sort,999999) category_sort FROM products p LEFT JOIN categories c ON c.id=p.category_id ${whereSql} ${orderSql} LIMIT ? OFFSET ?`
-      )
+      .prepare(`SELECT * FROM products ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`)
       .bind(...a, lim, (pg - 1) * lim)
       .all<Row>()
   ).results;
@@ -81,8 +67,8 @@ async function listPostsQuery(db: D1Database, q: URLSearchParams) {
   const w: string[] = [];
   const a: unknown[] = [];
   const delMode = q.get('deleted');
-  if (delMode === '1' || delMode === 'only') w.push("COALESCE(TRIM(deleted_at),'')!=''");
-  else if (delMode !== 'all') w.push("COALESCE(TRIM(deleted_at),'')=''");
+  if (delMode === '1' || delMode === 'only') w.push("COALESCE(deleted_at,'')!=''");
+  else if (delMode !== 'all') w.push("COALESCE(deleted_at,'')=''");
 
   if (q.get('status') === 'draft' || q.get('status') === 'published') {
     w.push('status=?');
@@ -112,56 +98,64 @@ async function listPostsQuery(db: D1Database, q: URLSearchParams) {
       )
       .bind(...a, lim, (pg - 1) * lim)
       .all<Row>()
-  ).results.map((x) => ({ ...x, image: normImg(x.image, true) }));
+  ).results;
   return { items, total, page: pg, limit: lim };
 }
 
 async function getOrdersSummary(db: D1Database) {
-  const [ordAgg, consultRow, topRes, byDayRes] = await Promise.all([
-    db
-      .prepare(
-        "SELECT COUNT(*) total_orders, COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) pending, COALESCE(SUM(CASE WHEN status='confirmed' THEN 1 ELSE 0 END),0) confirmed, COALESCE(SUM(CASE WHEN status='preparing' THEN 1 ELSE 0 END),0) preparing, COALESCE(SUM(CASE WHEN status='shipping' THEN 1 ELSE 0 END),0) shipping, COALESCE(SUM(CASE WHEN status='done' THEN 1 ELSE 0 END),0) done, COALESCE(SUM(CASE WHEN status='cancelled' THEN 1 ELSE 0 END),0) cancelled, COALESCE(SUM(CASE WHEN status='done' THEN total ELSE 0 END),0) revenue_done FROM orders"
-      )
-      .first<Row>(),
-    db.prepare("SELECT COUNT(*) c FROM consultations WHERE status='new'").first<{ c: number }>(),
-    db
+  const q = async (sql: string) => (await db.prepare(sql).first<{ c: number }>())?.c || 0;
+  const top = (
+    await db
       .prepare(
         "SELECT oi.product_id, oi.name, SUM(oi.qty) qty, SUM(oi.unit_price*oi.qty) revenue FROM order_items oi JOIN orders o ON o.code=oi.order_code WHERE o.status!='cancelled' GROUP BY oi.product_id, oi.name ORDER BY qty DESC LIMIT 10"
       )
-      .all<Row>(),
-    db
+      .all<Row>()
+  ).results;
+  const byDay = (
+    await db
       .prepare(
         "SELECT substr(created_at,1,10) day, COUNT(*) orders, COALESCE(SUM(CASE WHEN status='done' THEN total ELSE 0 END),0) revenue FROM orders GROUP BY substr(created_at,1,10) ORDER BY day DESC LIMIT 14"
       )
-      .all<Row>(),
-  ]);
+      .all<Row>()
+  ).results;
   return {
-    total_orders: Number(ordAgg?.total_orders || 0),
-    pending: Number(ordAgg?.pending || 0),
-    confirmed: Number(ordAgg?.confirmed || 0),
-    preparing: Number(ordAgg?.preparing || 0),
-    shipping: Number(ordAgg?.shipping || 0),
-    done: Number(ordAgg?.done || 0),
-    cancelled: Number(ordAgg?.cancelled || 0),
-    revenue_done: Number(ordAgg?.revenue_done || 0),
-    consultations_new: Number(consultRow?.c || 0),
-    top_products: topRes.results,
-    daily_trend: byDayRes.results,
+    total_orders: await q('SELECT COUNT(*) c FROM orders'),
+    pending: await q("SELECT COUNT(*) c FROM orders WHERE status='pending'"),
+    confirmed: await q("SELECT COUNT(*) c FROM orders WHERE status='confirmed'"),
+    preparing: await q("SELECT COUNT(*) c FROM orders WHERE status='preparing'"),
+    shipping: await q("SELECT COUNT(*) c FROM orders WHERE status='shipping'"),
+    done: await q("SELECT COUNT(*) c FROM orders WHERE status='done'"),
+    cancelled: await q("SELECT COUNT(*) c FROM orders WHERE status='cancelled'"),
+    revenue_done: await q("SELECT COALESCE(SUM(total),0) c FROM orders WHERE status='done'"),
+    consultations_new: await q("SELECT COUNT(*) c FROM consultations WHERE status='new'"),
+    top_products: top,
+    daily_trend: byDay,
   };
 }
 
 async function findMediaUsages(db: D1Database, url: string): Promise<string[]> {
   const base = url.split('?')[0];
   const like = `%${base}%`;
-  const checks = await Promise.all([
-    db.prepare('SELECT COUNT(*) c FROM products WHERE image=? OR image LIKE ?').bind(url, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'sản phẩm' : '')),
-    db.prepare('SELECT COUNT(*) c FROM product_images WHERE url=? OR url LIKE ?').bind(url, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'gallery sản phẩm' : '')),
-    db.prepare('SELECT COUNT(*) c FROM posts WHERE image=? OR image LIKE ? OR images LIKE ?').bind(url, like, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'bài viết' : '')),
-    db.prepare('SELECT COUNT(*) c FROM categories WHERE image=? OR image LIKE ?').bind(url, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'danh mục sản phẩm' : '')),
-    db.prepare('SELECT COUNT(*) c FROM banners WHERE image=? OR image LIKE ?').bind(url, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'banner' : '')),
-    db.prepare('SELECT COUNT(*) c FROM partners WHERE logo=? OR logo LIKE ?').bind(url, like).first<{ c: number }>().then((r) => ((r?.c || 0) > 0 ? 'đối tác' : '')),
-  ]);
-  return checks.filter(Boolean);
+  const usedIn: string[] = [];
+  const check = async (label: string, sql: string, ...args: unknown[]) => {
+    const r = await db.prepare(sql).bind(...args).first<{ c: number }>();
+    if ((r?.c || 0) > 0) usedIn.push(label);
+  };
+  await check('sản phẩm', "SELECT COUNT(*) c FROM products WHERE image=? OR image LIKE ?", url, like);
+  await check('gallery sản phẩm', "SELECT COUNT(*) c FROM product_images WHERE url=? OR url LIKE ?", url, like);
+  await check('bài viết', "SELECT COUNT(*) c FROM posts WHERE image=? OR image LIKE ? OR images LIKE ?", url, like, like);
+  await check('danh mục sản phẩm', "SELECT COUNT(*) c FROM categories WHERE image=? OR image LIKE ?", url, like);
+  await check('banner', "SELECT COUNT(*) c FROM banners WHERE image=? OR image LIKE ?", url, like);
+  await check('đối tác', "SELECT COUNT(*) c FROM partners WHERE logo=? OR logo LIKE ?", url, like);
+  await check(
+    'kế hoạch AI Marketing',
+    "SELECT COUNT(*) c FROM marketing_items WHERE image_url=? OR image_url LIKE ? OR gallery_json LIKE ? OR payload_json LIKE ?",
+    url,
+    like,
+    like,
+    like
+  );
+  return usedIn;
 }
 
 export async function handleResourceRoutes(
@@ -204,10 +198,6 @@ export async function handleResourceRoutes(
   if (sub === '/products') {
     if (m === 'GET') {
       await requirePerm('products.read', 'products:read');
-      const purged = await purgeExpiredTrashedProducts(db).catch(() => 0);
-      if (purged > 0 && !isAi) {
-        await record('product.trash_auto_purge', `auto_30d=${purged}`).catch(() => {});
-      }
       const hasPagingOrFilter =
         u.searchParams.has('page') ||
         u.searchParams.has('paginated') ||
@@ -217,24 +207,29 @@ export async function handleResourceRoutes(
         u.searchParams.has('cat') ||
         u.searchParams.has('status') ||
         u.searchParams.has('price_mode') ||
-        u.searchParams.has('deleted') ||
-        u.searchParams.has('sort');
+        u.searchParams.has('deleted');
       if (!isAi && !hasPagingOrFilter) {
-        return J(
-          (
-            await db
-              .prepare(
-                "SELECT p.*, COALESCE(c.name,'') category_name, COALESCE(c.sort,999999) category_sort FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE COALESCE(TRIM(p.deleted_at),'')='' ORDER BY CASE WHEN c.id IS NULL THEN 1 ELSE 0 END ASC, COALESCE(c.sort,999999) ASC, COALESCE(p.category_id,999999) ASC, p.id DESC"
-              )
-              .all<Row>()
-          ).results.map(hydrateProduct)
-        );
+        return J((await db.prepare("SELECT * FROM products WHERE COALESCE(deleted_at,'')='' ORDER BY id DESC").all<Row>()).results.map(hydrateProduct));
       }
       return J(await listProductsQuery(db, u.searchParams, true));
     }
     if (m === 'POST') {
       await requirePerm('products.create', 'products:write');
       const raw = await body(req);
+      if (isAi) {
+        if (raw.price_mode === 'fixed' || Number(raw.price || 0) > 0 || Number(raw.sale_price || 0) > 0) {
+          return bad('AI Token không được tự đặt hoặc xác nhận giá bán cố định. Hãy để price_mode="contact" và gửi qua kế hoạch AI Marketing để chủ shop duyệt.', 403);
+        }
+        if (raw.visible === true || raw.visible === 1 || raw.status === 'selling') {
+          return bad('AI Token không được tự xuất bản sản phẩm công khai khi chưa có chủ cửa hàng xác minh thông số. Hãy tạo bản nháp (visible=false) hoặc tạo qua kế hoạch AI Marketing.', 403);
+        }
+        raw.price_mode = 'contact';
+        raw.price = 0;
+        raw.sale_price = 0;
+        raw.visible = 0;
+        raw.status = 'hidden';
+        raw.stock_qty = 0;
+      }
       const o = cleanProduct(raw);
       if (o.category_id) {
         const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(o.category_id).first();
@@ -265,145 +260,10 @@ export async function handleResourceRoutes(
           )
         );
       }
-      if (mergedImgs.length) {
-        await ensureMediaRecords(
-          db,
-          mergedImgs.map((u2) => ({
-            url: u2,
-            alt: o.name,
-            category_id: o.category_id,
-            usage_type: 'product',
-            is_owner_photo: 1,
-          })),
-          actorLabel
-        ).catch(() => 0);
-      }
       await record('product.create', o.code);
       const created = await db.prepare('SELECT * FROM products WHERE id=?').bind(id).first<Row>();
       return J({ ok: true, id, product: hydrateProduct(created || { id, ...o }) }, 201);
     }
-  }
-
-  if (sub === '/products/bulk-delete' && m === 'POST') {
-    await requirePerm('products.delete', 'products:delete');
-    const b = await body(req);
-    const isAll = Boolean(b.all);
-    const isHard = Boolean(b.hard);
-
-    if (isAll) {
-      if (b.confirm_all !== true) {
-        return bad('Thao tác xóa toàn bộ sản phẩm yêu cầu xác nhận đầy đủ', 400);
-      }
-      const scope = s(b.scope, 20) || (isHard ? 'trash' : 'active');
-      if (isHard) {
-        const whereSql = scope === 'all' ? '' : scope === 'active' ? "WHERE COALESCE(TRIM(deleted_at),'')=''" : "WHERE COALESCE(TRIM(deleted_at),'')!=''";
-        const targetRows = (await db.prepare(`SELECT id FROM products ${whereSql}`).all<{ id: number }>()).results;
-        const targetIds = targetRows.map((r) => Number(r.id)).filter((id) => id > 0);
-        if (!targetIds.length) return J({ ok: true, count: 0, skipped_with_orders: 0 });
-
-        const refRows = (await db.prepare('SELECT DISTINCT product_id FROM order_items WHERE product_id IS NOT NULL').all<{ product_id: number }>()).results;
-        const refSet = new Set(refRows.map((r) => Number(r.product_id)));
-        const deletable = targetIds.filter((id) => !refSet.has(id));
-        const skipped = targetIds.length - deletable.length;
-
-        let deletedCount = 0;
-        for (let i = 0; i < deletable.length; i += 80) {
-          const chunk = deletable.slice(i, i + 80);
-          const ph = chunk.map(() => '?').join(',');
-          await db.prepare(`DELETE FROM product_images WHERE product_id IN (${ph})`).bind(...chunk).run().catch(() => {});
-          const res = await db
-            .prepare(`DELETE FROM products WHERE id IN (${ph})`)
-            .bind(...chunk)
-            .run();
-          deletedCount += Number(res.meta?.changes || 0);
-        }
-        await record('product.bulk_hard_delete', `all=1,scope=${scope},deleted=${deletedCount},skipped=${skipped}`);
-        return J({ ok: true, count: deletedCount, skipped_with_orders: skipped });
-      }
-
-      const res = await db
-        .prepare("UPDATE products SET deleted_at=?, visible=0, status='hidden' WHERE COALESCE(TRIM(deleted_at),'')=''")
-        .bind(nowVN())
-        .run();
-      const count = Number(res.meta?.changes || 0);
-      await record('product.bulk_soft_delete', `all=1,count=${count}`);
-      return J({ ok: true, count, skipped_with_orders: 0 });
-    }
-
-    const ids = Array.isArray(b.ids)
-      ? [...new Set(b.ids.map((x: unknown) => n(x)).filter((x: number) => x > 0))].slice(0, 500)
-      : [];
-    if (!ids.length) return bad('Chưa chọn sản phẩm nào');
-
-    if (isHard) {
-      let deletedCount = 0;
-      let skipped = 0;
-      for (let i = 0; i < ids.length; i += 80) {
-        const chunk = ids.slice(i, i + 80);
-        const refRows = (
-          await db
-            .prepare(`SELECT DISTINCT product_id FROM order_items WHERE product_id IN (${chunk.map(() => '?').join(',')})`)
-            .bind(...chunk)
-            .all<{ product_id: number }>()
-        ).results;
-        const refSet = new Set(refRows.map((r) => Number(r.product_id)));
-        const deletable = chunk.filter((id) => !refSet.has(id));
-        skipped += chunk.length - deletable.length;
-        if (deletable.length) {
-          const ph = deletable.map(() => '?').join(',');
-          await db.prepare(`DELETE FROM product_images WHERE product_id IN (${ph})`).bind(...deletable).run().catch(() => {});
-          const res = await db
-            .prepare(`DELETE FROM products WHERE id IN (${ph})`)
-            .bind(...deletable)
-            .run();
-          deletedCount += Number(res.meta?.changes || 0);
-        }
-      }
-      await record('product.bulk_hard_delete', `ids=${ids.length},deleted=${deletedCount},skipped=${skipped}`);
-      return J({ ok: true, count: deletedCount, skipped_with_orders: skipped });
-    }
-
-    const stamp = nowVN();
-    let count = 0;
-    for (let i = 0; i < ids.length; i += 80) {
-      const chunk = ids.slice(i, i + 80);
-      const res = await db
-        .prepare(`UPDATE products SET deleted_at=?, visible=0, status='hidden' WHERE id IN (${chunk.map(() => '?').join(',')}) AND COALESCE(TRIM(deleted_at),'')=''`)
-        .bind(stamp, ...chunk)
-        .run();
-      count += Number(res.meta?.changes || 0);
-    }
-    await record('product.bulk_soft_delete', `ids=${ids.length},count=${count}`);
-    return J({ ok: true, count, skipped_with_orders: 0 });
-  }
-
-  if (sub === '/products/bulk-restore' && m === 'POST') {
-    await requirePerm('products.delete', 'products:delete');
-    const b = await body(req);
-    if (b.all) {
-      if (b.confirm_all !== true) return bad('Thao tác khôi phục toàn bộ yêu cầu xác nhận đầy đủ', 400);
-      const res = await db
-        .prepare("UPDATE products SET deleted_at='', visible=1, status='selling' WHERE COALESCE(TRIM(deleted_at),'')!=''")
-        .run();
-      const count = Number(res.meta?.changes || 0);
-      await record('product.bulk_restore', `all=1,count=${count}`);
-      return J({ ok: true, count });
-    }
-    const ids = Array.isArray(b.ids)
-      ? [...new Set(b.ids.map((x: unknown) => n(x)).filter((x: number) => x > 0))].slice(0, 500)
-      : [];
-    if (!ids.length) return bad('Chưa chọn sản phẩm nào');
-    let count = 0;
-    for (let i = 0; i < ids.length; i += 80) {
-      const chunk = ids.slice(i, i + 80);
-      const res = await db
-        .prepare(`UPDATE products SET deleted_at='', visible=1, status='selling' WHERE id IN (${chunk.map(() => '?').join(',')}) AND COALESCE(TRIM(deleted_at),'')!=''`)
-        .bind(...chunk)
-        .run();
-      count += Number(res.meta?.changes || 0);
-    }
-    await record('product.bulk_restore', `ids=${ids.length},count=${count}`);
-    return J({ ok: true, count });
   }
 
   if ((mm = /^\/products\/(\d+)$/.exec(sub))) {
@@ -420,6 +280,19 @@ export async function handleResourceRoutes(
       const cur = await db.prepare('SELECT * FROM products WHERE id=?').bind(id).first<Row>();
       if (!cur) return bad('Không tìm thấy sản phẩm', 404);
       const raw = await body(req);
+      if (isAi) {
+        const tryingFixed = raw.price_mode === 'fixed' && cur.price_mode !== 'fixed';
+        const changingPrice =
+          (raw.price !== undefined && n(raw.price) !== Number(cur.price || 0)) ||
+          (raw.sale_price !== undefined && n(raw.sale_price) !== Number(cur.sale_price || 0));
+        const publishingFromHidden = !cur.visible && (raw.visible === true || raw.visible === 1 || raw.status === 'selling');
+        if (tryingFixed || changingPrice) {
+          return bad('AI Token không được phép tự đặt hoặc thay đổi giá bán sản phẩm.', 403);
+        }
+        if (publishingFromHidden) {
+          return bad('AI Token không được tự bật hiển thị sản phẩm công khai khi chưa có quản trị viên xác minh.', 403);
+        }
+      }
 
       let merged = raw;
       if (m === 'PATCH') {
@@ -457,13 +330,6 @@ export async function handleResourceRoutes(
         if (isConflictErr(e)) return bad('Mã hoặc slug sản phẩm đã tồn tại', 409);
         throw e;
       }
-      if (o.image) {
-        await ensureMediaRecords(
-          db,
-          [{ url: o.image, alt: o.name, category_id: o.category_id, usage_type: 'product', is_owner_photo: 1 }],
-          actorLabel
-        ).catch(() => 0);
-      }
       await record('product.update', String(id));
       const updated = await db.prepare('SELECT * FROM products WHERE id=?').bind(id).first<Row>();
       return J({ ok: true, product: hydrateProduct(updated || { id, ...o }) });
@@ -500,7 +366,7 @@ export async function handleResourceRoutes(
   // =========================================================================
   if ((mm = /^\/products\/(\d+)\/images$/.exec(sub))) {
     const id = +mm[1];
-    const prod = await db.prepare('SELECT id,name,category_id,image FROM products WHERE id=?').bind(id).first<Row>();
+    const prod = await db.prepare('SELECT id,image FROM products WHERE id=?').bind(id).first<Row>();
     if (!prod) return bad('Không tìm thấy sản phẩm', 404);
 
     if (m === 'GET') {
@@ -521,29 +387,13 @@ export async function handleResourceRoutes(
       if (!url || !isImgUrl(url)) return bad('Ảnh phải là đường dẫn https, /assets/ hoặc tải từ thiết bị');
       const mx = await db.prepare('SELECT COALESCE(MAX(sort),0)+1 c FROM product_images WHERE product_id=?').bind(id).first<{ c: number }>();
       const sortVal = b.sort !== undefined ? n(b.sort) : mx?.c || 1;
-      const altVal = s(b.alt, 200);
-      const capVal = s(b.caption, 300);
       const res = await db
         .prepare('INSERT INTO product_images(product_id,url,sort,alt,caption) VALUES(?,?,?,?,?)')
-        .bind(id, url, sortVal, altVal, capVal)
+        .bind(id, url, sortVal, s(b.alt, 200), s(b.caption, 300))
         .run();
       if (b.is_cover || !prod.image) {
         await db.prepare('UPDATE products SET image=? WHERE id=?').bind(url, id).run();
       }
-      await ensureMediaRecords(
-        db,
-        [
-          {
-            url,
-            alt: altVal || s(prod.name, 200),
-            caption: capVal,
-            category_id: prod.category_id ? Number(prod.category_id) : null,
-            usage_type: 'product',
-            is_owner_photo: 1,
-          },
-        ],
-        actorLabel
-      ).catch(() => 0);
       await record('image.add', `${id}:${res.meta?.last_row_id || ''}`);
       return J({ ok: true, id: res.meta?.last_row_id, url, is_cover: !!(b.is_cover || !prod.image) }, 201);
     }
@@ -576,18 +426,6 @@ export async function handleResourceRoutes(
           );
           const cover = list.find((x) => x.is_cover) || list[0];
           await db.prepare('UPDATE products SET image=? WHERE id=?').bind(cover.url, id).run();
-          await ensureMediaRecords(
-            db,
-            list.map((x) => ({
-              url: x.url,
-              alt: x.alt || s(prod.name, 200),
-              caption: x.caption,
-              category_id: prod.category_id ? Number(prod.category_id) : null,
-              usage_type: 'product',
-              is_owner_photo: 1,
-            })),
-            actorLabel
-          ).catch(() => 0);
         } else {
           await db.prepare("UPDATE products SET image='' WHERE id=?").bind(id).run();
         }
@@ -657,24 +495,10 @@ export async function handleResourceRoutes(
       const nextCap = b.caption !== undefined ? s(b.caption, 300) : im.caption || '';
       await db.prepare('UPDATE product_images SET url=?, alt=?, caption=?, sort=? WHERE id=?').bind(nextUrl, nextAlt, nextCap, nextSort, im.id).run();
       if (b.url) {
-        const prod = await db.prepare('SELECT name,category_id,image FROM products WHERE id=?').bind(im.product_id).first<Row>();
+        const prod = await db.prepare('SELECT image FROM products WHERE id=?').bind(im.product_id).first<Row>();
         if (prod && (prod.image === im.url || b.is_cover)) {
           await db.prepare('UPDATE products SET image=? WHERE id=?').bind(nextUrl, im.product_id).run();
         }
-        await ensureMediaRecords(
-          db,
-          [
-            {
-              url: nextUrl,
-              alt: nextAlt || s(prod?.name, 200),
-              caption: nextCap,
-              category_id: prod?.category_id ? Number(prod.category_id) : null,
-              usage_type: 'product',
-              is_owner_photo: 1,
-            },
-          ],
-          actorLabel
-        ).catch(() => 0);
       }
       await record('image.update', String(im.id));
       const updated = await db.prepare('SELECT * FROM product_images WHERE id=?').bind(im.id).first<Row>();
@@ -687,14 +511,13 @@ export async function handleResourceRoutes(
   // =========================================================================
   if (sub === '/media' && m === 'GET') {
     await requirePerm('media.read', 'media:read');
-    await syncMissingProductImagesToMedia(db, actorLabel).catch(() => 0);
     const q = s(u.searchParams.get('q'), 80);
     const tag = s(u.searchParams.get('tag'), 50);
     const catId = n(u.searchParams.get('category_id'));
     const usageType = s(u.searchParams.get('usage_type'), 20);
     const ownerOnly = u.searchParams.get('owner_only') === '1';
     const pg = Math.max(1, n(u.searchParams.get('page')) || 1);
-    const lim = Math.min(500, Math.max(1, n(u.searchParams.get('limit')) || 40));
+    const lim = Math.min(100, Math.max(1, n(u.searchParams.get('limit')) || 40));
 
     const w: string[] = [];
     const args: unknown[] = [];
@@ -737,17 +560,6 @@ export async function handleResourceRoutes(
     const uploaded = await handleMediaUpload(req, env, actorLabel);
     await record('media.upload', `${uploaded.filename} (${uploaded.storage})`);
     return J(uploaded, 201);
-  }
-
-  if ((mm = /^\/media\/(\d+)\/replace-image$/.exec(sub)) && m === 'POST') {
-    await requirePerm('media.update', 'media:write');
-    await requirePerm('media.upload', 'media:write');
-    const id = +mm[1];
-    const row = await db.prepare('SELECT m.*, c.name category_name FROM media m LEFT JOIN categories c ON c.id=m.category_id WHERE m.id=?').bind(id).first<Row>();
-    if (!row) return bad('Không tìm thấy tệp ảnh', 404);
-    const updated = await replaceMediaImageFile(req, env, row);
-    await record('media.sharpen_replace', `${id}:${updated?.filename || ''}`);
-    return J({ ok: true, media: updated });
   }
 
   if ((mm = /^\/media\/(\d+)$/.exec(sub))) {
@@ -827,8 +639,8 @@ export async function handleResourceRoutes(
             .prepare(
               "SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id=c.id AND COALESCE(p.deleted_at,'')='') product_count FROM categories c ORDER BY c.sort, c.id"
             )
-            .all<Row>()
-        ).results.map((c) => ({ ...c, image: normImg(c.image, true) }))
+            .all()
+        ).results
       );
     }
     if (m === 'POST') {
@@ -848,20 +660,8 @@ export async function handleResourceRoutes(
       if (dup) return bad('Slug danh mục đã tồn tại', 409);
       try {
         const res = await db
-          .prepare('INSERT INTO categories(name,slug,parent_id,description,image,sort,visible,seo_title,seo_desc,seo_content,seo_keywords) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-          .bind(
-            nm,
-            sl,
-            pid,
-            s(b.description, 500),
-            img,
-            n(b.sort),
-            b.visible === undefined || b.visible ? 1 : 0,
-            s(b.seo_title, 120),
-            s(b.seo_desc, 300),
-            s(b.seo_content, 12000),
-            s(b.seo_keywords, 500)
-          )
+          .prepare('INSERT INTO categories(name,slug,parent_id,description,image,sort,visible,seo_title,seo_desc) VALUES(?,?,?,?,?,?,?,?,?)')
+          .bind(nm, sl, pid, s(b.description, 500), img, n(b.sort), b.visible === undefined || b.visible ? 1 : 0, s(b.seo_title, 120), s(b.seo_desc, 300))
           .run();
         const newId = Number(res.meta?.last_row_id || 0);
         await record('category.create', sl);
@@ -884,7 +684,7 @@ export async function handleResourceRoutes(
         )
         .bind(id)
         .first<Row>();
-      return row ? J({ ...row, image: normImg(row.image, true) }) : bad('Không tìm thấy danh mục', 404);
+      return row ? J(row) : bad('Không tìm thấy danh mục', 404);
     }
     if (m === 'PUT' || m === 'PATCH') {
       await requirePerm('categories.write', 'categories:write');
@@ -906,7 +706,7 @@ export async function handleResourceRoutes(
       if (dup) return bad('Slug danh mục đã tồn tại', 409);
       try {
         await db
-          .prepare('UPDATE categories SET name=?,slug=?,parent_id=?,description=?,image=?,sort=?,visible=?,seo_title=?,seo_desc=?,seo_content=?,seo_keywords=? WHERE id=?')
+          .prepare('UPDATE categories SET name=?,slug=?,parent_id=?,description=?,image=?,sort=?,visible=?,seo_title=?,seo_desc=? WHERE id=?')
           .bind(
             nm,
             sl,
@@ -917,8 +717,6 @@ export async function handleResourceRoutes(
             b.visible !== undefined ? (b.visible ? 1 : 0) : cur.visible,
             b.seo_title !== undefined ? s(b.seo_title, 120) : cur.seo_title || '',
             b.seo_desc !== undefined ? s(b.seo_desc, 300) : cur.seo_desc || '',
-            b.seo_content !== undefined ? s(b.seo_content, 12000) : cur.seo_content || '',
-            b.seo_keywords !== undefined ? s(b.seo_keywords, 500) : cur.seo_keywords || '',
             id
           )
           .run();
@@ -951,12 +749,9 @@ export async function handleResourceRoutes(
     const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(id).first();
     if (!cat) return bad('Không tìm thấy danh mục', 404);
     const b = await body(req);
-    const ids = Array.isArray(b.product_ids) ? Array.from(new Set(b.product_ids.map((x) => n(x)).filter(Boolean))).slice(0, 1000) : [];
+    const ids = Array.isArray(b.product_ids) ? b.product_ids.map((x) => n(x)).filter(Boolean).slice(0, 200) : [];
     if (!ids.length) return bad('Cần cung cấp danh sách product_ids');
-    for (let i = 0; i < ids.length; i += 100) {
-      const chunk = ids.slice(i, i + 100);
-      await db.batch(chunk.map((pid) => db.prepare('UPDATE products SET category_id=? WHERE id=?').bind(id, pid)));
-    }
+    await db.batch(ids.map((pid) => db.prepare('UPDATE products SET category_id=? WHERE id=?').bind(id, pid)));
     await record('category.assign_products', `${id}:${ids.length}`);
     return J({ ok: true, assigned: ids.length });
   }
@@ -1111,8 +906,7 @@ export async function handleResourceRoutes(
       const raw = await body(req);
       const merged = m === 'PATCH' ? { ...cur, ...raw } : raw;
       const stayingPublished = cur.status === 'published' && merged.status === 'published';
-      const fallbackPubDate = String(cur.published_at || cur.created_at || '');
-      const o = cleanPostInput(merged, stayingPublished ? true : canPublish, fallbackPubDate);
+      const o = cleanPostInput(merged, stayingPublished ? true : canPublish);
       if (cur.status !== 'published' && o.status === 'published' && !canPublish) {
         return bad('Bạn không có quyền xuất bản bài viết', 403);
       }
@@ -1241,7 +1035,6 @@ export async function handleResourceRoutes(
   if (sub === '/partners') {
     if (m === 'GET') {
       await requirePerm('partners.read', 'partners:read');
-      await reindexPartnersSort(db);
       return J((await db.prepare('SELECT * FROM partners ORDER BY sort, id').all()).results);
     }
     if (m === 'POST') {
@@ -1256,40 +1049,10 @@ export async function handleResourceRoutes(
         .bind(name, logo, s(b.link, 300), n(b.sort), b.active === undefined || b.active ? 1 : 0)
         .run();
       const newId = Number(res.meta?.last_row_id || 0);
-      if (newId > 0) await reorderPartnersSort(db, newId, n(b.sort));
       await record('partner.create', name);
       const created = await db.prepare('SELECT * FROM partners WHERE id=?').bind(newId).first<Row>();
       return J({ ok: true, id: newId, partner: created }, 201);
     }
-  }
-
-  if (sub === '/partners/bulk-delete' && m === 'POST') {
-    await requirePerm('partners.write', 'partners:write');
-    const b = await body(req);
-    if (b.all) {
-      if (b.confirm_all !== true) return bad('Thao tác xóa toàn bộ đối tác yêu cầu xác nhận đầy đủ', 400);
-      const res = await db.prepare('DELETE FROM partners').run();
-      const count = Number(res.meta?.changes || 0);
-      await record('partner.bulk_delete', `all=1,count=${count}`);
-      return J({ ok: true, count });
-    }
-    const ids = Array.isArray(b.ids)
-      ? [...new Set(b.ids.map((x: unknown) => n(x)).filter((x: number) => x > 0))].slice(0, 500)
-      : [];
-    if (!ids.length) return bad('Chưa chọn đối tác nào');
-    if (b.confirm !== true) return bad('Thao tác xóa nhiều đối tác yêu cầu xác nhận', 400);
-    let count = 0;
-    for (let i = 0; i < ids.length; i += 80) {
-      const chunk = ids.slice(i, i + 80);
-      const res = await db
-        .prepare(`DELETE FROM partners WHERE id IN (${chunk.map(() => '?').join(',')})`)
-        .bind(...chunk)
-        .run();
-      count += Number(res.meta?.changes || 0);
-    }
-    await reindexPartnersSort(db);
-    await record('partner.bulk_delete', `ids=${ids.length},count=${count}`);
-    return J({ ok: true, count });
   }
 
   if ((mm = /^\/partners\/(\d+)$/.exec(sub))) {
@@ -1319,8 +1082,6 @@ export async function handleResourceRoutes(
           id
         )
         .run();
-      if (b.sort !== undefined) await reorderPartnersSort(db, id, n(b.sort));
-      else await reindexPartnersSort(db);
       await record('partner.update', String(id));
       const updated = await db.prepare('SELECT * FROM partners WHERE id=?').bind(id).first<Row>();
       return J({ ok: true, partner: updated });
@@ -1330,7 +1091,6 @@ export async function handleResourceRoutes(
       const cur = await db.prepare('SELECT id FROM partners WHERE id=?').bind(id).first();
       if (!cur) return bad('Không tìm thấy đối tác', 404);
       await db.prepare('DELETE FROM partners WHERE id=?').bind(id).run();
-      await reindexPartnersSort(db);
       await record('partner.delete', String(id));
       return J({ ok: true });
     }
@@ -1342,36 +1102,23 @@ export async function handleResourceRoutes(
   if (sub === '/promotions') {
     if (m === 'GET') {
       await requirePerm('promotions.read', 'promotions:read');
-      await deactivateExpiredPromotions(db);
       return J((await db.prepare('SELECT * FROM promotions ORDER BY id DESC').all()).results);
     }
     if (m === 'POST') {
       await requirePerm('promotions.write', 'promotions:write');
       const b = await body(req);
+      const pc = n(b.percent);
       const nm = s(b.name, 100);
-      const dtype = b.discount_type === 'amount' || (!b.percent && n(b.discount_amount) > 0) ? 'amount' : 'percent';
-      const pc = dtype === 'percent' ? n(b.percent) : 0;
-      const amt = dtype === 'amount' ? n(b.discount_amount) : 0;
-      if (!nm) return bad('Cần nhập tên chương trình khuyến mãi');
-      if (dtype === 'percent' && (pc < 1 || pc > 90)) return bad('Cần nhập mức giảm từ 1 đến 90%');
-      if (dtype === 'amount' && amt < 1000) return bad('Cần nhập số tiền giảm từ 1.000đ trở lên');
-      const starts = s(b.starts, 25).replace('T', ' ').slice(0, 16);
-      const ends = s(b.ends, 25).replace('T', ' ').slice(0, 16);
-      if (starts && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(starts)) return bad('Thời gian bắt đầu không hợp lệ');
-      if (ends && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(ends)) return bad('Thời gian kết thúc không hợp lệ');
-      const sCmp = starts.length === 10 ? starts + ' 00:00' : starts;
-      const eCmp = ends.length === 10 ? ends + ' 23:59' : ends;
-      if (starts && ends && eCmp < sCmp) return bad('Thời gian kết thúc phải sau thời gian bắt đầu');
+      if (!nm || pc < 1 || pc > 90) return bad('Cần nhập tên và mức giảm từ 1 đến 90%');
+      if (b.starts && b.ends && b.ends < b.starts) return bad('Ngày kết thúc phải sau ngày bắt đầu');
       const cid = n(b.category_id) || null;
       if (cid) {
         const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(cid).first();
         if (!cat) return bad('Danh mục áp dụng khuyến mãi không tồn tại', 400);
       }
-      const isExp = Boolean(eCmp && eCmp < nowVN());
-      const active = isExp ? 0 : (b.active === undefined || b.active ? 1 : 0);
       const res = await db
-        .prepare('INSERT INTO promotions(name,discount_type,percent,discount_amount,category_id,starts,ends,active) VALUES(?,?,?,?,?,?,?,?)')
-        .bind(nm, dtype, pc, amt, cid, starts, ends, active)
+        .prepare('INSERT INTO promotions(name,percent,category_id,starts,ends,active) VALUES(?,?,?,?,?,?)')
+        .bind(nm, pc, cid, s(b.starts, 10), s(b.ends, 10), b.active === undefined || b.active ? 1 : 0)
         .run();
       const newId = Number(res.meta?.last_row_id || 0);
       await record('promo.create', nm);
@@ -1384,7 +1131,6 @@ export async function handleResourceRoutes(
     const id = +mm[1];
     if (m === 'GET') {
       await requirePerm('promotions.read', 'promotions:read');
-      await deactivateExpiredPromotions(db);
       const row = await db.prepare('SELECT * FROM promotions WHERE id=?').bind(id).first<Row>();
       return row ? J(row) : bad('Không tìm thấy khuyến mãi', 404);
     }
@@ -1394,39 +1140,16 @@ export async function handleResourceRoutes(
       if (!cur) return bad('Không tìm thấy khuyến mãi', 404);
       const b = await body(req);
       const nm = b.name !== undefined ? s(b.name, 100) : String(cur.name);
-      const dtype =
-        b.discount_type !== undefined
-          ? b.discount_type === 'amount'
-            ? 'amount'
-            : 'percent'
-          : String(cur.discount_type || 'percent') === 'amount'
-            ? 'amount'
-            : 'percent';
-      const pc = dtype === 'percent' ? (b.percent !== undefined ? n(b.percent) : Number(cur.percent || 0)) : 0;
-      const amt = dtype === 'amount' ? (b.discount_amount !== undefined ? n(b.discount_amount) : Number(cur.discount_amount || 0)) : 0;
-      if (!nm) return bad('Cần nhập tên chương trình khuyến mãi');
-      if (dtype === 'percent' && (pc < 1 || pc > 90)) return bad('Cần nhập mức giảm từ 1 đến 90%');
-      if (dtype === 'amount' && amt < 1000) return bad('Cần nhập số tiền giảm từ 1.000đ trở lên');
-      const starts = b.starts !== undefined ? s(b.starts, 25).replace('T', ' ').slice(0, 16) : String(cur.starts || '');
-      const ends = b.ends !== undefined ? s(b.ends, 25).replace('T', ' ').slice(0, 16) : String(cur.ends || '');
-      if (starts && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(starts)) return bad('Thời gian bắt đầu không hợp lệ');
-      if (ends && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(ends)) return bad('Thời gian kết thúc không hợp lệ');
-      const sCmp = starts.length === 10 ? starts + ' 00:00' : starts;
-      const eCmp = ends.length === 10 ? ends + ' 23:59' : ends;
-      if (starts && ends && eCmp < sCmp) return bad('Thời gian kết thúc phải sau thời gian bắt đầu');
+      const pc = b.percent !== undefined ? n(b.percent) : Number(cur.percent);
+      if (!nm || pc < 1 || pc > 90) return bad('Cần nhập tên và mức giảm từ 1 đến 90%');
+      const starts = b.starts !== undefined ? s(b.starts, 10) : String(cur.starts || '');
+      const ends = b.ends !== undefined ? s(b.ends, 10) : String(cur.ends || '');
+      if (starts && ends && ends < starts) return bad('Ngày kết thúc phải sau ngày bắt đầu');
       const cid = b.category_id !== undefined ? n(b.category_id) || null : cur.category_id;
-      if (cid) {
-        const cat = await db.prepare('SELECT id FROM categories WHERE id=?').bind(cid).first();
-        if (!cat) return bad('Danh mục áp dụng khuyến mãi không tồn tại', 400);
-      }
-      const isExp = Boolean(eCmp && eCmp < nowVN());
-      if (isExp && b.active !== undefined && Boolean(b.active)) {
-        return bad('Chương trình khuyến mãi đã hết hạn, vui lòng gia hạn thời gian kết thúc trước khi bật lại.', 400);
-      }
-      const active = isExp ? 0 : (b.active !== undefined ? (b.active ? 1 : 0) : cur.active);
+      const active = b.active !== undefined ? (b.active ? 1 : 0) : cur.active;
       await db
-        .prepare('UPDATE promotions SET name=?,discount_type=?,percent=?,discount_amount=?,category_id=?,starts=?,ends=?,active=? WHERE id=?')
-        .bind(nm, dtype, pc, amt, cid, starts, ends, active, id)
+        .prepare('UPDATE promotions SET name=?,percent=?,category_id=?,starts=?,ends=?,active=? WHERE id=?')
+        .bind(nm, pc, cid, starts, ends, active, id)
         .run();
       await record('promo.update', String(id));
       const updated = await db.prepare('SELECT * FROM promotions WHERE id=?').bind(id).first<Row>();
@@ -1457,11 +1180,6 @@ export async function handleResourceRoutes(
       'address',
       'hours',
       'bank',
-      'bank_code',
-      'bank_account',
-      'bank_owner',
-      'bank_qr',
-      'bank_qr_payload',
       'ship_fee',
       'payments',
       'perks',
@@ -1480,15 +1198,8 @@ export async function handleResourceRoutes(
       const b = await body(req);
       const updates = ALLOWED_KEYS.filter((k) => k in b);
       if (!updates.length) return bad('Không có trường cấu hình hợp lệ để cập nhật');
-      if ('bank_qr' in b) {
-        const qrVal = normImg(b.bank_qr, true);
-        if (!isImgUrl(qrVal)) return bad('Ảnh mã QR thanh toán không hợp lệ');
-      }
       await db.batch(
-        updates.map((k) => {
-          const val = k === 'bank_qr' ? normImg(b[k], true) : s(b[k], 1000);
-          return db.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, val);
-        })
+        updates.map((k) => db.prepare('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, s(b[k], 1000)))
       );
       await record('settings.update', updates.join(','));
       const r = await db.prepare('SELECT k,v FROM settings').all<Row>();

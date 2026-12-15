@@ -15,8 +15,6 @@
     "typescript": "^5.5.0"
   },
   "dependencies": {
-    "@google/genai": "^3.6.1",
-    "jsqr": "^1.4.0",
-    "qrcode-generator": "^2.0.4"
+    "@google/genai": "^3.6.1"
   }
 }

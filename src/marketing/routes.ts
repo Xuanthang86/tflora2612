@@ -1,4 +1,3 @@
-import { extractDriveFileId, fetchGoogleDriveImageBytes } from '../drive';
 import { hasPerm } from '../rbac';
 import type { AuthCtx, D1Database, Env, Row } from '../types';
 import {
@@ -8,7 +7,6 @@ import {
   cleanPostInput,
   cleanProduct,
   cleanTags,
-  ensureMediaRecords,
   isConflictErr,
   isImgUrl,
   J,
@@ -19,163 +17,59 @@ import {
   nowVN,
   PF,
   PO,
-  purgeExpiredTrashedProducts,
-  rnd,
   s,
   slugify,
 } from '../utils';
-import { generateWeekly22PlanWithGemini, normalizeGeminiBaseUrl, verifyGeminiConnection } from './ai-provider';
+import { generateWeekly22PlanWithGemini } from './ai-provider';
 import {
-  checkDriveFolderAccess,
-  exportDocumentToGoogleDrive,
-  getEffectiveGoogleConfig,
-  getGoogleAccessToken,
-  getGoogleStatusSummary,
-  listDriveFolders,
-  readMarketingConfigMap,
-  setMarketingConfigValues,
-  verifyGoogleConnections,
-} from './google';
-import { previewGoogleSheetCatalog, syncGoogleSheetCatalog } from './google-sheets';
-import {
+  addDaysToDate,
+  areRequiredSpecGroupsVerified,
   buildManual22Skeleton,
-  DEFAULT_GEMINI_MODEL,
+  evaluatePublishReadiness,
   getIsoWeekInfo,
   hydrateMarketingItem,
-  isIncompleteMarketingTitle,
-  isMarketingMediaEligible,
-  isProductReadyToPublish,
   ITEM_TYPES,
-  loadMarketingMediaPool,
   logMarketing,
   normalizeMonthKey,
-  normalizeMarketingScope,
+  normalizeProvenance,
   normalizeWeekKey,
   parseJsonArr,
   parseJsonObj,
+  parseSpecVerification,
   recomputePlanStatus,
-  resolveGeminiModel,
   summarizeItems,
 } from './helpers';
-import {
-  buildMonthlyMarketingReport,
-  formatMonthlyReportForExport,
-  formatWeeklyPlanForExport,
-  normalizeMonthlyReportRow,
-} from './reports';
+import { buildMonthlyMarketingReport } from './reports';
 import {
   getSocialConfigStatus,
-  hasDisallowedAdsFields,
+  parseScheduledUnix,
   publishFanpagePost,
   syncFanpagePostStatus,
-  verifyMetaConnection,
+  verifyMetaPageToken,
 } from './social';
 
-export const MAX_PUBLISH_RETRIES = 3;
-
-function computeNextRetryAt(retryCount: number): string {
-  const mins = retryCount <= 1 ? 5 : retryCount === 2 ? 20 : 60;
-  const d = new Date(Date.now() + 7 * 3600000 + mins * 60_000);
+function vnTimeMinusMinutes(mins: number): string {
+  const d = new Date(Date.now() + 7 * 3600000 - mins * 60000);
   return d.toISOString().slice(0, 16).replace('T', ' ');
 }
 
-async function verifyImageReachable(
-  env: Env,
-  imgUrl: string,
-  siteOrigin: string
-): Promise<{ ok: boolean; permanent?: boolean; transient?: boolean; error?: string }> {
-  if (!imgUrl) return { ok: true };
-  if (imgUrl.startsWith('data:image/')) return { ok: true };
-  const normUrl = normImg(imgUrl);
-
-  // Fail closed for assets already registered as site banners, partner logos,
-  // or protected media roles. This also protects previously-created drafts.
+async function acquireCronLock(db: D1Database, lockKey: string, owner: string, ttlMs = 240_000): Promise<boolean> {
+  const nowMs = Date.now();
+  await db.prepare('DELETE FROM marketing_locks WHERE lock_key=? AND expires_at < ?').bind(lockKey, nowMs).run();
   try {
-    const [banner, partner, media] = await Promise.all([
-      env.DB.prepare('SELECT 1 AS found FROM banners WHERE image IN (?,?) LIMIT 1').bind(imgUrl, normUrl).first<Row>(),
-      env.DB.prepare('SELECT 1 AS found FROM partners WHERE logo IN (?,?) LIMIT 1').bind(imgUrl, normUrl).first<Row>(),
-      env.DB.prepare('SELECT url,filename,alt,caption,tags,keywords,usage_type,is_owner_photo FROM media WHERE url IN (?,?) LIMIT 1').bind(imgUrl, normUrl).first<Row>(),
-    ]);
-    if (banner) return { ok: false, permanent: true, error: 'Ảnh đang được sử dụng làm banner website; không được dùng cho sản phẩm/bài đăng Marketing.' };
-    if (partner) return { ok: false, permanent: true, error: 'Ảnh đang được sử dụng làm logo đối tác; không được dùng cho sản phẩm/bài đăng Marketing.' };
-    if (media && !isMarketingMediaEligible(media)) return { ok: false, permanent: true, error: 'Ảnh thuộc nhóm Banner/Logo/Ảnh bìa hoặc không được đánh dấu là ảnh cửa hàng hợp lệ. Hãy thay bằng ảnh sản phẩm thực tế trong Thư viện.' };
+    await db
+      .prepare('INSERT INTO marketing_locks(lock_key,owner,acquired_at,expires_at) VALUES(?,?,?,?)')
+      .bind(lockKey, owner, nowVN(), nowMs + ttlMs)
+      .run();
+    return true;
   } catch (err) {
-    return { ok: false, transient: true, error: 'Không kiểm tra được quyền sử dụng ảnh trong thư viện: ' + (err instanceof Error ? err.message : String(err)) };
+    if (isConflictErr(err)) return false;
+    throw err;
   }
-  const driveFileId = extractDriveFileId(normUrl || imgUrl);
-  if (driveFileId) {
-    try {
-      let fetched = await fetchGoogleDriveImageBytes(driveFileId);
-      if (!fetched.ok) {
-        try {
-          const cfg = await getEffectiveGoogleConfig(env);
-          const tok = await getGoogleAccessToken(env, cfg, 'drive');
-          if (tok.ok && tok.access_token) {
-            fetched = await fetchGoogleDriveImageBytes(driveFileId, tok.access_token);
-          }
-        } catch {}
-      }
-      if (fetched.ok) return { ok: true };
-      const status = fetched.status || 400;
-      const perm = status === 400 || status === 401 || status === 403 || status === 404 || status === 415;
-      return {
-        ok: false,
-        permanent: perm,
-        transient: !perm,
-        error: fetched.error || `Không tải được ảnh Google Drive (${driveFileId}). Hãy kiểm tra quyền chia sẻ công khai.`,
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        transient: true,
-        error: `Lỗi kiểm tra ảnh Google Drive (${driveFileId}): ${err instanceof Error ? err.message : String(err)}`,
-      };
-    }
-  }
-  if (imgUrl.startsWith('/assets/')) {
-    try {
-      const target = siteOrigin.replace(/\/+$/, '') + imgUrl;
-      const res = await env.ASSETS.fetch(new Request(target));
-      const ct = (res.headers.get('content-type') || '').toLowerCase();
-      if (!res.ok || (ct && !ct.startsWith('image/'))) {
-        return { ok: false, permanent: true, error: `Ảnh nội bộ ${imgUrl} không tồn tại hoặc không phải tệp ảnh (${res.status} ${ct}).` };
-      }
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, transient: true, error: `Lỗi đọc ảnh nội bộ ${imgUrl}: ${err instanceof Error ? err.message : String(err)}` };
-    }
-  }
-  if (/^https:\/\//i.test(imgUrl)) {
-    try {
-      let res = await fetch(imgUrl, { method: 'HEAD', signal: AbortSignal.timeout(4000) });
-      if (res.status === 405 || res.status === 501) {
-        res = await fetch(imgUrl, {
-          method: 'GET',
-          headers: { Range: 'bytes=0-0' },
-          signal: AbortSignal.timeout(4000),
-        });
-      }
-      const ct = (res.headers.get('content-type') || '').toLowerCase();
-      if ((res.ok || res.status === 206) && (!ct || !ct.startsWith('text/html'))) return { ok: true };
-      if (ct && ct.startsWith('text/html')) {
-        return { ok: false, permanent: true, error: `URL ảnh trả về trang HTML thay vì tệp ảnh: ${imgUrl}` };
-      }
-      const perm = res.status === 404 || res.status === 410 || res.status === 403;
-      return {
-        ok: false,
-        permanent: perm,
-        transient: !perm,
-        error: `URL ảnh không truy cập được (HTTP ${res.status}): ${imgUrl}`,
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        transient: true,
-        error: `Không kiểm tra được URL ảnh (${imgUrl}): ${err instanceof Error ? err.message : String(err)}`,
-      };
-    }
-  }
-  return { ok: false, permanent: true, error: 'Định dạng URL ảnh không hợp lệ.' };
+}
+
+async function releaseCronLock(db: D1Database, lockKey: string, owner: string) {
+  await db.prepare('DELETE FROM marketing_locks WHERE lock_key=? AND owner=?').bind(lockKey, owner).run().catch(() => {});
 }
 
 async function insertMarketingItemsBatch(
@@ -189,39 +83,33 @@ async function insertMarketingItemsBatch(
   const statements = items.map((it, idx) => {
     const order = Number(it.item_order || idx + 1);
     const type = ITEM_TYPES.includes(it.item_type) ? it.item_type : 'post';
-    const title = s(it.title, 200) || `Mục Marketing ${order}`;
+    const title = s(it.title, 200) || `Mục Marketing #${order}`;
     const slug = type === 'fanpage' ? '' : slugify(s(it.slug) || title);
     const img = normImg(it.image_url);
     const galJson = typeof it.gallery_json === 'string' ? it.gallery_json : cleanImgArr(it.gallery_urls || it.gallery || (img ? [img] : []));
     const payloadStr = typeof it.payload_json === 'string' ? it.payload_json : JSON.stringify(it.payload || {});
-    let payloadObj: Row = {};
-    try { payloadObj = JSON.parse(payloadStr || '{}') as Row; } catch { payloadObj = {}; }
     const idemp = `${planId}:${weekKey || 'manual'}:${type}:${order}`;
     const isProd = type === 'product';
-    const sourcePrice = n(payloadObj.source_price);
-    const sourceSalePrice = n(payloadObj.source_sale_price);
-    const sourceTab = String(payloadObj.source_tab || '').trim().toLowerCase();
-    const isOrchidContact = sourceTab === 'hoa lan' && sourcePrice === 0 && sourceSalePrice === 0;
-    const validSourcePrice = isOrchidContact
-      ? true
-      : sourcePrice > 0 && (!sourceSalePrice || sourceSalePrice < sourcePrice);
-    const sheetApproved = isProd && payloadObj.source_sheet_approved === true && validSourcePrice &&
-      !!img && !!(it.category_id ? n(it.category_id) : 0);
-    // Only validated owner-approved Sheet rows may enter the weekly approval flow.
-    const safeSpecsVerified = isProd ? (sheetApproved ? 1 : 0) : it.specs_verified ? 1 : 0;
-    const safePriceMode = sheetApproved ? (isOrchidContact ? 'contact' : 'fixed') : 'contact';
-    const safePrice = sheetApproved && !isOrchidContact ? sourcePrice : 0;
-    const safePriceApproved = sheetApproved ? 1 : 0;
+    // Priority 1: Products inside new plans always begin unconfirmed ('contact', price_approved=0, specs_verified=0)
+    const provenance = isProd ? normalizeProvenance(it.provenance || 'ai_suggested') : normalizeProvenance(it.provenance || 'store_provided');
+    const safePriceMode = isProd ? 'contact' : it.price_mode === 'fixed' && n(it.proposed_price) > 0 ? 'fixed' : 'contact';
+    const safeSpecsVerified = isProd ? 0 : it.specs_verified ? 1 : 0;
+    const specVerJson = isProd
+      ? JSON.stringify({ flower_or_fruit: false, size_color: false, stock: false })
+      : typeof it.spec_verification_json === 'string'
+        ? it.spec_verification_json
+        : '{}';
 
     return db
       .prepare(
         `INSERT INTO marketing_items(
           plan_id,week_key,item_order,item_type,title,slug,category_id,post_category_id,
           proposed_price,price_mode,price_approved,specs_verified,verified_notes,
+          provenance,spec_verification_json,
           primary_keyword,secondary_keywords,seo_title,seo_desc,
           image_url,gallery_json,payload_json,status,revision_no,approved_revision,
           scheduled_at,idempotency_key,updated_by
-        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0,?,?,?)`
+        ) VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?,?,?,1,0,?,?,?)`
       )
       .bind(
         planId,
@@ -232,11 +120,12 @@ async function insertMarketingItemsBatch(
         slug,
         it.category_id ? n(it.category_id) : null,
         it.post_category_id ? n(it.post_category_id) : null,
-        safePrice,
+        n(it.proposed_price),
         safePriceMode,
-        safePriceApproved,
         safeSpecsVerified,
         s(it.verified_notes, 500),
+        provenance,
+        specVerJson,
         s(it.primary_keyword, 120),
         s(it.secondary_keywords, 300),
         s(it.seo_title, 120),
@@ -275,120 +164,68 @@ async function resolveUniquePostSlug(db: D1Database, baseSlug: string): Promise<
   return `${slug.slice(0, 80)}-${Date.now().toString().slice(-6)}`;
 }
 
-async function markItemFailed(
-  db: D1Database,
-  planId: number,
-  item: Row,
-  actorLabel: string,
-  action: string,
-  errCode: string,
-  errMsg: string,
-  transient = false
-) {
-  const nextRetryCount = Number(item.retry_count || 0) + 1;
-  const nextRetryAt = transient && nextRetryCount < MAX_PUBLISH_RETRIES ? computeNextRetryAt(nextRetryCount) : '';
-  const now = nowVN();
-  await db
-    .prepare(
-      "UPDATE marketing_items SET status='failed', error_code=?, error_message=?, retry_count=?, next_retry_at=?, last_attempt_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
-    )
-    .bind(s(errCode, 60), s(errMsg, 800), nextRetryCount, nextRetryAt, now, item.id)
-    .run();
-  await logMarketing(db, planId, Number(item.id), actorLabel, action, 'error', `[${errCode}] ${errMsg}`);
-}
-
 export async function publishApprovedItem(
   env: Env,
-  item: Row,
+  itemInput: Row,
   plan: Row,
   siteOrigin: string,
-  actorLabel: string,
-  forceRetry = false,
-  opts: {
-    publishNow?: boolean;
-    verifiedImageCache?: Map<string, Promise<{ ok: boolean; permanent?: boolean; transient?: boolean; error?: string }>>;
-  } = {}
-): Promise<{ ok: boolean; status: string; target_id?: number; external_url?: string; error?: string; error_code?: string }> {
+  actorLabel: string
+): Promise<{ ok: boolean; status: string; target_id?: number; external_url?: string; non_retryable?: boolean; error?: string }> {
   const db = env.DB;
+  const lockToken = `${actorLabel}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+  const now = nowVN();
+  const staleAt = vnTimeMinusMinutes(10);
 
-  if (!plan || Number(plan.approved_version || 0) <= 0) {
-    return { ok: false, status: item.status, error_code: 'PLAN_UNAPPROVED', error: 'Kế hoạch chưa được quản trị viên duyệt.' };
-  }
-  if (Number(item.approved_revision || 0) <= 0 || Number(item.approved_revision || 0) !== Number(item.revision_no || 1)) {
-    return { ok: false, status: item.status, error_code: 'REAPPROVAL_REQUIRED', error: 'Nội dung mục này vừa chỉnh sửa và chưa được duyệt lại.' };
+  // Re-fetch latest item row & enforce backend publish blockers BEFORE taking action
+  const item = (await db.prepare('SELECT * FROM marketing_items WHERE id=?').bind(itemInput.id).first<Row>()) || itemInput;
+
+  if (item.status === 'published' || item.status === 'scheduled') {
+    return { ok: true, status: item.status, target_id: Number(item.target_id || 0), external_url: item.external_url || '' };
   }
   if (!['approved', 'failed'].includes(String(item.status))) {
-    if (item.status === 'published' || item.status === 'scheduled') {
-      return { ok: true, status: item.status, target_id: Number(item.target_id || 0), external_url: item.external_url || '' };
-    }
-    return { ok: false, status: item.status, error_code: 'NOT_APPROVED', error: 'Mục này chưa ở trạng thái đã duyệt (approved).' };
-  }
-  if (item.status === 'failed' && !forceRetry && Number(item.retry_count || 0) >= MAX_PUBLISH_RETRIES) {
-    return {
-      ok: false,
-      status: 'failed',
-      error_code: 'MAX_RETRIES_EXCEEDED',
-      error: `Đã vượt quá giới hạn ${MAX_PUBLISH_RETRIES} lần thử tự động. Vui lòng kiểm tra lỗi rồi bấm Thử lại thủ công.`,
-    };
+    return { ok: false, status: item.status, non_retryable: true, error: 'Mục này chưa ở trạng thái đã duyệt (approved).' };
   }
 
-  // Product specs + price safety check
-  const prodGate = isProductReadyToPublish(item);
-  if (!prodGate.ok) {
-    return {
-      ok: false,
-      status: item.status,
-      error_code: item.specs_verified ? 'PRICE_UNAPPROVED' : 'SPECS_UNVERIFIED',
-      error: prodGate.error,
-    };
+  const readiness = evaluatePublishReadiness(item, plan);
+  if (!readiness.publishable) {
+    const reason = readiness.blockers.join(' ');
+    await db
+      .prepare('UPDATE marketing_items SET error_message=?, non_retryable=1, updated_at=CURRENT_TIMESTAMP WHERE id=?')
+      .bind(s(reason, 800), item.id)
+      .run();
+    return { ok: false, status: item.status, non_retryable: true, error: reason };
+  }
+
+  // Atomic claim to eliminate race conditions / duplicate external posts
+  const claim = await db
+    .prepare(
+      "UPDATE marketing_items SET processing_lock=?, processing_at=? WHERE id=? AND status IN ('approved','failed') AND (COALESCE(processing_lock,'')='' OR COALESCE(processing_at,'')<=?)"
+    )
+    .bind(lockToken, now, item.id, staleAt)
+    .run();
+
+  if (!claim.meta?.changes) {
+    const latest = await db.prepare('SELECT status,target_id,external_url FROM marketing_items WHERE id=?').bind(item.id).first<Row>();
+    if (latest && (latest.status === 'published' || latest.status === 'scheduled')) {
+      return { ok: true, status: latest.status, target_id: Number(latest.target_id || 0), external_url: latest.external_url || '' };
+    }
+    return { ok: false, status: latest?.status || item.status, error: 'Mục này đang được xử lý ở một tiến trình khác.' };
   }
 
   const payload = parseJsonObj(item.payload_json);
   const gallery = parseJsonArr(item.gallery_json);
   const mainImg = normImg(item.image_url) || gallery[0] || '';
-  const now = nowVN();
-
-  // Ads policy guard
-  if (hasDisallowedAdsFields(payload)) {
-    await markItemFailed(db, Number(plan.id), item, actorLabel, 'item.publish_guard', 'ADS_DISABLED', 'Chặn tham số quảng cáo trả phí (Ads/Boost).', false);
-    return { ok: false, status: 'failed', error_code: 'ADS_DISABLED', error: 'Chặn tham số quảng cáo trả phí (Ads/Boost).' };
-  }
-
-  // Pre-publish image reachability verification (cached per batch)
-  if (mainImg) {
-    let imgCheckPromise = opts.verifiedImageCache?.get(mainImg);
-    if (!imgCheckPromise) {
-      imgCheckPromise = verifyImageReachable(env, mainImg, siteOrigin);
-      opts.verifiedImageCache?.set(mainImg, imgCheckPromise);
-    }
-    const imgCheck = await imgCheckPromise;
-    if (!imgCheck.ok) {
-      await markItemFailed(
-        db,
-        Number(plan.id),
-        item,
-        actorLabel,
-        'item.image_check',
-        imgCheck.permanent ? 'IMAGE_NOT_FOUND' : 'IMAGE_UNREACHABLE',
-        imgCheck.error || 'Ảnh không truy cập được',
-        !!imgCheck.transient
-      );
-      return { ok: false, status: 'failed', error_code: imgCheck.permanent ? 'IMAGE_NOT_FOUND' : 'IMAGE_UNREACHABLE', error: imgCheck.error };
-    }
-  }
 
   try {
     if (item.item_type === 'product') {
       if (Number(item.target_id || 0) > 0) {
-        const existingProd = await db.prepare('SELECT id,slug FROM products WHERE id=?').bind(item.target_id).first<Row>();
-        if (existingProd) {
-          const extUrl = `/p/${existingProd.slug}`;
-          await db
-            .prepare("UPDATE marketing_items SET status='published', external_url=?, published_at=COALESCE(NULLIF(published_at,''),?), error_code='', error_message='', next_retry_at='', updated_at=CURRENT_TIMESTAMP WHERE id=?")
-            .bind(extUrl, now, item.id)
-            .run();
-          return { ok: true, status: 'published', target_id: Number(existingProd.id), external_url: extUrl };
-        }
+        await db
+          .prepare(
+            "UPDATE marketing_items SET status='published', published_at=COALESCE(NULLIF(published_at,''),?), error_message='', non_retryable=0, updated_at=CURRENT_TIMESTAMP WHERE id=?"
+          )
+          .bind(now, item.id)
+          .run();
+        return { ok: true, status: 'published', target_id: Number(item.target_id) };
       }
 
       const { code, slug } = await resolveUniqueProductSlugCode(
@@ -396,26 +233,20 @@ export async function publishApprovedItem(
         String(payload.code_hint || `MK${item.id}`),
         String(item.slug || item.title)
       );
-      const catId = n(item.category_id);
-      const matchedCategory = catId ? await db.prepare('SELECT id FROM categories WHERE id=? AND visible=1').bind(catId).first<{id:number}>() : null;
-      if (!matchedCategory) {
-        await markItemFailed(db, Number(plan.id), item, actorLabel, 'item.category_check', 'CATEGORY_UNMAPPED', 'Không tìm thấy danh mục website khớp chính xác với sản phẩm; vui lòng chọn lại danh mục trước khi xuất bản.', false);
-        return { ok: false, status: 'failed', error_code: 'CATEGORY_UNMAPPED', error: 'Danh mục sản phẩm chưa được ánh xạ chính xác.' };
+      let catId = item.category_id ? Number(item.category_id) : null;
+      if (catId) {
+        const catExists = await db.prepare('SELECT id FROM categories WHERE id=?').bind(catId).first<{ id: number }>();
+        if (!catExists) catId = null;
       }
-      const stockQty = n(payload.stock_qty);
-      const originalPrice = n(item.proposed_price);
-      const salePrice = n(payload.source_sale_price);
-      const fromSheet = payload.source_sheet_approved === true;
-      const sourceTab = String(payload.source_tab || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
-      const isOrchidContact = item.price_mode === 'contact' && fromSheet &&
-        sourceTab === 'hoa lan' && originalPrice === 0 && salePrice === 0;
-      const isHumanManualContact = !fromSheet && item.price_mode === 'contact' && Number(item.price_approved || 0) === 1 && Number(item.approved_revision || 0) > 0;
-      const isFixedOk = item.price_mode === 'fixed' && Number(item.price_approved || 0) === 1 && originalPrice > 0 && (!salePrice || salePrice < originalPrice);
-      if (!isOrchidContact && !isHumanManualContact && !isFixedOk) {
-        await markItemFailed(db, Number(plan.id), item, actorLabel, 'item.price_check', 'SHEET_PRICE_INVALID', 'Giá gốc/giá giảm sản phẩm chưa hợp lệ hoặc chưa được duyệt; sản phẩm không được xuất bản.', false);
-        return { ok: false, status: 'failed', error_code: 'SHEET_PRICE_INVALID', error: 'Giá sản phẩm chưa hợp lệ hoặc chưa được duyệt.' };
+      if (!catId) {
+        const cats = (await db.prepare('SELECT id FROM categories WHERE visible=1 ORDER BY sort,id LIMIT 1').all<Row>()).results;
+        catId = cats[0]?.id ? Number(cats[0].id) : null;
       }
-      const isContactFinal = isOrchidContact || isHumanManualContact;
+
+      // Priority 1: NEVER fabricate stock_qty=10. Default stock='in_stock' (or preorder) and stock_qty=0 unless owner provided real qty.
+      const stockMode = payload.stock_status === 'preorder' ? 'preorder' : 'in_stock';
+      const verifiedQty = item.provenance === 'owner_confirmed' && n(payload.stock_qty) > 0 ? n(payload.stock_qty) : 0;
+
       const prodObj = cleanProduct({
         code,
         slug,
@@ -424,15 +255,15 @@ export async function publishApprovedItem(
         image: mainImg,
         short_desc: payload.short_desc || '',
         description: payload.description || payload.short_desc || item.title,
-        price_mode: isContactFinal ? 'contact' : 'fixed',
-        price: isContactFinal ? 0 : originalPrice,
-        sale_price: isContactFinal ? 0 : salePrice,
+        price_mode: item.price_mode === 'fixed' && Number(item.price_approved) === 1 && n(item.proposed_price) > 0 ? 'fixed' : 'contact',
+        price: item.price_mode === 'fixed' && Number(item.price_approved) === 1 ? n(item.proposed_price) : 0,
+        sale_price: 0,
         visible: 1,
         featured: 0,
         is_new: 1,
-        stock: stockQty > 0 ? 'in_stock' : 'preorder',
+        stock: stockMode,
         status: 'selling',
-        stock_qty: stockQty,
+        stock_qty: verifiedQty,
         seo_title: item.seo_title || `${item.title} – T Flora`,
         seo_desc: item.seo_desc || payload.short_desc || '',
         specs: {
@@ -452,29 +283,17 @@ export async function publishApprovedItem(
         .run();
       const prodId = Number(res.meta?.last_row_id || 0);
       const allImgs = Array.from(new Set([mainImg, ...gallery].filter(Boolean))).slice(0, 15);
-      const imgAlt = s(payload.image_alt, 200) || prodObj.name;
       if (prodId && allImgs.length) {
         await db.batch(
           allImgs.map((url, idx) =>
-            db.prepare('INSERT INTO product_images(product_id,url,sort,alt) VALUES(?,?,?,?)').bind(prodId, url, idx + 1, imgAlt)
+            db.prepare('INSERT INTO product_images(product_id,url,sort,alt) VALUES(?,?,?,?)').bind(prodId, url, idx + 1, prodObj.name)
           )
         );
-        await ensureMediaRecords(
-          db,
-          allImgs.map((url) => ({
-            url,
-            alt: imgAlt,
-            category_id: catId,
-            usage_type: 'product',
-            is_owner_photo: 1,
-          })),
-          actorLabel
-        ).catch(() => 0);
       }
       const extUrl = `/p/${prodObj.slug}`;
       await db
         .prepare(
-          "UPDATE marketing_items SET status='published', target_table='products', target_id=?, external_url=?, published_at=?, error_code='', error_message='', next_retry_at='', last_attempt_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
+          "UPDATE marketing_items SET status='published', target_table='products', target_id=?, external_url=?, published_at=?, error_message='', non_retryable=0, last_attempt_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
         )
         .bind(prodId, extUrl, now, now, item.id)
         .run();
@@ -484,29 +303,30 @@ export async function publishApprovedItem(
 
     if (item.item_type === 'post' || item.item_type === 'care_guide') {
       if (Number(item.target_id || 0) > 0) {
-        const existingPost = await db.prepare('SELECT id,slug,published_at FROM posts WHERE id=?').bind(item.target_id).first<Row>();
-        if (existingPost) {
-          const pubTime = String(existingPost.published_at || item.scheduled_at || now);
-          const finalSt = pubTime > now ? 'scheduled' : 'published';
-          const extUrl = `/bai-viet/${existingPost.slug}`;
-          await db
-            .prepare("UPDATE marketing_items SET status=?, external_url=?, published_at=?, error_code='', error_message='', next_retry_at='', updated_at=CURRENT_TIMESTAMP WHERE id=?")
-            .bind(finalSt, extUrl, pubTime, item.id)
-            .run();
-          return { ok: true, status: finalSt, target_id: Number(existingPost.id), external_url: extUrl };
-        }
+        const finalSt = item.scheduled_at && item.scheduled_at > now ? 'scheduled' : 'published';
+        await db
+          .prepare(
+            "UPDATE marketing_items SET status=?, published_at=COALESCE(NULLIF(published_at,''),?), error_message='', non_retryable=0, updated_at=CURRENT_TIMESTAMP WHERE id=?"
+          )
+          .bind(finalSt, item.scheduled_at || now, item.id)
+          .run();
+        return { ok: true, status: finalSt, target_id: Number(item.target_id) };
       }
 
       const slug = await resolveUniquePostSlug(db, String(item.slug || item.title));
       let pcatId = item.post_category_id ? Number(item.post_category_id) : null;
+      if (pcatId) {
+        const existsPcat = await db.prepare('SELECT id FROM post_categories WHERE id=?').bind(pcatId).first<{ id: number }>();
+        if (!existsPcat) pcatId = null;
+      }
       if (!pcatId) {
         const targetSlug = item.item_type === 'care_guide' ? 'kinh-nghiem-chon-hoa' : 'bai-viet-moi';
         const matched = await db.prepare('SELECT id FROM post_categories WHERE slug=? LIMIT 1').bind(targetSlug).first<{ id: number }>();
         const fallback = await db.prepare('SELECT id FROM post_categories ORDER BY sort,id LIMIT 1').first<{ id: number }>();
         pcatId = matched?.id || fallback?.id || null;
       }
-      const pubAt = opts.publishNow ? now : (s(item.scheduled_at, 20).replace('T', ' ') || now);
-      const isFuture = !opts.publishNow && pubAt > now;
+      const pubAt = s(item.scheduled_at, 20).replace('T', ' ') || now;
+      const isFuture = pubAt > now;
       const postObj = cleanPostInput(
         {
           title: item.title,
@@ -533,7 +353,7 @@ export async function publishApprovedItem(
       const nextSt = isFuture ? 'scheduled' : 'published';
       await db
         .prepare(
-          "UPDATE marketing_items SET status=?, target_table='posts', target_id=?, external_url=?, published_at=?, error_code='', error_message='', next_retry_at='', last_attempt_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
+          "UPDATE marketing_items SET status=?, target_table='posts', target_id=?, external_url=?, published_at=?, error_message='', non_retryable=0, last_attempt_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
         )
         .bind(nextSt, postId, extUrl, pubAt, now, item.id)
         .run();
@@ -551,37 +371,34 @@ export async function publishApprovedItem(
       message: msgParts.join('\n\n'),
       image_urls: gallery.length ? gallery : mainImg ? [mainImg] : [],
       link: s(payload.link_path, 200) || '/san-pham',
-      scheduled_at: opts.publishNow ? '' : item.scheduled_at,
+      scheduled_at: item.scheduled_at,
       site_origin: siteOrigin,
       is_ad: !!payload.is_ad,
       boost: !!payload.boost,
-      extra_params: payload,
     });
 
     if (!socialRes.ok) {
-      const nextRetryCount = Number(item.retry_count || 0) + 1;
-      const nextRetryAt = socialRes.transient && nextRetryCount < MAX_PUBLISH_RETRIES ? computeNextRetryAt(nextRetryCount) : '';
+      const nonRetry = socialRes.non_retryable ? 1 : 0;
       await db
         .prepare(
-          "UPDATE marketing_items SET status='failed', social_provider=?, social_status='failed', error_code=?, error_message=?, retry_count=?, next_retry_at=?, last_attempt_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
+          "UPDATE marketing_items SET status='failed', social_provider=?, error_message=?, non_retryable=?, retry_count=retry_count+1, last_attempt_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
         )
-        .bind(socialRes.provider, s(socialRes.code || 'SOCIAL_ERROR', 60), s(socialRes.error, 800), nextRetryCount, nextRetryAt, now, item.id)
+        .bind(socialRes.provider, s(socialRes.error, 800), nonRetry, now, item.id)
         .run();
       await logMarketing(db, plan.id, item.id, actorLabel, 'item.publish_fanpage', 'error', socialRes.error || 'Unknown social error');
-      return { ok: false, status: 'failed', error_code: socialRes.code, error: socialRes.error };
+      return { ok: false, status: 'failed', non_retryable: !!socialRes.non_retryable, error: socialRes.error };
     }
 
     const nextSt = socialRes.scheduled ? 'scheduled' : 'published';
     await db
       .prepare(
-        "UPDATE marketing_items SET status=?, target_table='facebook_page', external_post_id=?, external_url=?, social_provider=?, social_status=?, published_at=?, error_code='', error_message='', next_retry_at='', last_attempt_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
+        "UPDATE marketing_items SET status=?, target_table='facebook_page', external_post_id=?, external_url=?, social_provider=?, published_at=?, error_message='', non_retryable=0, last_attempt_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
       )
       .bind(
         nextSt,
         socialRes.external_post_id || '',
         socialRes.external_url || '',
         socialRes.provider,
-        socialRes.social_status || nextSt,
         item.scheduled_at || now,
         now,
         item.id
@@ -590,109 +407,67 @@ export async function publishApprovedItem(
     await logMarketing(db, plan.id, item.id, actorLabel, 'item.publish_fanpage', 'ok', `${socialRes.external_post_id} (${nextSt})`);
     return { ok: true, status: nextSt, external_url: socialRes.external_url || '' };
   } catch (err) {
-    const errMsg = err instanceof Response ? ((await err.json().catch(() => ({}))) as Row).error || 'Validation error' : err instanceof Error ? err.message : String(err);
-    await markItemFailed(db, Number(plan.id), item, actorLabel, 'item.publish_error', 'UNEXPECTED_ERROR', String(errMsg), false);
-    return { ok: false, status: 'failed', error_code: 'UNEXPECTED_ERROR', error: String(errMsg) };
-  }
-}
-
-async function acquireCronLock(db: D1Database, lockKey: string, ownerId: string, ttlMs = 120_000): Promise<boolean> {
-  const nowMs = Date.now();
-  try {
-    await db.prepare('DELETE FROM marketing_cron_locks WHERE lock_key=? AND expires_at<?').bind(lockKey, nowMs).run();
+    const errMsg =
+      err instanceof Response ? ((await err.json().catch(() => ({}))) as Row).error || 'Validation error' : err instanceof Error ? err.message : String(err);
     await db
-      .prepare('INSERT INTO marketing_cron_locks(lock_key,owner_id,acquired_at,expires_at) VALUES(?,?,?,?)')
-      .bind(lockKey, ownerId, nowMs, nowMs + ttlMs)
+      .prepare("UPDATE marketing_items SET status='failed', error_message=?, retry_count=retry_count+1, last_attempt_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+      .bind(s(errMsg, 800), now, item.id)
       .run();
-    return true;
-  } catch {
-    return false;
+    await logMarketing(db, plan.id, item.id, actorLabel, 'item.publish_error', 'error', String(errMsg));
+    return { ok: false, status: 'failed', error: String(errMsg) };
+  } finally {
+    await db.prepare("UPDATE marketing_items SET processing_lock='' WHERE id=? AND processing_lock=?").bind(item.id, lockToken).run().catch(() => {});
   }
-}
-
-async function releaseCronLock(db: D1Database, lockKey: string, ownerId: string) {
-  try {
-    await db.prepare('DELETE FROM marketing_cron_locks WHERE lock_key=? AND owner_id=?').bind(lockKey, ownerId).run();
-  } catch {}
 }
 
 export async function runMarketingCron(
   env: Env,
   siteOrigin: string,
-  opts: { task?: string; actor?: string } = {}
+  opts: { task?: string; actor?: string; forceAi?: boolean } = {}
 ): Promise<Row> {
   const db = env.DB;
   const actor = opts.actor || 'cron:automation';
   const task = opts.task || 'all';
   const weekInfo = getIsoWeekInfo();
   const monthKey = normalizeMonthKey();
-  const startedAt = nowVN();
-  const ownerId = `${actor}:${rnd(6)}`;
-  const lockKey = 'marketing_cron_main';
+  const now = nowVN();
 
-  const locked = await acquireCronLock(db, lockKey, ownerId, 180_000);
-  if (!locked) {
-    await logMarketing(db, 0, 0, actor, 'cron.skipped_locked', 'warn', `Bỏ qua chạy trùng (${task}) vì đang có tiến trình giữ khóa.`);
+  const lockKey = 'cron:global';
+  const lockOwner = `${actor}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
+  const gotLock = await acquireCronLock(db, lockKey, lockOwner);
+  if (!gotLock) {
     return {
       ok: true,
-      skipped: true,
-      reason: 'LOCKED_BY_ANOTHER_RUN',
-      task,
-      ran_at: startedAt,
+      skipped: 'locked',
+      ran_at: now,
+      week_key: weekInfo.weekKey,
+      message: 'Tác vụ Cron Marketing đang chạy ở phiên khác; bỏ qua để tránh trùng lặp.',
     };
   }
 
-  let runId = 0;
-  try {
-    const runIns = await db
-      .prepare('INSERT INTO marketing_cron_runs(task,actor,status,week_key,started_at) VALUES(?,?,?,?,?)')
-      .bind(task, s(actor, 120), 'running', weekInfo.weekKey, startedAt)
-      .run();
-    runId = Number(runIns.meta?.last_row_id || 0);
-  } catch {}
-
   const summary: Row = {
     ok: true,
-    task,
-    ran_at: startedAt,
+    ran_at: now,
     week_key: weekInfo.weekKey,
-    month_key: monthKey,
     weekly_plan_action: 'skipped',
     due_items_processed: 0,
     due_items_ok: 0,
     due_items_failed: 0,
-    social_synced: 0,
+    social_synced_published: 0,
+    retried_failed_processed: 0,
+    retried_failed_ok: 0,
     monthly_report: 'skipped',
-    trashed_products_purged: 0,
   };
 
   try {
-    const purgedTrash = await purgeExpiredTrashedProducts(db).catch(() => 0);
-    if (purgedTrash > 0) {
-      summary.trashed_products_purged = purgedTrash;
-      await logMarketing(
-        db,
-        0,
-        0,
-        actor,
-        'products.trash_auto_purge',
-        'ok',
-        `Đã tự động xóa vĩnh viễn ${purgedTrash} sản phẩm quá 30 ngày trong thùng rác`
-      ).catch(() => {});
-    }
-
-    // 1. Idempotent weekly AI plan generation (only creates draft/pending_review, NEVER auto-publishes)
+    // 1. Idempotent weekly AI plan generation (only creates pending_review, NEVER auto-publishes)
     if (task === 'all' || task === 'weekly_plan') {
       const existing = await db.prepare('SELECT id,status FROM marketing_plans WHERE week_key=?').bind(weekInfo.weekKey).first<Row>();
       if (existing) {
-        summary.weekly_plan_action = `exists:${existing.id}(${existing.status})`;
+        summary.weekly_plan_action = `exists:#${existing.id}(${existing.status})`;
       } else if (!env.GEMINI_API_KEY) {
         summary.weekly_plan_action = 'skipped:GEMINI_API_KEY_not_configured';
       } else {
-        // Reuse the latest synchronized Google Sheets catalog. Full catalog/image
-        // synchronization runs separately so this scheduled Worker invocation stays
-        // within Cloudflare's subrequest budget.
-        await logMarketing(db, 0, 0, actor, 'cron.google_sheets_snapshot', 'ok', 'Using the latest active Google Sheets catalog snapshot.');
         const gen = await generateWeekly22PlanWithGemini(env, weekInfo);
         if (gen.ok && gen.items?.length === 22) {
           const res = await db
@@ -714,8 +489,8 @@ export async function runMarketingCron(
             .run();
           const planId = Number(res.meta?.last_row_id || 0);
           await insertMarketingItemsBatch(db, planId, weekInfo.weekKey, gen.items, 'pending_review', actor);
-          await logMarketing(db, planId, 0, actor, 'cron.weekly_plan_created', 'ok', `Created 22 items for ${weekInfo.weekKey} (${gen.model})`);
-          summary.weekly_plan_action = `created:${planId}`;
+          await logMarketing(db, planId, 0, actor, 'cron.weekly_plan_created', 'ok', `Đã tạo nháp 22 mục cho tuần ${weekInfo.weekKey} — chờ quản trị viên duyệt.`);
+          summary.weekly_plan_action = `created:#${planId}`;
         } else {
           await logMarketing(db, 0, 0, actor, 'cron.weekly_plan_failed', 'error', gen.error || 'Gemini failed');
           summary.weekly_plan_action = `failed:${gen.code || gen.error}`;
@@ -723,132 +498,128 @@ export async function runMarketingCron(
       }
     }
 
-    // 2. Auto-publish ONLY approved items (with verified product specs & approved price) + retry eligible failed items
+    // 2. Auto-publish approved due items + pre-schedule future Fanpage posts + sync scheduled FB + bounded retry
     if (task === 'all' || task === 'publish_due') {
+      const metaReady = !!(env.FB_PAGE_ID && env.FB_PAGE_ACCESS_TOKEN);
       const dueRows = (
         await db
           .prepare(
             `SELECT mi.* FROM marketing_items mi
              JOIN marketing_plans mp ON mp.id=mi.plan_id
-             WHERE (
-                 mi.status='approved'
-                 OR (mi.status='failed' AND COALESCE(mi.retry_count,0) < ? AND COALESCE(mi.error_code,'') NOT IN ('ADS_DISABLED','SPECS_UNVERIFIED','PRICE_UNAPPROVED','IMAGE_NOT_FOUND') AND (COALESCE(mi.next_retry_at,'')='' OR mi.next_retry_at<=?))
-               )
+             WHERE mi.status='approved'
                AND mi.approved_revision > 0
                AND mi.approved_revision = mi.revision_no
                AND mp.approved_version > 0
                AND (mi.item_type != 'product' OR (mi.specs_verified = 1 AND (mi.price_mode != 'fixed' OR (mi.price_approved = 1 AND mi.proposed_price > 0))))
-               AND (
-                 COALESCE(mi.scheduled_at,'')=''
-                 OR REPLACE(mi.scheduled_at,'T',' ')<=?
-                 OR (mi.item_type='fanpage' AND REPLACE(mi.scheduled_at,'T',' ')>? AND REPLACE(mi.scheduled_at,'T',' ')<=?)
-               )
              ORDER BY mi.id
-             LIMIT 30`
+             LIMIT 60`
           )
-          .bind(MAX_PUBLISH_RETRIES, startedAt, startedAt, startedAt, new Date(Date.now() + 29 * 86400000 + 7 * 3600000).toISOString().slice(0, 16).replace('T', ' '))
           .all<Row>()
       ).results;
 
       const touchedPlans = new Set<number>();
       for (const it of dueRows) {
+        const sched = s(it.scheduled_at, 30).replace('T', ' ');
+        const isDue = !sched || sched <= now;
+        const canPreScheduleFb = it.item_type === 'fanpage' && metaReady && parseScheduledUnix(sched) !== null;
+        if (!isDue && !canPreScheduleFb) continue;
+
         const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(it.plan_id).first<Row>();
         if (!plan) continue;
         summary.due_items_processed++;
-        const r = await publishApprovedItem(env, it, plan, siteOrigin, actor, false);
+        const r = await publishApprovedItem(env, it, plan, siteOrigin, actor);
         touchedPlans.add(Number(it.plan_id));
         if (r.ok) summary.due_items_ok++;
         else summary.due_items_failed++;
       }
 
-      // Flip scheduled website posts whose publish time has arrived
+      // 2b. Flip scheduled website posts whose publish time has arrived
       await db
-        .prepare("UPDATE marketing_items SET status='published', updated_at=CURRENT_TIMESTAMP WHERE status='scheduled' AND item_type IN ('post','care_guide') AND REPLACE(published_at,'T',' ')<=?")
-        .bind(startedAt)
+        .prepare(
+          "UPDATE marketing_items SET status='published', updated_at=CURRENT_TIMESTAMP WHERE status='scheduled' AND item_type IN ('post','care_guide') AND REPLACE(published_at,'T',' ')<=?"
+        )
+        .bind(now)
         .run();
+
+      // 2c. Auto-sync scheduled Facebook Fanpage posts via Meta Graph API
+      if (metaReady) {
+        const scheduledFb = (
+          await db
+            .prepare(
+              `SELECT * FROM marketing_items
+               WHERE status='scheduled' AND item_type='fanpage' AND COALESCE(external_post_id,'')!=''
+                 AND (COALESCE(scheduled_at,'')='' OR REPLACE(scheduled_at,'T',' ')<=?)
+               ORDER BY id LIMIT 20`
+            )
+            .bind(now)
+            .all<Row>()
+        ).results;
+
+        for (const fbItem of scheduledFb) {
+          const syncRes = await syncFanpagePostStatus(env, String(fbItem.external_post_id));
+          if (syncRes.ok && syncRes.is_published) {
+            await db
+              .prepare(
+                "UPDATE marketing_items SET status='published', external_url=COALESCE(NULLIF(?,''),external_url), published_at=COALESCE(NULLIF(published_at,''),?), updated_at=CURRENT_TIMESTAMP WHERE id=?"
+              )
+              .bind(syncRes.permalink_url || '', now, fbItem.id)
+              .run();
+            await logMarketing(db, Number(fbItem.plan_id), Number(fbItem.id), actor, 'cron.sync_fanpage_published', 'ok', String(fbItem.external_post_id));
+            summary.social_synced_published++;
+            touchedPlans.add(Number(fbItem.plan_id));
+          }
+        }
+      }
+
+      // 2d. Controlled bounded retry for transient failures (retry_count < 3, non_retryable = 0, cooldown >= 30 mins)
+      const cooldownAt = vnTimeMinusMinutes(30);
+      const retryRows = (
+        await db
+          .prepare(
+            `SELECT mi.* FROM marketing_items mi
+             JOIN marketing_plans mp ON mp.id=mi.plan_id
+             WHERE mi.status='failed'
+               AND COALESCE(mi.non_retryable,0)=0
+               AND mi.retry_count < 3
+               AND mi.approved_revision > 0
+               AND mi.approved_revision = mi.revision_no
+               AND mp.approved_version > 0
+               AND (COALESCE(mi.last_attempt_at,'')='' OR REPLACE(mi.last_attempt_at,'T',' ') <= ?)
+             ORDER BY mi.id
+             LIMIT 10`
+          )
+          .bind(cooldownAt)
+          .all<Row>()
+      ).results;
+
+      for (const fItem of retryRows) {
+        const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(fItem.plan_id).first<Row>();
+        if (!plan) continue;
+        summary.retried_failed_processed++;
+        const r = await publishApprovedItem(env, fItem, plan, siteOrigin, actor);
+        touchedPlans.add(Number(fItem.plan_id));
+        if (r.ok) summary.retried_failed_ok++;
+      }
 
       for (const pid of touchedPlans) {
         await recomputePlanStatus(db, pid);
       }
     }
 
-    // 3. Automatic sync of scheduled Facebook Fanpage posts
-    if (task === 'all' || task === 'publish_due' || task === 'sync_social') {
-      if (env.FB_PAGE_ACCESS_TOKEN) {
-        const scheduledFb = (
-          await db
-            .prepare("SELECT * FROM marketing_items WHERE item_type='fanpage' AND status='scheduled' AND COALESCE(external_post_id,'')!='' ORDER BY id LIMIT 20")
-            .all<Row>()
-        ).results;
-        const touchedFbPlans = new Set<number>();
-        for (const it of scheduledFb) {
-          const sr = await syncFanpagePostStatus(env, String(it.external_post_id));
-          summary.social_synced++;
-          if (sr.social_status === 'published') {
-            await db
-              .prepare("UPDATE marketing_items SET status='published', social_status='published', external_url=COALESCE(NULLIF(?,''),external_url), error_code='', error_message='', updated_at=CURRENT_TIMESTAMP WHERE id=?")
-              .bind(sr.permalink_url || '', it.id)
-              .run();
-            touchedFbPlans.add(Number(it.plan_id));
-          } else if (sr.social_status === 'cancelled') {
-            await db
-              .prepare("UPDATE marketing_items SET status='failed', social_status='cancelled', error_code='FB_POST_CANCELLED', error_message=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
-              .bind(s(sr.error || 'Bài hẹn giờ đã bị hủy hoặc xóa trên Fanpage.', 500), it.id)
-              .run();
-            touchedFbPlans.add(Number(it.plan_id));
-          } else if (sr.social_status === 'failed') {
-            await db
-              .prepare("UPDATE marketing_items SET social_status='failed', error_message=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
-              .bind(s(sr.error, 500), it.id)
-              .run();
-          }
-        }
-        for (const pid of touchedFbPlans) {
-          await recomputePlanStatus(db, pid);
-        }
-      }
-    }
-
-    // 4. Monthly report snapshot (runs Gemini AI at most ONCE per month automatically)
-    const dayNum = Number(startedAt.slice(8, 10));
-    if (task === 'monthly_report' || (task === 'all' && dayNum >= 28)) {
-      const rep = await buildMonthlyMarketingReport(env, monthKey, actor, !!env.GEMINI_API_KEY, false);
-      await logMarketing(db, 0, 0, actor, 'cron.monthly_report', 'ok', `Generated report ${monthKey}`);
+    // 3. Monthly report snapshot (calls Gemini automatically at most ONCE per month)
+    if (task === 'monthly_report' || (task === 'all' && Number(now.slice(8, 10)) >= 28)) {
+      const rep = await buildMonthlyMarketingReport(env, monthKey, actor, {
+        withAi: !!env.GEMINI_API_KEY,
+        forceAi: !!opts.forceAi,
+      });
+      await logMarketing(db, 0, 0, actor, 'cron.monthly_report', 'ok', `Report ${monthKey} (ai_cached=${!!rep.ai_status?.cached_for_month})`);
       summary.monthly_report = `generated:${rep.month_key}`;
+      summary.monthly_report_ai_status = rep.ai_status;
     }
 
-    if (runId) {
-      await db
-        .prepare(
-          'UPDATE marketing_cron_runs SET status=?, weekly_plan_action=?, due_items_processed=?, due_items_ok=?, due_items_failed=?, social_synced=?, monthly_report=?, finished_at=? WHERE id=?'
-        )
-        .bind(
-          'ok',
-          String(summary.weekly_plan_action),
-          Number(summary.due_items_processed || 0),
-          Number(summary.due_items_ok || 0),
-          Number(summary.due_items_failed || 0),
-          Number(summary.social_synced || 0),
-          String(summary.monthly_report),
-          nowVN(),
-          runId
-        )
-        .run();
-    }
-    return summary;
-  } catch (err) {
-    const errMsg = err instanceof Error ? err.message : String(err);
-    summary.ok = false;
-    summary.error = errMsg;
-    if (runId) {
-      await db
-        .prepare('UPDATE marketing_cron_runs SET status=?, error_message=?, finished_at=? WHERE id=?')
-        .bind('error', s(errMsg, 800), nowVN(), runId)
-        .run();
-    }
     return summary;
   } finally {
-    await releaseCronLock(db, lockKey, ownerId);
+    await releaseCronLock(db, lockKey, lockOwner);
   }
 }
 
@@ -863,7 +634,7 @@ export async function handleMarketingRoutes(
   const db = env.DB;
   const m = req.method;
   const sub = p.slice(prefix.length);
-  const runtimeColo = s((req as Row)?.cf?.colo || req.headers.get('cf-ray')?.split('-')[1] || '', 24);
+  if (!sub.startsWith('/marketing')) return null;
 
   const isAi = ctx.kind === 'ai';
   const actorLabel = isAi ? `${ctx.token.name} (${ctx.token.prefix})` : String(ctx.user.email);
@@ -875,14 +646,7 @@ export async function handleMarketingRoutes(
         throw bad(`AI Token không có quyền: ${aiScope}`, 403);
       }
     } else if (!hasPerm(ctx.perms, adminPerm)) {
-      throw bad('Bạn không có quyền thực hiện thao tác này', 403);
-    }
-  };
-
-  const requireGoogleAdmin = () => {
-    if (isAi) throw bad('AI Token không được phép cấu hình tích hợp Google Cloud', 403);
-    if (!hasPerm(ctx.perms, 'marketing.approve') && !hasPerm(ctx.perms, 'settings.write')) {
-      throw bad('Bạn không có quyền cấu hình tích hợp Google Cloud', 403);
+      throw bad('Bạn không có quyền thực hiện thao tác AI Marketing này', 403);
     }
   };
 
@@ -892,248 +656,39 @@ export async function handleMarketingRoutes(
     await logApi(env, ctx.kind, actorLabel, m, p, action, 200, ctx.ip, detail);
   };
 
-  // =========================================================================
-  // GOOGLE CLOUD WORKSPACE (GA4, GSC, GOOGLE DRIVE) — ADMIN UI ONLY
-  // =========================================================================
-  if (sub.startsWith('/google/')) {
-    if (isAi) return bad('AI Token không được phép truy cập API cấu hình Google Cloud', 403);
-
-    if (sub === '/google/status' && m === 'GET') {
-      if (!hasPerm(ctx.perms, 'marketing.read') && !hasPerm(ctx.perms, 'reports.read')) {
-        return bad('Bạn không có quyền xem trạng thái Google Cloud', 403);
-      }
-      const [gStatus, metaConn] = await Promise.all([
-        getGoogleStatusSummary(env, u.origin),
-        env.FB_PAGE_ID && env.FB_PAGE_ACCESS_TOKEN ? verifyMetaConnection(env) : Promise.resolve({ connected: false, status_label: 'Chưa kết nối' }),
-      ]);
-      return J({ ...gStatus, meta: metaConn });
-    }
-
-    if (sub === '/google/config' && (m === 'PUT' || m === 'POST')) {
-      requireGoogleAdmin();
-      const b = await body(req);
-      const updates: Record<string, string> = { google_disconnected: '0' };
-      if (b.project_id !== undefined) updates.google_cloud_project_id = s(b.project_id, 120);
-      if (b.ga4_property_id !== undefined) updates.ga4_property_id = s(b.ga4_property_id, 60).replace(/^properties\//i, '');
-      if (b.gsc_site_url !== undefined) updates.gsc_site_url = s(b.gsc_site_url, 250);
-      if (b.drive_folder_id !== undefined) updates.google_drive_folder_id = s(b.drive_folder_id, 120);
-      if (b.sheets_spreadsheet_id !== undefined) updates.google_sheets_spreadsheet_id = s(b.sheets_spreadsheet_id, 150);
-      if (b.gemini_model !== undefined) {
-        updates.gemini_model = resolveGeminiModel(b.gemini_model);
-        updates.gemini_last_status = '';
-        updates.gemini_last_error = '';
-        updates.gemini_last_checked_at = '';
-      }
-      if (b.gemini_base_url !== undefined) {
-        const rawGw = s(b.gemini_base_url, 300).trim();
-        const cleanGw = rawGw ? normalizeGeminiBaseUrl(rawGw, false) : '';
-        if (rawGw && !cleanGw) {
-          return bad('Gemini Base URL / AI Gateway phải bắt đầu bằng https:// và trỏ tới tên miền công khai hợp lệ (không dùng localhost hoặc IP nội bộ).');
-        }
-        updates.gemini_base_url = cleanGw;
-        updates.gemini_last_status = '';
-        updates.gemini_last_error = '';
-        updates.gemini_last_checked_at = '';
-      }
-      await setMarketingConfigValues(db, updates);
-      await record(0, 0, 'google.config_update', `project=${updates.google_cloud_project_id || ''}, ga4=${updates.ga4_property_id || ''}${updates.gemini_base_url !== undefined ? `, gw=${updates.gemini_base_url || 'cleared'}` : ''}`);
-      return J({ ok: true, ...(await getGoogleStatusSummary(env, u.origin)) });
-    }
-
-    if ((sub === '/google/test' || sub === '/google/verify' || sub === '/google/sync') && m === 'POST') {
-      requireGoogleAdmin();
-      const isSync = sub === '/google/sync';
-      const result = await verifyGoogleConnections(env, u.origin, isSync);
-      await record(0, 0, isSync ? 'google.sync' : 'google.test', `ga4=${result.ga4?.status_code}, gsc=${result.search_console?.status_code}, drive=${result.drive?.status_code}`);
-      return J({ ok: true, ...result, status: await getGoogleStatusSummary(env, u.origin) });
-    }
-
-    if (sub === '/google/drive/folders' && m === 'GET') {
-      requireGoogleAdmin();
-      const res = await listDriveFolders(env);
-      const access = await checkDriveFolderAccess(env);
-      return J({ ...res, current_folder: access });
-    }
-
-    if (sub === '/google/sheets/preview' && m === 'POST') {
-      requireGoogleAdmin();
-      const b = await body(req);
-      try {
-        const preview = await previewGoogleSheetCatalog(env, s(b.spreadsheet_id, 150));
-        await record(0, 0, 'google.sheets.preview', `tabs=${preview.tabs?.length || 0}, products=${preview.total_products || 0}`);
-        return J({ ok: true, ...preview });
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        await record(0, 0, 'google.sheets.preview', message, 'error');
-        return bad(message, 400);
-      }
-    }
-
-    if (sub === '/google/sheets/sync' && m === 'POST') {
-      requireGoogleAdmin();
-      const b = await body(req);
-      try {
-        const spreadsheetId = s(b.spreadsheet_id, 150);
-        if (spreadsheetId) await setMarketingConfigValues(db, { google_sheets_spreadsheet_id: spreadsheetId, google_disconnected: '0' });
-        const result = await syncGoogleSheetCatalog(env, spreadsheetId, Math.max(0, n(b.offset)));
-        await record(0, 0, 'google.sheets.sync', `synced=${result.synced || 0}, image_failures=${result.image_failures || 0}`, result.image_failures ? 'warn' : 'ok');
-        return J(result);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        await record(0, 0, 'google.sheets.sync', message, 'error');
-        return bad(message, 400);
-      }
-    }
-
-    if (sub === '/google/drive/export' && m === 'POST') {
-      if (!hasPerm(ctx.perms, 'reports.read') && !hasPerm(ctx.perms, 'marketing.read')) {
-        return bad('Bạn không có quyền xuất tài liệu lên Google Drive', 403);
-      }
-      const b = await body(req);
-      const exportType = b.export_type === 'weekly_plan' ? 'weekly_plan' : 'monthly_report';
-      const format = ['json', 'csv', 'html'].includes(String(b.format)) ? (String(b.format) as 'json' | 'csv' | 'html') : 'html';
-
-      let doc: { file_name: string; mime_type: string; content: string };
-      let periodKey = '';
-      if (exportType === 'weekly_plan') {
-        const planId = n(b.plan_id);
-        const plan = planId
-          ? await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(planId).first<Row>()
-          : await db.prepare('SELECT * FROM marketing_plans WHERE week_key=?').bind(s(b.period_key, 20)).first<Row>();
-        if (!plan) return bad('Không tìm thấy kế hoạch tuần để xuất lên Drive', 404);
-        const items = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(plan.id).all<Row>()).results;
-        periodKey = String(plan.week_key || plan.month_key || plan.id);
-        doc = formatWeeklyPlanForExport(plan, items, format);
-      } else {
-        const mk = normalizeMonthKey(b.period_key || b.month_key);
-        periodKey = mk;
-        const row = await db.prepare('SELECT * FROM marketing_reports WHERE month_key=?').bind(mk).first<Row>();
-        const normalized = row ? normalizeMonthlyReportRow(row) : await buildMonthlyMarketingReport(env, mk, actorLabel, false, false);
-        doc = formatMonthlyReportForExport(normalized, format);
-      }
-
-      const expRes = await exportDocumentToGoogleDrive(env, {
-        export_type: exportType,
-        period_key: periodKey,
-        format,
-        file_name: doc.file_name,
-        mime_type: doc.mime_type,
-        content: doc.content,
-        actor: actorLabel,
-      });
-      await record(0, 0, 'google.drive_export', `${exportType}:${periodKey}:${format} -> ${expRes.ok ? expRes.drive_file_id : expRes.error}`, expRes.ok ? 'ok' : 'error');
-      return J(expRes, expRes.ok ? 200 : 400);
-    }
-
-    if (sub === '/google/disconnect' && m === 'POST') {
-      requireGoogleAdmin();
-      const b = (await req.json().catch(() => ({}))) as Row;
-      const updates: Record<string, string> = {
-        google_disconnected: '1',
-        google_last_checked_at: '',
-        google_last_check_json: '',
-      };
-      if (b.clear_config) {
-        updates.google_cloud_project_id = '';
-        updates.ga4_property_id = '';
-        updates.gsc_site_url = '';
-        updates.google_drive_folder_id = '';
-      }
-      await setMarketingConfigValues(db, updates);
-      await record(0, 0, 'google.disconnect', b.clear_config ? 'disconnected_and_cleared' : 'disconnected', 'warn');
-      return J({ ok: true, ...(await getGoogleStatusSummary(env, u.origin)) });
-    }
-
-    return bad('Endpoint Google không tồn tại', 404);
-  }
-
-  if (!sub.startsWith('/marketing')) return null;
   let mm: RegExpExecArray | null;
 
-  // 1. Secret/Provider status & overview
+  // 1. Secret/Provider status, notifications & overview
   if (sub === '/marketing/status' && m === 'GET') {
     await requirePerm('marketing.read', 'marketing:read');
-    const [plansCountRow, itemRows, initialGoogleCfg] = await Promise.all([
+    const [plansCountRow, pendingPlansRows, itemRows] = await Promise.all([
       db.prepare('SELECT COUNT(*) c FROM marketing_plans').first<{ c: number }>(),
+      db.prepare("SELECT id,title,week_key,status,created_at FROM marketing_plans WHERE status IN ('pending_review','draft') ORDER BY id DESC LIMIT 10").all<Row>(),
       db.prepare('SELECT status, item_type FROM marketing_items').all<Row>(),
-      getEffectiveGoogleConfig(env),
     ]);
-    let googleCfg = initialGoogleCfg;
-    const rawSt = String(googleCfg.gemini_last_status || '');
-    const rawErr = String(googleCfg.gemini_last_error || '');
-    const stale503 = rawSt === 'high_demand' || (rawSt === 'error' && /\b503\b|unavailable|high demand|overloaded/i.test(rawErr));
-    const lastCheckedMs = googleCfg.gemini_last_checked_at ? Date.parse(googleCfg.gemini_last_checked_at.replace(' ', 'T') + '+07:00') : 0;
-    const regionMovedOrGw =
-      rawSt === 'location_unsupported' &&
-      ((runtimeColo && runtimeColo !== String(googleCfg.gemini_last_colo || '')) ||
-        !!(googleCfg.gemini_base_url || env.GEMINI_BASE_URL) ||
-        !lastCheckedMs ||
-        Date.now() - lastCheckedMs > 60_000);
-    const shouldAutoVerify =
-      !isAi &&
-      !!env.GEMINI_API_KEY &&
-      (!rawSt || rawSt === 'unverified' || stale503 || regionMovedOrGw) &&
-      (!lastCheckedMs || Date.now() - lastCheckedMs > 45_000);
-    if (shouldAutoVerify) {
-      await verifyGeminiConnection(env, runtimeColo).catch(() => null);
-      googleCfg = await getEffectiveGoogleConfig(env);
-    }
+    const stats = summarizeItems(itemRows.results);
     return J({
-      providers: getSocialConfigStatus(env, googleCfg),
+      providers: getSocialConfigStatus(env),
       current_week: getIsoWeekInfo(),
       current_month: normalizeMonthKey(),
       totals: {
         plans: plansCountRow?.c || 0,
-        ...summarizeItems(itemRows.results),
+        ...stats,
+      },
+      notifications: {
+        pending_plans: pendingPlansRows.results.length,
+        pending_items: (stats.by_status.pending_review || 0) + (stats.by_status.draft || 0),
+        failed_items: stats.by_status.failed || 0,
+        latest_pending_plan: pendingPlansRows.results[0] || null,
       },
     });
   }
 
-  if (sub === '/marketing/config' && m === 'PUT') {
-    if (isAi) return bad('AI Token không được phép thay đổi cấu hình AI model', 403);
-    await requirePerm('marketing.approve', 'marketing:draft');
-    const b = await body(req);
-    const updates: Record<string, string> = {
-      gemini_last_status: '',
-      gemini_last_error: '',
-      gemini_last_checked_at: '',
-    };
-    let model = '';
-    if (b.gemini_model !== undefined) {
-      model = resolveGeminiModel(b.gemini_model || DEFAULT_GEMINI_MODEL);
-      updates.gemini_model = model;
-    }
-    if (b.gemini_base_url !== undefined) {
-      const rawGw = s(b.gemini_base_url, 300).trim();
-      const cleanGw = rawGw ? normalizeGeminiBaseUrl(rawGw, false) : '';
-      if (rawGw && !cleanGw) {
-        return bad('Gemini Base URL / AI Gateway phải bắt đầu bằng https:// và trỏ tới tên miền công khai hợp lệ (không dùng localhost hoặc IP nội bộ).');
-      }
-      updates.gemini_base_url = cleanGw;
-    }
-    if (!model) {
-      const cfg = await getEffectiveGoogleConfig(env);
-      model = cfg.gemini_model;
-    }
-    await setMarketingConfigValues(db, updates);
-    await record(0, 0, 'marketing.config_update', `gemini_model=${model}${updates.gemini_base_url !== undefined ? `, gw=${updates.gemini_base_url || 'cleared'}` : ''}`);
-    return J({ ok: true, gemini_model: model, gemini_base_url: updates.gemini_base_url });
-  }
-
-  if (sub === '/marketing/gemini/test' && m === 'POST') {
-    if (isAi) return bad('AI Token không được phép kiểm tra cấu hình Gemini', 403);
-    if (
-      !hasPerm(ctx.perms, 'marketing.write') &&
-      !hasPerm(ctx.perms, 'marketing.approve') &&
-      !hasPerm(ctx.perms, 'reports.read') &&
-      !hasPerm(ctx.perms, 'settings.write')
-    ) {
-      throw bad('Bạn không có quyền kiểm tra kết nối Gemini AI', 403);
-    }
-    const res = await verifyGeminiConnection(env, runtimeColo);
-    const googleCfg = await getEffectiveGoogleConfig(env);
-    await record(0, 0, 'marketing.gemini_test', `${res.status_code}${res.colo ? ` (${res.colo})` : ''}: ${res.error || res.reply || 'OK'}`, res.ok ? 'ok' : 'error');
-    return J({ ...res, providers: getSocialConfigStatus(env, googleCfg) });
+  // Verify live Meta Graph API Page token & permissions
+  if (sub === '/marketing/social/verify' && (m === 'GET' || m === 'POST')) {
+    await requirePerm('marketing.read', 'marketing:read');
+    const res = await verifyMetaPageToken(env);
+    return J(res, res.ok ? 200 : res.configured ? 502 : 200);
   }
 
   // 2. List plans & create plan (manual skeleton or AI Agent 22-item draft)
@@ -1155,7 +710,7 @@ export async function handleMarketingRoutes(
         a.push(s(u.searchParams.get('status'), 20));
       }
       const whereSql = w.length ? 'WHERE ' + w.join(' AND ') : '';
-      const plans = (await db.prepare(`SELECT * FROM marketing_plans ${whereSql} ORDER BY id DESC LIMIT 200`).bind(...a).all<Row>()).results;
+      const plans = (await db.prepare(`SELECT * FROM marketing_plans ${whereSql} ORDER BY id DESC LIMIT 50`).bind(...a).all<Row>()).results;
       const planIds = plans.map((x) => x.id);
       const itemsByPlan: Record<number, Row[]> = {};
       if (planIds.length) {
@@ -1178,74 +733,35 @@ export async function handleMarketingRoutes(
       await requirePerm('marketing.write', 'marketing:draft');
       const b = await body(req);
       const planType = b.plan_type === 'monthly' ? 'monthly' : 'weekly';
-      const scope = normalizeMarketingScope(b.scope);
-      const productScheduledAt = s(b.product_scheduled_at, 30);
       const weekInfo = planType === 'weekly' ? (b.week_key ? normalizeWeekKey(b.week_key) : getIsoWeekInfo(b.start_date)) : null;
       const weekKey = weekInfo ? weekInfo.weekKey : '';
       const monthKey = weekInfo ? weekInfo.monthKey : normalizeMonthKey(b.month_key);
       const startDate = weekInfo ? weekInfo.startDate : s(b.start_date, 10) || `${monthKey}-01`;
       const endDate = weekInfo ? weekInfo.endDate : s(b.end_date, 10) || `${monthKey}-28`;
 
-      const existingDup = weekKey
-        ? await db.prepare('SELECT * FROM marketing_plans WHERE week_key=?').bind(weekKey).first<Row>()
-        : null;
-      if (existingDup && (scope === 'all' || Array.isArray(b.items) || planType !== 'weekly')) {
-        return bad(`Tuần ${weekKey} đã có kế hoạch Marketing. Hãy mở kế hoạch hiện có để chỉnh sửa hoặc chọn phạm vi từng loại nội dung để tạo bổ sung.`, 409);
+      if (weekKey) {
+        const dup = await db.prepare('SELECT id FROM marketing_plans WHERE week_key=?').bind(weekKey).first();
+        if (dup) return bad(`Tuần ${weekKey} đã có kế hoạch Marketing. Hãy mở kế hoạch hiện có để chỉnh sửa hoặc duyệt.`, 409);
       }
 
       const title = s(b.title, 200) || (weekKey ? `Kế hoạch Marketing tuần ${weekKey}` : `Kế hoạch Marketing tháng ${monthKey}`);
       let incomingItems: Row[] = Array.isArray(b.items) ? b.items : [];
-      let existingPlanItems: Row[] = [];
-      let startOrder = 1;
-      if (existingDup) {
-        existingPlanItems = (await db.prepare('SELECT id,item_order,item_type,title,slug FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(existingDup.id).all<Row>()).results;
-        startOrder = existingPlanItems.reduce((mx, r) => Math.max(mx, Number(r.item_order || 0)), 0) + 1;
-      }
-
       if (!incomingItems.length && planType === 'weekly') {
-        const [cats, pcats, mediaPool, sheetRows] = await Promise.all([
-          db.prepare('SELECT id, name, slug FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
-          db.prepare('SELECT id, name, slug FROM post_categories ORDER BY sort,id').all<Row>(),
-          loadMarketingMediaPool(db),
-          db
-            .prepare("SELECT source_key, source_tab, source_row, product_json FROM marketing_sheet_products WHERE status='active' ORDER BY source_tab, source_row LIMIT 100")
-            .all<Row>(),
+        const [cats, pcats, mediaRows] = await Promise.all([
+          db.prepare('SELECT id FROM categories WHERE visible=1 ORDER BY sort,id LIMIT 1').all<Row>(),
+          db.prepare('SELECT id FROM post_categories ORDER BY sort,id LIMIT 1').all<Row>(),
+          db.prepare('SELECT url, usage_type FROM media ORDER BY COALESCE(is_owner_photo,1) DESC, id DESC LIMIT 30').all<Row>(),
         ]);
-        const sheetProducts: Row[] = sheetRows.results.map((r) => {
-          try {
-            return { ...JSON.parse(String(r.product_json || '{}')), source_key: r.source_key, source_tab: r.source_tab, source_row: r.source_row };
-          } catch {
-            return {};
-          }
-        });
-        const existingTitles = new Set(existingPlanItems.map((it) => String(it.title || '')).filter(Boolean));
-        const existingSlugs = new Set(existingPlanItems.map((it) => String(it.slug || '')).filter(Boolean));
         incomingItems = buildManual22Skeleton(
           { weekKey, startDate },
-          cats.results,
-          pcats.results,
-          mediaPool,
-          sheetProducts,
-          { scope, productScheduledAt, startOrder, existingTitles, existingSlugs }
+          cats.results[0]?.id ? Number(cats.results[0].id) : null,
+          pcats.results[0]?.id ? Number(pcats.results[0].id) : null,
+          mediaRows.results
         );
       }
       if (!incomingItems.length) return bad('Cần cung cấp danh sách items cho kế hoạch');
-      const badItem = incomingItems.find((it) => isIncompleteMarketingTitle(it?.title));
-      if (badItem) {
-        return bad(`Mục "${s(badItem?.title, 120) || 'Chưa đặt tên'}" chưa hoàn thiện tên. Vui lòng đặt tên đầy đủ cho từng sản phẩm, bài viết và bài đăng Fanpage trước khi lưu kế hoạch.`, 400);
-      }
 
       const initialStatus: 'draft' | 'pending_review' = b.submit_review ? 'pending_review' : 'draft';
-      if (existingDup) {
-        const existingPlanId = Number(existingDup.id);
-        await insertMarketingItemsBatch(db, existingPlanId, weekKey, incomingItems.slice(0, 40), initialStatus, actorLabel);
-        await recomputePlanStatus(db, existingPlanId);
-        await record(existingPlanId, 0, 'plan.append_scope', `${weekKey}:${scope} (+${incomingItems.length} items)`);
-        const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(existingPlanId).first<Row>();
-        const items = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(existingPlanId).all<Row>()).results.map(hydrateMarketingItem);
-        return J({ ok: true, id: existingPlanId, appended: true, added_count: incomingItems.length, scope, plan, items, summary_counts: summarizeItems(items) }, 201);
-      }
-
       let planId = 0;
       try {
         const res = await db
@@ -1261,25 +777,23 @@ export async function handleMarketingRoutes(
       }
 
       await insertMarketingItemsBatch(db, planId, weekKey, incomingItems.slice(0, 40), initialStatus, actorLabel);
-      await record(planId, 0, 'plan.create', `${title} (${incomingItems.length} items, scope=${scope})`);
+      await record(planId, 0, 'plan.create', `${title} (${incomingItems.length} items)`);
       const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(planId).first<Row>();
-      const items = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>()).results.map(hydrateMarketingItem);
-      return J({ ok: true, id: planId, scope, plan, items, summary_counts: summarizeItems(items) }, 201);
+      const items = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>()).results.map((it) =>
+        hydrateMarketingItem(it, plan)
+      );
+      return J({ ok: true, id: planId, plan, items, summary_counts: summarizeItems(items) }, 201);
     }
   }
 
-  // 3. Generate weekly plan (full 22 items or single content type) using Gemini API
+  // 3. Generate 22-item weekly plan using Gemini API free tier
   if (sub === '/marketing/plans/generate-weekly' && m === 'POST') {
     await requirePerm('marketing.write', 'marketing:draft');
     const b = await body(req);
-    const scope = normalizeMarketingScope(b.scope);
-    const productScheduledAt = s(b.product_scheduled_at, 30);
     const weekInfo = b.week_key ? normalizeWeekKey(b.week_key) : getIsoWeekInfo(b.start_date);
     const existing = await db.prepare('SELECT * FROM marketing_plans WHERE week_key=?').bind(weekInfo.weekKey).first<Row>();
-    const appendMode = !!existing && !b.replace_draft && scope !== 'all';
-
-    if (existing && !b.replace_draft && scope === 'all') {
-      return bad(`Tuần ${weekInfo.weekKey} đã có kế hoạch (mã ${existing.id}). Không tạo trùng toàn tuần để tránh lặp nội dung — bạn có thể chọn tạo bổ sung từng loại (Sản phẩm, Bài viết, Kinh nghiệm hoặc Fanpage).`, 409);
+    if (existing && !b.replace_draft) {
+      return bad(`Tuần ${weekInfo.weekKey} đã có kế hoạch (#${existing.id}). Không tạo trùng để tránh lặp nội dung.`, 409);
     }
     if (existing && b.replace_draft) {
       if (Number(existing.approved_version || 0) > 0 || ['approved', 'scheduled', 'published', 'partial'].includes(String(existing.status))) {
@@ -1287,54 +801,14 @@ export async function handleMarketingRoutes(
       }
     }
 
-    const existingPlanItems = appendMode && existing
-      ? (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(existing.id).all<Row>()).results
-      : [];
-    const startOrder = appendMode
-      ? existingPlanItems.reduce((mx, r) => Math.max(mx, Number(r.item_order || 0)), 0) + 1
-      : 1;
-
-    await logMarketing(
-      db,
-      Number(existing?.id || 0),
-      0,
-      actorLabel,
-      'plan.google_sheets_snapshot',
-      'ok',
-      'Using the latest active Google Sheets catalog snapshot; synchronize Sheets separately before generating if the source has changed.'
-    );
-    const gen = await generateWeekly22PlanWithGemini(env, weekInfo, s(b.focus_note, 400), runtimeColo, {
-      scope,
-      productScheduledAt,
-      startOrder,
-      existingPlanItems,
-    });
+    const gen = await generateWeekly22PlanWithGemini(env, weekInfo, s(b.focus_note, 400));
     if (!gen.ok || !gen.items?.length) {
       await logMarketing(db, existing?.id || 0, 0, actorLabel, 'plan.generate_gemini', 'error', gen.error || 'Gemini failed');
-      const googleCfg = await getEffectiveGoogleConfig(env);
-      const codeNum =
-        gen.code === 'GEMINI_NOT_CONFIGURED' || gen.code === 'GEMINI_UNAVAILABLE'
-          ? 503
-          : gen.code === 'GEMINI_QUOTA_EXCEEDED'
-            ? 429
-            : 502;
-      return J({ error: gen.error, code: gen.code, provider: gen.provider, model: gen.model, providers: getSocialConfigStatus(env, googleCfg) }, codeNum);
+      const codeNum = gen.code === 'GEMINI_NOT_CONFIGURED' ? 503 : gen.code === 'GEMINI_QUOTA_EXCEEDED' ? 429 : 502;
+      return J({ error: gen.error, code: gen.code, provider: gen.provider, model: gen.model }, codeNum);
     }
 
     let planId = existing ? Number(existing.id) : 0;
-    if (existing && appendMode) {
-      await insertMarketingItemsBatch(db, planId, weekInfo.weekKey, gen.items, 'pending_review', actorLabel);
-      await db
-        .prepare("UPDATE marketing_plans SET ai_provider=?, ai_model=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
-        .bind(gen.provider, gen.model, planId)
-        .run();
-      await recomputePlanStatus(db, planId);
-      await record(planId, 0, 'plan.generate_gemini_scope', `${weekInfo.weekKey}:${scope} (+${gen.items.length} items, ${gen.model})`);
-      const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(planId).first<Row>();
-      const items = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>()).results.map(hydrateMarketingItem);
-      return J({ ok: true, id: planId, appended: true, added_count: gen.items.length, scope, plan, items, summary_counts: summarizeItems(items) }, 201);
-    }
-
     if (existing) {
       await db.prepare('DELETE FROM marketing_items WHERE plan_id=?').bind(planId).run();
       await db
@@ -1371,171 +845,15 @@ export async function handleMarketingRoutes(
     }
 
     await insertMarketingItemsBatch(db, planId, weekInfo.weekKey, gen.items, 'pending_review', actorLabel);
-    await record(planId, 0, 'plan.generate_gemini', `${weekInfo.weekKey}: ${gen.items.length} items (${scope}, ${gen.model})`);
+    await record(planId, 0, 'plan.generate_gemini', `${weekInfo.weekKey}: 22 items (${gen.model})`);
     const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(planId).first<Row>();
-    const items = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>()).results.map(hydrateMarketingItem);
-    return J({ ok: true, id: planId, scope, plan, items, summary_counts: summarizeItems(items) }, 201);
+    const items = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>()).results.map((it) =>
+      hydrateMarketingItem(it, plan)
+    );
+    return J({ ok: true, id: planId, plan, items, summary_counts: summarizeItems(items) }, 201);
   }
 
-  const repairIncompletePlanItems = async (plan: Row): Promise<number> => {
-    const planId = Number(plan.id);
-    const rawItems = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>()).results;
-    const candidates = rawItems.filter(
-      (it) =>
-        ['draft', 'pending_review'].includes(String(it.status)) &&
-        Number(it.approved_revision || 0) === 0 &&
-        Number(it.target_id || 0) === 0 &&
-        (isIncompleteMarketingTitle(it.title) || !normImg(it.image_url))
-    );
-    if (!candidates.length) return 0;
-
-    const [cats, pcats, mediaPool, sheetRows] = await Promise.all([
-      db.prepare('SELECT id, name, slug FROM categories WHERE visible=1 ORDER BY sort,id').all<Row>(),
-      db.prepare('SELECT id, name, slug FROM post_categories ORDER BY sort,id').all<Row>(),
-      loadMarketingMediaPool(db),
-      db
-        .prepare("SELECT source_key, source_tab, source_row, product_json FROM marketing_sheet_products WHERE status='active' ORDER BY source_tab, source_row LIMIT 100")
-        .all<Row>(),
-    ]);
-    const sheetProducts: Row[] = sheetRows.results.map((r) => {
-      try {
-        return { ...JSON.parse(String(r.product_json || '{}')), source_key: r.source_key, source_tab: r.source_tab, source_row: r.source_row };
-      } catch {
-        return {};
-      }
-    });
-    const usedTitles = new Set(rawItems.filter((it) => !isIncompleteMarketingTitle(it.title)).map((it) => String(it.title).trim().toLowerCase()));
-    const usedSlugs = new Set(rawItems.map((it) => String(it.slug || '').trim()).filter(Boolean));
-    const skel = buildManual22Skeleton(
-      { weekKey: String(plan.week_key || getIsoWeekInfo().weekKey), startDate: String(plan.start_date || getIsoWeekInfo().startDate) },
-      cats.results,
-      pcats.results,
-      mediaPool,
-      sheetProducts
-    );
-    const byType = (t: string) => skel.filter((x) => x.item_type === t);
-    const cursors: Record<string, number> = { product: 0, post: 0, care_guide: 0, fanpage: 0 };
-    const stmts: ReturnType<D1Database['prepare']>[] = [];
-
-    for (const it of candidates) {
-      const needsTitleRepair = isIncompleteMarketingTitle(it.title);
-      const needsImageRepair = !normImg(it.image_url);
-      const pool = byType(String(it.item_type));
-      if (!pool.length) continue;
-      let tpl: Row | null = null;
-      for (let step = 0; step < pool.length; step++) {
-        const probe = pool[(cursors[String(it.item_type)] + step) % pool.length];
-        if (!needsTitleRepair || !usedTitles.has(String(probe.title || '').trim().toLowerCase())) {
-          tpl = probe;
-          cursors[String(it.item_type)] = (cursors[String(it.item_type)] + step + 1) % pool.length;
-          break;
-        }
-      }
-      if (!tpl) {
-        tpl = pool[cursors[String(it.item_type)] % pool.length];
-        cursors[String(it.item_type)]++;
-      }
-
-      if (!needsTitleRepair && needsImageRepair) {
-        const nextImg = normImg(tpl.image_url);
-        if (!nextImg) continue;
-        const curGal = parseJsonArr(it.gallery_json);
-        const nextGal = cleanImgArr(Array.from(new Set([nextImg, ...curGal])).slice(0, 6));
-        stmts.push(
-          db
-            .prepare('UPDATE marketing_items SET image_url=?, gallery_json=?, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=?')
-            .bind(nextImg, nextGal || JSON.stringify([nextImg]), actorLabel, it.id)
-        );
-        continue;
-      }
-
-      const nextTitle = s(tpl.title, 200);
-      let nextSlug = it.item_type === 'fanpage' ? '' : slugify(String(tpl.slug || nextTitle));
-      if (nextSlug && usedSlugs.has(nextSlug)) nextSlug = `${nextSlug.slice(0, 88)}-${it.id}`;
-      if (nextSlug) usedSlugs.add(nextSlug);
-      usedTitles.add(nextTitle.toLowerCase());
-
-      const tplPayload = (tpl.payload && typeof tpl.payload === 'object' ? tpl.payload : {}) as Row;
-      const curPayload = parseJsonObj(it.payload_json);
-      const isSheetBacked = it.item_type === 'product' && tplPayload.source_sheet_approved === true;
-      const repairedImg = normImg(it.image_url) || normImg(tpl.image_url);
-      const curGal = parseJsonArr(it.gallery_json);
-      const tplGal = parseJsonArr(tpl.gallery_json);
-      const repairedGal = cleanImgArr(Array.from(new Set([...(repairedImg ? [repairedImg] : []), ...curGal, ...tplGal])).slice(0, 6));
-
-      if (isSheetBacked) {
-        const nextImg = normImg(tpl.image_url) || repairedImg;
-        const nextGal = typeof tpl.gallery_json === 'string' && tplGal.length ? tpl.gallery_json : repairedGal;
-        stmts.push(
-          db
-            .prepare(
-              `UPDATE marketing_items SET
-                title=?, slug=?, category_id=?, proposed_price=?, price_mode=?, price_approved=?, specs_verified=?,
-                verified_notes=?, primary_keyword=?, secondary_keywords=?, seo_title=?, seo_desc=?,
-                image_url=?, gallery_json=?, payload_json=?, updated_by=?, updated_at=CURRENT_TIMESTAMP
-              WHERE id=?`
-            )
-            .bind(
-              nextTitle,
-              nextSlug,
-              tpl.category_id ? n(tpl.category_id) : it.category_id,
-              n(tpl.proposed_price),
-              tpl.price_mode === 'fixed' ? 'fixed' : 'contact',
-              1,
-              1,
-              s(tpl.verified_notes, 500),
-              s(it.primary_keyword || tpl.primary_keyword, 120),
-              s(it.secondary_keywords || tpl.secondary_keywords, 300),
-              `${nextTitle} – T Flora`,
-              s(tpl.seo_desc || it.seo_desc, 300),
-              nextImg,
-              nextGal || it.gallery_json || '[]',
-              JSON.stringify({ ...curPayload, ...tplPayload }),
-              actorLabel,
-              it.id
-            )
-        );
-      } else {
-        const nextPayload = { ...tplPayload, ...curPayload };
-        if (it.item_type === 'product') {
-          if (!s(nextPayload.short_desc, 500) && tplPayload.short_desc) nextPayload.short_desc = tplPayload.short_desc;
-          if (!s(nextPayload.description, 8000) && tplPayload.description) nextPayload.description = tplPayload.description;
-          if (!s(nextPayload.flower_type, 250) && tplPayload.flower_type) nextPayload.flower_type = tplPayload.flower_type;
-          if (!s(nextPayload.color, 120) && tplPayload.color) nextPayload.color = tplPayload.color;
-          if (!s(nextPayload.size, 120) && tplPayload.size) nextPayload.size = tplPayload.size;
-          if (!s(nextPayload.occasion, 200) && tplPayload.occasion) nextPayload.occasion = tplPayload.occasion;
-        }
-        const nextSeoTitle = isIncompleteMarketingTitle(it.seo_title) || !s(it.seo_title, 120) ? `${nextTitle} – T Flora` : s(it.seo_title, 120);
-        stmts.push(
-          db
-            .prepare(
-              `UPDATE marketing_items SET
-                title=?, slug=?, seo_title=?, primary_keyword=?, secondary_keywords=?, image_url=?, gallery_json=?, payload_json=?, updated_by=?, updated_at=CURRENT_TIMESTAMP
-              WHERE id=?`
-            )
-            .bind(
-              nextTitle,
-              nextSlug,
-              nextSeoTitle,
-              s(it.primary_keyword || tpl.primary_keyword, 120),
-              s(it.secondary_keywords || tpl.secondary_keywords, 300),
-              repairedImg,
-              repairedGal || it.gallery_json || '[]',
-              JSON.stringify(nextPayload),
-              actorLabel,
-              it.id
-            )
-        );
-      }
-    }
-    if (stmts.length) {
-      await db.batch(stmts);
-      await logMarketing(db, planId, 0, actorLabel, 'plan.repair_placeholders', 'ok', `Đã tự động hoàn thiện ${stmts.length} mục nháp (tiêu đề / hình ảnh)`);
-    }
-    return stmts.length;
-  };
-
-  // 4. Plan detail, edit, bulk approve, publish
+  // 4. Plan detail, edit, one-click approve, publish approved
   if ((mm = /^\/marketing\/plans\/(\d+)$/.exec(sub))) {
     const planId = +mm[1];
     const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(planId).first<Row>();
@@ -1543,13 +861,12 @@ export async function handleMarketingRoutes(
 
     if (m === 'GET') {
       await requirePerm('marketing.read', 'marketing:read');
-      await repairIncompletePlanItems(plan).catch(() => 0);
       const [itemsRes, revsRes, logsRes] = await Promise.all([
         db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>(),
         db.prepare('SELECT id,plan_id,version,approved_by,approved_at,note FROM marketing_plan_revisions WHERE plan_id=? ORDER BY version DESC').bind(planId).all<Row>(),
-        db.prepare('SELECT * FROM marketing_logs WHERE plan_id=? ORDER BY id DESC LIMIT 60').bind(planId).all<Row>(),
+        db.prepare('SELECT * FROM marketing_logs WHERE plan_id=? ORDER BY id DESC LIMIT 50').bind(planId).all<Row>(),
       ]);
-      const items = itemsRes.results.map(hydrateMarketingItem);
+      const items = itemsRes.results.map((it) => hydrateMarketingItem(it, plan));
       return J({ plan, items, summary_counts: summarizeItems(items), revisions: revsRes.results, logs: logsRes.results });
     }
 
@@ -1577,7 +894,7 @@ export async function handleMarketingRoutes(
     }
   }
 
-  // One-click bulk approve weekly plan (HUMAN ADMIN ONLY — never auto-verifies specs or unapproved fixed prices!)
+  // One-click approve plan (HUMAN ADMIN ONLY — NEVER silently verifies unconfirmed products or prices!)
   if ((mm = /^\/marketing\/plans\/(\d+)\/approve$/.exec(sub)) && m === 'POST') {
     if (isAi) return bad('Bước duyệt kế hoạch bắt buộc do quản trị viên thực hiện trực tiếp trên hệ thống', 403);
     await requirePerm('marketing.approve', 'marketing:draft');
@@ -1585,59 +902,66 @@ export async function handleMarketingRoutes(
     const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(planId).first<Row>();
     if (!plan) return bad('Không tìm thấy kế hoạch Marketing', 404);
 
-    await repairIncompletePlanItems(plan).catch(() => 0);
-
     const b = (await req.json().catch(() => ({}))) as Row;
-    // Strict opt-in ONLY: defaults to false so bulk approve NEVER blindly approves unverified fixed prices
-    const approveVerifiedFixedPrices = b.approve_prices === true;
-    const note = s(b.note, 300) || 'Duyệt tập trung kế hoạch tuần';
+    const note = s(b.note, 300) || 'Duyệt kế hoạch Marketing';
     const items = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>()).results;
     if (!items.length) return bad('Kế hoạch chưa có nội dung để duyệt', 400);
 
     const nextVer = Number(plan.approved_version || 0) + 1;
     const now = nowVN();
 
-    const blockedProducts: Row[] = [];
-    const stmts: ReturnType<D1Database['prepare']>[] = [];
+    const approvedStmts: ReturnType<D1Database['prepare']>[] = [];
+    const skippedUnverified: Row[] = [];
 
     for (const it of items) {
       if (['published', 'scheduled'].includes(String(it.status))) continue;
 
-      if (isIncompleteMarketingTitle(it.title)) {
-        blockedProducts.push({ id: it.id, item_order: it.item_order, title: it.title, reason: 'Tên nội dung chưa hoàn thiện (không được để tên mẫu hoặc gắn #số thứ tự); cần cập nhật tên đầy đủ trước khi duyệt' });
-        continue;
-      }
-
       if (it.item_type === 'product') {
-        if (Number(it.specs_verified || 0) !== 1) {
-          blockedProducts.push({ id: it.id, item_order: it.item_order, title: it.title, reason: 'Chưa xác minh thông số (specs_verified=0)' });
+        const specsOk = areRequiredSpecGroupsVerified(it);
+        const fixedNeedsConfirm = it.price_mode === 'fixed' && (!Number(it.price_approved || 0) || n(it.proposed_price) <= 0);
+        if (!specsOk || fixedNeedsConfirm) {
+          const check = evaluatePublishReadiness({ ...it, approved_revision: it.revision_no }, { ...plan, approved_version: nextVer });
+          skippedUnverified.push({
+            id: it.id,
+            item_order: it.item_order,
+            title: it.title,
+            reasons: check.blockers,
+          });
           continue;
         }
-        if (it.price_mode === 'fixed' && !approveVerifiedFixedPrices && Number(it.price_approved || 0) !== 1) {
-          blockedProducts.push({ id: it.id, item_order: it.item_order, title: it.title, reason: 'Sản phẩm giá cố định chưa duyệt giá bán' });
+      } else {
+        const check = evaluatePublishReadiness({ ...it, approved_revision: it.revision_no }, { ...plan, approved_version: nextVer });
+        if (!check.publishable) {
+          skippedUnverified.push({
+            id: it.id,
+            item_order: it.item_order,
+            title: it.title,
+            reasons: check.blockers,
+          });
           continue;
         }
-        const priceOk = it.price_mode !== 'fixed' ? 1 : approveVerifiedFixedPrices || Number(it.price_approved || 0) === 1 ? 1 : 0;
-        stmts.push(
-          db
-            .prepare(
-              "UPDATE marketing_items SET status='approved', approved_revision=revision_no, price_approved=?, error_code='', error_message='', updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
-            )
-            .bind(priceOk, actorLabel, it.id)
-        );
-        continue;
       }
 
-      stmts.push(
+      approvedStmts.push(
         db
           .prepare(
-            "UPDATE marketing_items SET status='approved', approved_revision=revision_no, price_approved=1, error_code='', error_message='', updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
+            "UPDATE marketing_items SET status='approved', approved_revision=revision_no, error_message='', non_retryable=0, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
           )
           .bind(actorLabel, it.id)
       );
     }
 
-    if (stmts.length) await db.batch(stmts);
+    if (!approvedStmts.length && skippedUnverified.length) {
+      return J(
+        {
+          error: 'Chưa có mục nào đủ điều kiện duyệt (các sản phẩm chưa xác minh thông số/giá hoặc bài viết thiếu nội dung/ảnh hợp lệ).',
+          skipped_unverified_products: skippedUnverified,
+        },
+        409
+      );
+    }
+
+    if (approvedStmts.length) await db.batch(approvedStmts);
 
     const refreshed = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>()).results;
     await db
@@ -1648,37 +972,20 @@ export async function handleMarketingRoutes(
       .prepare('UPDATE marketing_plans SET approved_version=?, approved_by=?, approved_at=?, updated_at=CURRENT_TIMESTAMP WHERE id=?')
       .bind(nextVer, actorLabel, now, planId)
       .run();
-
-    const pubResults: Row[] = [];
-    if (b.publish_now === true && hasPerm(ctx.perms, 'marketing.publish')) {
-      const updatedPlan = (await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(planId).first<Row>()) || { ...plan, approved_version: nextVer };
-      const imgCache = new Map<string, Promise<{ ok: boolean; permanent?: boolean; transient?: boolean; error?: string }>>();
-      for (const it of refreshed) {
-        if (it.status !== 'approved') continue;
-        const r = await publishApprovedItem(env, it, updatedPlan, u.origin, actorLabel, true, { publishNow: true, verifiedImageCache: imgCache });
-        pubResults.push({ id: it.id, item_type: it.item_type, title: it.title, ...r });
-      }
-    }
-
     const nextPlanStatus = await recomputePlanStatus(db, planId);
-    const pubOkCount = pubResults.filter((r) => r.ok).length;
-    const pubFailCount = pubResults.length - pubOkCount;
     await record(
       planId,
       0,
       'plan.approve',
-      `v${nextVer} (approved=${stmts.length}, blocked=${blockedProducts.length}, published=${pubOkCount}, failed=${pubFailCount})`,
-      blockedProducts.length || pubFailCount ? 'warn' : 'ok'
+      `v${nextVer} (${approvedStmts.length} approved, ${skippedUnverified.length} skipped unverified)`
     );
     return J({
       ok: true,
       approved_version: nextVer,
       status: nextPlanStatus,
-      approved_items: stmts.length,
-      blocked_unverified_products: blockedProducts,
-      published: pubOkCount,
-      failed: pubFailCount,
-      results: pubResults,
+      approved_items: approvedStmts.length,
+      skipped_count: skippedUnverified.length,
+      skipped_unverified_products: skippedUnverified,
     });
   }
 
@@ -1695,7 +1002,6 @@ export async function handleMarketingRoutes(
     const b = (await req.json().catch(() => ({}))) as Row;
     const onlyIds = Array.isArray(b.item_ids) ? new Set(b.item_ids.map((x: unknown) => n(x)).filter(Boolean)) : null;
     const includeFailed = !!b.retry_failed;
-    const publishNow = b.publish_now === true;
     const allItems = (await db.prepare('SELECT * FROM marketing_items WHERE plan_id=? ORDER BY item_order,id').bind(planId).all<Row>()).results;
     const candidates = allItems.filter((it) => {
       if (onlyIds && !onlyIds.has(Number(it.id))) return false;
@@ -1708,16 +1014,15 @@ export async function handleMarketingRoutes(
       const unapprovedPending = allItems.some((it) => ['draft', 'pending_review'].includes(String(it.status)));
       return bad(
         unapprovedPending
-          ? 'Các nội dung trong kế hoạch vẫn đang chờ duyệt hoặc chưa được xác minh thông số sản phẩm.'
+          ? 'Các nội dung trong kế hoạch vẫn đang chờ duyệt/xác minh thông số hoặc chưa được duyệt lại sau chỉnh sửa.'
           : 'Không có mục nào ở trạng thái đã duyệt (approved) sẵn sàng xuất bản.',
         409
       );
     }
 
     const results: Row[] = [];
-    const imgCache = new Map<string, Promise<{ ok: boolean; permanent?: boolean; transient?: boolean; error?: string }>>();
     for (const it of candidates) {
-      const r = await publishApprovedItem(env, it, plan, u.origin, actorLabel, includeFailed, { publishNow, verifiedImageCache: imgCache });
+      const r = await publishApprovedItem(env, it, plan, u.origin, actorLabel);
       results.push({ id: it.id, item_type: it.item_type, title: it.title, ...r });
     }
     const nextPlanStatus = await recomputePlanStatus(db, planId);
@@ -1732,10 +1037,11 @@ export async function handleMarketingRoutes(
     const itemId = +mm[1];
     const item = await db.prepare('SELECT * FROM marketing_items WHERE id=?').bind(itemId).first<Row>();
     if (!item) return bad('Không tìm thấy nội dung Marketing', 404);
+    const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(item.plan_id).first<Row>();
 
     if (m === 'GET') {
       await requirePerm('marketing.read', 'marketing:read');
-      return J(hydrateMarketingItem(item));
+      return J(hydrateMarketingItem(item, plan));
     }
 
     if (m === 'PUT' || m === 'PATCH') {
@@ -1745,28 +1051,26 @@ export async function handleMarketingRoutes(
       }
       const b = await body(req);
 
-      if (b.payload && typeof b.payload === 'object' && hasDisallowedAdsFields(b.payload as Row)) {
-        return bad('Không được phép bật quảng cáo trả phí (is_ad / boost) trên bài đăng Fanpage.', 400);
+      // Priority 1 & RBAC: AI Tokens MUST NEVER confirm prices, verify specs, or mark provenance as owner_confirmed
+      if (isAi) {
+        const aiTriedConfirmPrice = b.price_approved === true || b.price_approved === 1;
+        const aiTriedConfirmSpecs =
+          b.specs_verified === true ||
+          b.specs_verified === 1 ||
+          b.provenance === 'owner_confirmed' ||
+          (b.spec_verification && typeof b.spec_verification === 'object' && Object.values(b.spec_verification).some(Boolean));
+        if (aiTriedConfirmPrice || aiTriedConfirmSpecs) {
+          await logApi(env, 'ai', actorLabel, m, p, 'marketing:verify_blocked', 403, ctx.ip, 'AI attempted self-verification');
+          return bad('AI Token không được phép tự xác nhận giá bán hoặc tự xác minh thông số sản phẩm', 403);
+        }
       }
 
       const nextTitle = b.title !== undefined ? s(b.title, 200) : item.title;
       const nextSlug = item.item_type === 'fanpage' ? '' : slugify(b.slug !== undefined ? s(b.slug, 120) : s(item.slug || nextTitle, 120));
-      const nextCatId = b.category_id !== undefined ? (n(b.category_id) || null) : item.category_id;
-      const nextPcatId = b.post_category_id !== undefined ? (n(b.post_category_id) || null) : item.post_category_id;
-
-      // AI Tokens can NEVER set specs_verified=1, price_approved=1, or switch product to fixed price
-      let nextPriceMode = b.price_mode !== undefined ? (b.price_mode === 'fixed' ? 'fixed' : 'contact') : item.price_mode;
-      let nextPrice = b.proposed_price !== undefined ? n(b.proposed_price) : n(item.proposed_price);
-      let nextSpecsVerified = b.specs_verified !== undefined ? (b.specs_verified ? 1 : 0) : item.specs_verified;
-
-      if (isAi && item.item_type === 'product') {
-        nextSpecsVerified = 0;
-        if (b.price_mode !== undefined || b.proposed_price !== undefined) {
-          nextPriceMode = 'contact';
-          nextPrice = 0;
-        }
-      }
-
+      const nextCatId = b.category_id !== undefined ? n(b.category_id) || null : item.category_id;
+      const nextPcatId = b.post_category_id !== undefined ? n(b.post_category_id) || null : item.post_category_id;
+      const nextPriceMode = b.price_mode !== undefined ? (b.price_mode === 'fixed' ? 'fixed' : 'contact') : item.price_mode;
+      const nextPrice = b.proposed_price !== undefined ? n(b.proposed_price) : n(item.proposed_price);
       const nextImg = b.image_url !== undefined ? normImg(b.image_url) : item.image_url;
       if (nextImg && !isImgUrl(nextImg)) return bad('URL ảnh không hợp lệ');
       const nextGal = b.gallery !== undefined || b.gallery_urls !== undefined ? cleanImgArr(b.gallery ?? b.gallery_urls) || '[]' : item.gallery_json;
@@ -1774,32 +1078,135 @@ export async function handleMarketingRoutes(
       const nextPayloadObj = b.payload && typeof b.payload === 'object' ? { ...curPayload, ...b.payload } : curPayload;
       const nextPayloadJson = JSON.stringify(nextPayloadObj);
       const nextSched = b.scheduled_at !== undefined ? s(b.scheduled_at, 30).replace('T', ' ') : item.scheduled_at;
+      const nextPrimaryKw = b.primary_keyword !== undefined ? s(b.primary_keyword, 120) : item.primary_keyword;
+      const nextSecondaryKw = b.secondary_keywords !== undefined ? s(b.secondary_keywords, 300) : item.secondary_keywords;
+      const nextSeoTitle = b.seo_title !== undefined ? s(b.seo_title, 120) : item.seo_title;
+      const nextSeoDesc = b.seo_desc !== undefined ? s(b.seo_desc, 300) : item.seo_desc;
       const nextVerifiedNotes = b.verified_notes !== undefined ? s(b.verified_notes, 500) : item.verified_notes;
 
       const contentChanged =
         nextTitle !== item.title ||
         nextSlug !== item.slug ||
+        nextCatId !== item.category_id ||
+        nextPcatId !== item.post_category_id ||
         nextPrice !== Number(item.proposed_price || 0) ||
         nextPriceMode !== item.price_mode ||
         nextImg !== item.image_url ||
         nextGal !== item.gallery_json ||
         nextPayloadJson !== item.payload_json ||
         nextSched !== item.scheduled_at ||
-        (item.item_type === 'product' && nextSpecsVerified !== Number(item.specs_verified || 0)) ||
-        (b.seo_title !== undefined && s(b.seo_title, 120) !== item.seo_title) ||
-        (b.seo_desc !== undefined && s(b.seo_desc, 300) !== item.seo_desc);
+        nextPrimaryKw !== item.primary_keyword ||
+        nextSecondaryKw !== item.secondary_keywords ||
+        nextSeoTitle !== item.seo_title ||
+        nextSeoDesc !== item.seo_desc;
+
+      const priceChanged = nextPrice !== Number(item.proposed_price || 0) || nextPriceMode !== item.price_mode;
+      const specsTextChanged =
+        item.item_type === 'product' &&
+        (s(nextPayloadObj.flower_type) !== s(curPayload.flower_type) ||
+          s(nextPayloadObj.fruit_types) !== s(curPayload.fruit_types) ||
+          s(nextPayloadObj.basket_items) !== s(curPayload.basket_items) ||
+          s(nextPayloadObj.size) !== s(curPayload.size) ||
+          s(nextPayloadObj.color) !== s(curPayload.color));
+
+      const now = nowVN();
+
+      // Compute spec verification & provenance
+      let nextSpecVer = parseSpecVerification(item.spec_verification_json, Number(item.specs_verified || 0) === 1);
+      let nextSpecsVerified = Number(item.specs_verified || 0);
+      let nextSpecsBy = String(item.specs_verified_by || '');
+      let nextSpecsAt = String(item.specs_verified_at || '');
+      let nextProvenance = normalizeProvenance(item.provenance);
+
+      if (isAi) {
+        if (specsTextChanged || priceChanged) {
+          nextProvenance = 'ai_suggested';
+          nextSpecsVerified = 0;
+          nextSpecVer = { flower_or_fruit: false, size_color: false, stock: false };
+          nextSpecsBy = '';
+          nextSpecsAt = '';
+        }
+      } else {
+        if (b.provenance !== undefined) nextProvenance = normalizeProvenance(b.provenance);
+        if (item.item_type === 'product') {
+          if (b.spec_verification && typeof b.spec_verification === 'object') {
+            nextSpecVer = {
+              flower_or_fruit: !!b.spec_verification.flower_or_fruit,
+              size_color: !!b.spec_verification.size_color,
+              stock: !!b.spec_verification.stock,
+              confirmed_by: actorLabel,
+              confirmed_at: now,
+            };
+          } else if (b.specs_verified !== undefined) {
+            const flag = !!b.specs_verified;
+            nextSpecVer = {
+              flower_or_fruit: flag,
+              size_color: flag,
+              stock: flag,
+              confirmed_by: flag ? actorLabel : '',
+              confirmed_at: flag ? now : '',
+            };
+          } else if (specsTextChanged) {
+            // Changing actual spec text invalidates old verification until re-confirmed
+            nextSpecVer = { flower_or_fruit: false, size_color: false, stock: false };
+          }
+
+          const hasFlowerOrFruit = !!(s(nextPayloadObj.flower_type) || s(nextPayloadObj.fruit_types) || s(nextPayloadObj.basket_items));
+          const hasSizeOrColor = !!(s(nextPayloadObj.size) || s(nextPayloadObj.color));
+          const groupsOk = nextSpecVer.flower_or_fruit && nextSpecVer.size_color && nextSpecVer.stock && hasFlowerOrFruit && hasSizeOrColor;
+          nextSpecsVerified = groupsOk ? 1 : 0;
+          if (nextSpecsVerified) {
+            nextSpecsBy = actorLabel;
+            nextSpecsAt = now;
+            nextProvenance = 'owner_confirmed';
+          } else {
+            nextSpecsBy = '';
+            nextSpecsAt = '';
+            if (nextProvenance === 'owner_confirmed') nextProvenance = 'store_provided';
+          }
+        }
+      }
 
       const wasApproved = Number(item.approved_revision || 0) > 0 && ['approved', 'scheduled', 'failed'].includes(String(item.status));
-      const nextRevision = contentChanged && wasApproved ? Number(item.revision_no || 1) + 1 : Number(item.revision_no || 1);
-      const nextStatus = contentChanged && wasApproved ? 'pending_review' : b.submit_review ? 'pending_review' : item.status;
-      const priceChanged = nextPrice !== Number(item.proposed_price || 0) || nextPriceMode !== item.price_mode;
-      const nextPriceApproved = isAi || priceChanged || !nextSpecsVerified ? 0 : item.price_approved;
+
+      // Compute price verification
+      let nextPriceApproved = Number(item.price_approved || 0);
+      let nextPriceBy = String(item.price_verified_by || '');
+      let nextPriceAt = String(item.price_verified_at || '');
+      if (isAi || priceChanged || nextPriceMode !== 'fixed' || nextPrice <= 0) {
+        nextPriceApproved = 0;
+        nextPriceBy = '';
+        nextPriceAt = '';
+      }
+      // Human admin can confirm price on unapproved draft ONLY if price wasn't changed from an already-approved state (if edited after approval, force re-approval first)
+      if (!isAi && b.price_approved !== undefined) {
+        if (b.price_approved && nextPriceMode === 'fixed' && nextPrice > 0 && !(wasApproved && priceChanged)) {
+          nextPriceApproved = 1;
+          nextPriceBy = actorLabel;
+          nextPriceAt = now;
+        } else {
+          nextPriceApproved = 0;
+          nextPriceBy = '';
+          nextPriceAt = '';
+        }
+      }
+
+      const verificationChanged =
+        nextSpecsVerified !== Number(item.specs_verified || 0) ||
+        nextPriceApproved !== Number(item.price_approved || 0);
+
+      const mustReapprove = wasApproved && (contentChanged || !nextSpecsVerified || (nextPriceMode === 'fixed' && !nextPriceApproved));
+      const nextRevision =
+        wasApproved && (contentChanged || verificationChanged) ? Number(item.revision_no || 1) + 1 : Number(item.revision_no || 1);
+      const nextStatus = mustReapprove ? 'pending_review' : b.submit_review ? 'pending_review' : item.status;
 
       await db
         .prepare(
           `UPDATE marketing_items SET
             title=?, slug=?, category_id=?, post_category_id=?, proposed_price=?, price_mode=?, price_approved=?,
-            specs_verified=?, verified_notes=?, primary_keyword=?, secondary_keywords=?, seo_title=?, seo_desc=?,
+            price_verified_by=?, price_verified_at=?,
+            specs_verified=?, specs_verified_by=?, specs_verified_at=?, spec_verification_json=?, provenance=?, verified_notes=?,
+            primary_keyword=?, secondary_keywords=?, seo_title=?, seo_desc=?,
             image_url=?, gallery_json=?, payload_json=?, scheduled_at=?, status=?, revision_no=?, updated_by=?, updated_at=CURRENT_TIMESTAMP
           WHERE id=?`
         )
@@ -1811,12 +1218,18 @@ export async function handleMarketingRoutes(
           nextPrice,
           nextPriceMode,
           nextPriceApproved,
+          nextPriceBy,
+          nextPriceAt,
           nextSpecsVerified,
+          nextSpecsBy,
+          nextSpecsAt,
+          JSON.stringify(nextSpecVer),
+          nextProvenance,
           nextVerifiedNotes,
-          b.primary_keyword !== undefined ? s(b.primary_keyword, 120) : item.primary_keyword,
-          b.secondary_keywords !== undefined ? s(b.secondary_keywords, 300) : item.secondary_keywords,
-          b.seo_title !== undefined ? s(b.seo_title, 120) : item.seo_title,
-          b.seo_desc !== undefined ? s(b.seo_desc, 300) : item.seo_desc,
+          nextPrimaryKw,
+          nextSecondaryKw,
+          nextSeoTitle,
+          nextSeoDesc,
           nextImg,
           nextGal,
           nextPayloadJson,
@@ -1832,28 +1245,12 @@ export async function handleMarketingRoutes(
       await record(
         Number(item.plan_id),
         itemId,
-        contentChanged && wasApproved ? 'item.edited_requires_reapproval' : 'item.update',
-        `rev=${nextRevision}, status=${nextStatus}`,
-        contentChanged && wasApproved ? 'warn' : 'ok'
+        mustReapprove ? 'item.edited_requires_reapproval' : 'item.update',
+        `rev=${nextRevision}, status=${nextStatus}, specs=${nextSpecsVerified}, price_ok=${nextPriceApproved}`,
+        mustReapprove ? 'warn' : 'ok'
       );
       const updated = await db.prepare('SELECT * FROM marketing_items WHERE id=?').bind(itemId).first<Row>();
-      return J({ ok: true, item: hydrateMarketingItem(updated!) });
-    }
-
-    if (m === 'DELETE') {
-      if (isAi) return bad('AI Token không được phép xóa nội dung Marketing', 403);
-      await requirePerm('marketing.write', 'marketing:draft');
-      if (!['draft', 'pending_review'].includes(String(item.status)) ||
-          Number(item.approved_revision || 0) > 0 ||
-          Number(item.target_id || 0) > 0 ||
-          String(item.external_post_id || '').trim() ||
-          String(item.published_at || '').trim()) {
-        return bad('Chỉ được xóa nội dung nháp hoặc chờ duyệt chưa từng được duyệt, lên lịch hay xuất bản.', 409);
-      }
-      await db.prepare('DELETE FROM marketing_items WHERE id=? AND plan_id=?').bind(itemId, item.plan_id).run();
-      await recomputePlanStatus(db, Number(item.plan_id));
-      await record(Number(item.plan_id), itemId, 'item.delete', 'Quản trị viên đã xóa mục nháp/chờ duyệt riêng lẻ');
-      return J({ ok: true, deleted_id: itemId, plan_id: Number(item.plan_id) });
+      return J({ ok: true, item: hydrateMarketingItem(updated!, plan) });
     }
   }
 
@@ -1864,52 +1261,54 @@ export async function handleMarketingRoutes(
     const item = await db.prepare('SELECT * FROM marketing_items WHERE id=?').bind(itemId).first<Row>();
     if (!item) return bad('Không tìm thấy nội dung', 404);
     const b = (await req.json().catch(() => ({}))) as Row;
-    if (isIncompleteMarketingTitle(item.title)) {
-      return bad('Tên nội dung vẫn chưa hoàn thiện (không dùng tên mẫu hoặc #số thứ tự). Hãy đặt tên đầy đủ trước khi duyệt.', 409);
-    }
 
-    let specsOk = Number(item.specs_verified || 0);
-    if (b.specs_verified === true) specsOk = 1;
     let priceOk = Number(item.price_approved || 0);
-    if (b.price_approved === true) priceOk = 1;
-    else if (b.price_approved === false) priceOk = 0;
+    let priceBy = String(item.price_verified_by || '');
+    let priceAt = String(item.price_verified_at || '');
+    const now = nowVN();
 
     if (item.item_type === 'product') {
-      if (specsOk !== 1) {
-        return bad('Sản phẩm cần được chủ shop đánh dấu xác minh thông số (specs_verified) trước khi duyệt.', 409);
+      if (!areRequiredSpecGroupsVerified(item)) {
+        const pre = evaluatePublishReadiness({ ...item, approved_revision: item.revision_no });
+        return bad(pre.blockers.find((x) => /Thông số|xác minh/.test(x)) || 'Phải xác minh đầy đủ từng nhóm thông số sản phẩm trước khi duyệt.', 409);
       }
-      if (item.price_mode === 'fixed' && (priceOk !== 1 || n(item.proposed_price) <= 0)) {
-        return bad('Sản phẩm giá bán cụ thể cần giá > 0 và được xác nhận duyệt giá (price_approved).', 409);
-      }
-      if (item.price_mode !== 'fixed') priceOk = 1;
-    } else {
-      priceOk = 1;
-    }
-
-    await db
-      .prepare("UPDATE marketing_items SET status='approved', approved_revision=revision_no, specs_verified=?, price_approved=?, error_code='', error_message='', updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
-      .bind(specsOk, priceOk, actorLabel, itemId)
-      .run();
-    await db
-      .prepare("UPDATE marketing_plans SET approved_version=MAX(1,approved_version), approved_by=?, approved_at=? WHERE id=? AND approved_version=0")
-      .bind(actorLabel, nowVN(), item.plan_id)
-      .run();
-
-    let publishResult: { ok: boolean; status: string; target_id?: number; external_url?: string; error?: string; error_code?: string } | null = null;
-    if (b.publish_now !== false && hasPerm(ctx.perms, 'marketing.publish')) {
-      const [freshItem, freshPlan] = await Promise.all([
-        db.prepare('SELECT * FROM marketing_items WHERE id=?').bind(itemId).first<Row>(),
-        db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(item.plan_id).first<Row>(),
-      ]);
-      if (freshItem && freshPlan) {
-        publishResult = await publishApprovedItem(env, freshItem, freshPlan, u.origin, actorLabel, true, { publishNow: true });
+      if (item.price_mode === 'fixed') {
+        if (b.price_approved === true && n(item.proposed_price) > 0) {
+          priceOk = 1;
+          priceBy = actorLabel;
+          priceAt = now;
+        } else if (b.price_approved === false) {
+          priceOk = 0;
+          priceBy = '';
+          priceAt = '';
+        }
+        if (!priceOk || n(item.proposed_price) <= 0) {
+          return bad('Sản phẩm giá cố định phải được chủ cửa hàng chủ động xác nhận giá (price_approved = true) và giá > 0 trước khi duyệt.', 409);
+        }
       }
     }
 
-    const nextPlanStatus = await recomputePlanStatus(db, Number(item.plan_id));
-    await record(Number(item.plan_id), itemId, 'item.approve', `rev=${item.revision_no}${publishResult ? ` -> ${publishResult.status}` : ''}`);
+    const simulated = { ...item, approved_revision: item.revision_no, price_approved: priceOk };
+    const readiness = evaluatePublishReadiness(simulated);
+    if (!readiness.publishable) {
+      return bad(readiness.blockers.join(' '), 409);
+    }
+
+    await db
+      .prepare(
+        "UPDATE marketing_items SET status='approved', approved_revision=revision_no, price_approved=?, price_verified_by=?, price_verified_at=?, error_message='', non_retryable=0, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
+      )
+      .bind(priceOk, priceBy, priceAt, actorLabel, itemId)
+      .run();
+    await db
+      .prepare('UPDATE marketing_plans SET approved_version=MAX(1,approved_version), approved_by=?, approved_at=? WHERE id=? AND approved_version=0')
+      .bind(actorLabel, now, item.plan_id)
+      .run();
+    await recomputePlanStatus(db, Number(item.plan_id));
+    await record(Number(item.plan_id), itemId, 'item.approve', `rev=${item.revision_no}`);
+    const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(item.plan_id).first<Row>();
     const updated = await db.prepare('SELECT * FROM marketing_items WHERE id=?').bind(itemId).first<Row>();
-    return J({ ok: true, item: hydrateMarketingItem(updated!), publish_result: publishResult, plan_status: nextPlanStatus });
+    return J({ ok: true, item: hydrateMarketingItem(updated!, plan) });
   }
 
   if ((mm = /^\/marketing\/items\/(\d+)\/retry$/.exec(sub)) && m === 'POST') {
@@ -1919,7 +1318,7 @@ export async function handleMarketingRoutes(
     if (!item) return bad('Không tìm thấy nội dung', 404);
     const plan = await db.prepare('SELECT * FROM marketing_plans WHERE id=?').bind(item.plan_id).first<Row>();
     if (!plan) return bad('Không tìm thấy kế hoạch', 404);
-    const r = await publishApprovedItem(env, item, plan, u.origin, actorLabel, !isAi);
+    const r = await publishApprovedItem(env, item, plan, u.origin, actorLabel);
     const nextPlanStatus = await recomputePlanStatus(db, Number(item.plan_id));
     return J({ ...r, plan_status: nextPlanStatus }, r.ok ? 200 : 409);
   }
@@ -1938,7 +1337,7 @@ export async function handleMarketingRoutes(
     if (extUrl && !/^https:\/\//i.test(extUrl)) return bad('Link bài viết Facebook phải bắt đầu bằng https://');
     await db
       .prepare(
-        "UPDATE marketing_items SET status='published', social_provider='manual_handoff', social_status='published', external_post_id=?, external_url=?, published_at=?, error_code='', error_message='', next_retry_at='', updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
+        "UPDATE marketing_items SET status='published', social_provider='manual_handoff', external_post_id=?, external_url=?, published_at=?, error_message='', non_retryable=0, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
       )
       .bind(s(b.external_post_id, 120), extUrl, nowVN(), actorLabel, itemId)
       .run();
@@ -1955,61 +1354,41 @@ export async function handleMarketingRoutes(
     if (!item.external_post_id) return bad('Mục này chưa có external_post_id từ Meta Graph API', 400);
     const syncRes = await syncFanpagePostStatus(env, String(item.external_post_id));
     if (!syncRes.ok) return bad(syncRes.error || 'Không đồng bộ được trạng thái Fanpage', 502);
-
-    let nextSt = item.status;
-    if (syncRes.social_status === 'published') nextSt = 'published';
-    else if (syncRes.social_status === 'scheduled') nextSt = 'scheduled';
-    else if (syncRes.social_status === 'cancelled') nextSt = 'failed';
-
+    const nextSt = syncRes.is_published ? 'published' : 'scheduled';
     await db
-      .prepare(
-        "UPDATE marketing_items SET status=?, social_status=?, external_url=COALESCE(NULLIF(?,''),external_url), error_message=?, updated_at=CURRENT_TIMESTAMP WHERE id=?"
-      )
-      .bind(
-        nextSt,
-        syncRes.social_status,
-        syncRes.permalink_url || '',
-        syncRes.social_status === 'cancelled' ? s(syncRes.error || 'Đã hủy trên Facebook Page', 500) : '',
-        itemId
-      )
+      .prepare("UPDATE marketing_items SET status=?, external_url=COALESCE(NULLIF(?,''),external_url), updated_at=CURRENT_TIMESTAMP WHERE id=?")
+      .bind(nextSt, syncRes.permalink_url || '', itemId)
       .run();
     await recomputePlanStatus(db, Number(item.plan_id));
-    return J({
-      ok: true,
-      status: nextSt,
-      social_status: syncRes.social_status,
-      permalink_url: syncRes.permalink_url || item.external_url,
-    });
+    return J({ ok: true, status: nextSt, permalink_url: syncRes.permalink_url || item.external_url });
   }
 
   // 6. Marketing Logs
   if (sub === '/marketing/logs' && m === 'GET') {
     await requirePerm('marketing.read', 'marketing:read');
     const lim = Math.min(200, Math.max(10, n(u.searchParams.get('limit')) || 80));
-    const statusFilter = s(u.searchParams.get('status'), 20);
-    const sql = statusFilter && ['ok', 'warn', 'error'].includes(statusFilter)
-      ? 'SELECT * FROM marketing_logs WHERE status=? ORDER BY id DESC LIMIT ?'
-      : 'SELECT * FROM marketing_logs ORDER BY id DESC LIMIT ?';
-    const rows = statusFilter && ['ok', 'warn', 'error'].includes(statusFilter)
-      ? (await db.prepare(sql).bind(statusFilter, lim).all<Row>()).results
-      : (await db.prepare(sql).bind(lim).all<Row>()).results;
+    const rows = (await db.prepare('SELECT * FROM marketing_logs ORDER BY id DESC LIMIT ?').bind(lim).all<Row>()).results;
     return J({ logs: rows });
   }
 
   // 7. Monthly Marketing Reports
   if (sub === '/marketing/reports' && m === 'GET') {
     await requirePerm('reports.read', 'reports:read');
-    const [rows, googleCfg] = await Promise.all([
-      db.prepare('SELECT month_key,ai_summary,generated_by,created_at,updated_at FROM marketing_reports ORDER BY month_key DESC LIMIT 24').all<Row>(),
-      getEffectiveGoogleConfig(env),
-    ]);
-    return J({ reports: rows.results, providers: getSocialConfigStatus(env, googleCfg) });
+    const rows = (
+      await db
+        .prepare('SELECT month_key,ai_summary,ai_generated_at,generated_by,created_at,updated_at FROM marketing_reports ORDER BY month_key DESC LIMIT 24')
+        .all<Row>()
+    ).results;
+    return J({ reports: rows, providers: getSocialConfigStatus(env) });
   }
 
   if (sub === '/marketing/reports/generate' && m === 'POST') {
     await requirePerm('reports.read', 'reports:read');
     const b = (await req.json().catch(() => ({}))) as Row;
-    const report = await buildMonthlyMarketingReport(env, b.month_key, actorLabel, !!b.with_ai, !!b.force_ai, runtimeColo);
+    const report = await buildMonthlyMarketingReport(env, b.month_key, actorLabel, {
+      withAi: !!b.with_ai,
+      forceAi: !!b.force_ai,
+    });
     await record(0, 0, 'report.generate', `${report.month_key} (with_ai=${!!b.with_ai}, force_ai=${!!b.force_ai})`);
     return J({ ok: true, ...report });
   }
@@ -2018,39 +1397,33 @@ export async function handleMarketingRoutes(
     await requirePerm('reports.read', 'reports:read');
     const row = await db.prepare('SELECT * FROM marketing_reports WHERE month_key=?').bind(mm[1]).first<Row>();
     if (!row) {
-      const fresh = await buildMonthlyMarketingReport(env, mm[1], actorLabel, false, false);
+      const fresh = await buildMonthlyMarketingReport(env, mm[1], actorLabel, false);
       return J(fresh);
     }
-    return J(normalizeMonthlyReportRow(row));
-  }
-
-  // 8. Automation status, runs history & manual trigger (Admin ONLY)
-  if (sub === '/marketing/automation/runs' && m === 'GET') {
-    if (isAi) return bad('AI Token không được phép xem lịch sử cron hệ thống', 403);
-    await requirePerm('marketing.read', 'marketing:read');
-    const [runsRes, locksRes, googleCfg] = await Promise.all([
-      db.prepare('SELECT * FROM marketing_cron_runs ORDER BY id DESC LIMIT 30').all<Row>(),
-      db.prepare('SELECT lock_key, owner_id, acquired_at, expires_at FROM marketing_cron_locks WHERE expires_at >= ?').bind(Date.now()).all<Row>(),
-      getEffectiveGoogleConfig(env),
-    ]);
     return J({
-      primary_scheduler: 'github_actions',
-      runs: runsRes.results,
-      active_locks: locksRes.results,
-      providers: getSocialConfigStatus(env, googleCfg),
+      month_key: row.month_key,
+      payload: parseJsonObj(row.payload_json),
+      ai_summary: row.ai_summary || '',
+      next_month_plan: parseJsonObj(row.next_month_plan_json),
+      ai_generated_at: row.ai_generated_at || '',
+      generated_by: row.generated_by,
+      updated_at: row.updated_at,
     });
   }
 
+  // 8. Manual trigger of Cron automation from Admin UI (never bypasses approval!)
   if (sub === '/marketing/automation/run' && m === 'POST') {
     if (isAi) return bad('Không hỗ trợ AI Token gọi trigger cron trực tiếp', 403);
     await requirePerm('marketing.publish', 'marketing:publish');
     const b = (await req.json().catch(() => ({}))) as Row;
-    const summary = await runMarketingCron(env, u.origin, { task: s(b.task, 30) || 'all', actor: actorLabel });
+    const summary = await runMarketingCron(env, u.origin, {
+      task: s(b.task, 30) || 'all',
+      actor: actorLabel,
+      forceAi: !!b.force_ai,
+    });
     await record(0, 0, 'automation.run', JSON.stringify(summary));
     return J(summary);
   }
 
-  // Keep readMarketingConfigMap referenced cleanly if needed
-  void readMarketingConfigMap;
   return null;
 }
