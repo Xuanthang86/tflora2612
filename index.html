@@ -305,7 +305,7 @@ a.promo-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(34,42,3
 .partners-box{background:var(--stone);border:1px solid var(--line);border-radius:16px;padding:18px 0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-ms-overflow-style:none;cursor:grab;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;user-select:none}
 .partners-box::-webkit-scrollbar{display:none}
 .partners-box.dragging{cursor:grabbing}
-.partners-track{display:flex;align-items:center;width:max-content;padding:0 18px}
+.partners-track{display:flex;align-items:center;width:max-content}
 .partners-group{display:inline-flex;align-items:center;gap:18px;padding-right:18px;flex-shrink:0}
 .partner-item{position:relative;display:inline-flex;align-items:center;justify-content:center;width:108px;height:108px;padding:0;background:transparent;border:0;box-shadow:none;flex-shrink:0;overflow:visible;transition:transform .18s}
 a.partner-item{cursor:pointer}
@@ -1556,18 +1556,22 @@ async home(tok){
   }
   const bindMarquee=(box,track,rafKey,speed=0.036,dir=1)=>{
     if(!box||!track)return;
-    let touching=false,dragging=false,moved=false,hovered=false,pauseUntil=0,startX=0,startScroll=0,pos=0,lastTs=0,autoAt=0,lastAutoLeft=0,inited=false;
-    const getHalf=()=>track.scrollWidth/2;
+    let touching=false,dragging=false,moved=false,hovered=false,pauseUntil=0,startX=0,startScroll=0,pos=0,lastTs=0,autoAt=0,lastAutoLeft=0,lastWritten=-1,inited=false;
+    const getHalf=()=>{
+      const g=track.firstElementChild;
+      return g?g.getBoundingClientRect().width:(track.scrollWidth/2);
+    };
     const ensureInit=()=>{
       if(inited)return;
       const half=getHalf();
-      if(half>box.clientWidth){
+      if(half>box.clientWidth+8){
         inited=true;
         if(dir<0){
           pos=half;
-          lastAutoLeft=Math.floor(half);
+          lastWritten=Math.round(half);
+          lastAutoLeft=lastWritten;
           autoAt=performance.now();
-          box.scrollLeft=lastAutoLeft;
+          box.scrollLeft=lastWritten;
         }
       }
     };
@@ -1577,26 +1581,26 @@ async home(tok){
       pauseUntil=Date.now()+2800;
       const half=getHalf();
       if(half>0&&box.scrollLeft<=2){lastAutoLeft=box.scrollLeft+half;autoAt=performance.now();box.scrollLeft=lastAutoLeft}
-      pos=box.scrollLeft;
+      pos=box.scrollLeft;lastWritten=-1;
     },{passive:true});
-    const endTouch=()=>{touching=false;hovered=false;pauseUntil=Date.now()+2800;pos=box.scrollLeft};
+    const endTouch=()=>{touching=false;hovered=false;pauseUntil=Date.now()+2800;pos=box.scrollLeft;lastWritten=-1};
     box.addEventListener('touchend',endTouch,{passive:true});
     box.addEventListener('touchcancel',endTouch,{passive:true});
-    box.addEventListener('wheel',()=>{pauseUntil=Date.now()+2400;pos=box.scrollLeft},{passive:true});
+    box.addEventListener('wheel',()=>{pauseUntil=Date.now()+2400;pos=box.scrollLeft;lastWritten=-1},{passive:true});
     box.addEventListener('scroll',()=>{
       const nowMs=performance.now(),curLeft=box.scrollLeft;
-      if(Math.abs(curLeft-lastAutoLeft)<=2&&nowMs-autoAt<250)return;
+      if(Math.abs(curLeft-lastAutoLeft)<=3&&nowMs-autoAt<250)return;
       const half=getHalf();
       if(half>0&&curLeft>=half){
         const wrapped=curLeft-half;
         lastAutoLeft=wrapped;autoAt=nowMs;box.scrollLeft=wrapped;
-        pos=wrapped;
+        pos=wrapped;lastWritten=-1;
       }else if(half>0&&curLeft<=1&&dir<0&&inited){
         const wrapped=curLeft+half;
         lastAutoLeft=wrapped;autoAt=nowMs;box.scrollLeft=wrapped;
-        pos=wrapped;
+        pos=wrapped;lastWritten=-1;
       }else{
-        pos=curLeft;
+        pos=curLeft;lastWritten=-1;
       }
       pauseUntil=Math.max(pauseUntil,Date.now()+2600);
     },{passive:true});
@@ -1606,7 +1610,7 @@ async home(tok){
       dragging=true;moved=false;startX=e.clientX;
       const half=getHalf();
       if(half>0&&box.scrollLeft<=2){lastAutoLeft=box.scrollLeft+half;autoAt=performance.now();box.scrollLeft=lastAutoLeft}
-      startScroll=box.scrollLeft;pos=startScroll;
+      startScroll=box.scrollLeft;pos=startScroll;lastWritten=-1;
       box.classList.add('dragging');
     });
     const onMove=e=>{
@@ -1616,12 +1620,12 @@ async home(tok){
       const half=getHalf();
       let nx=startScroll-dx;
       if(half>0){if(nx<0)nx+=half;else if(nx>=half)nx-=half}
-      lastAutoLeft=nx;autoAt=performance.now();box.scrollLeft=nx;pos=nx;pauseUntil=Date.now()+2800;
+      lastAutoLeft=nx;autoAt=performance.now();box.scrollLeft=nx;pos=nx;lastWritten=-1;pauseUntil=Date.now()+2800;
     };
     const onUp=()=>{
       if(!dragging)return;
       dragging=false;box.classList.remove('dragging');
-      pauseUntil=Date.now()+2800;pos=box.scrollLeft;
+      pauseUntil=Date.now()+2800;pos=box.scrollLeft;lastWritten=-1;
       if(moved)setTimeout(()=>{moved=false},60);
     };
     addEventListener('mousemove',onMove,{passive:true});
@@ -1629,7 +1633,7 @@ async home(tok){
     box.addEventListener('click',e=>{if(moved){e.preventDefault();moved=false}},true);
     box.addEventListener('dragstart',e=>e.preventDefault());
     box.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')hovered=true});
-    box.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){hovered=false;pos=box.scrollLeft}});
+    box.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hovered=false});
     const step=ts=>{
       if(!document.body.contains(box)){
         removeEventListener('mousemove',onMove);
@@ -1641,19 +1645,18 @@ async home(tok){
         const dt=Math.min(64,ts-lastTs);
         if(!touching&&!dragging&&!hovered&&Date.now()>=pauseUntil){
           const half=getHalf();
-          if(half>box.clientWidth){
+          if(half>box.clientWidth+8){
             pos+=dt*speed*dir;
-            if(pos>=half)pos-=half;
-            else if(pos<0)pos+=half;
-            const nextInt=Math.floor(pos);
-            if(nextInt!==Math.floor(box.scrollLeft)){
-              lastAutoLeft=nextInt;
+            if(pos>=half){pos-=half;lastWritten=-1}
+            else if(pos<0){pos+=half;lastWritten=-1}
+            const nextPx=Math.round(pos);
+            if(nextPx!==lastWritten){
+              lastWritten=nextPx;
+              lastAutoLeft=nextPx;
               autoAt=performance.now();
-              box.scrollLeft=nextInt;
+              box.scrollLeft=nextPx;
             }
           }
-        }else{
-          pos=box.scrollLeft;
         }
       }
       lastTs=ts;
@@ -1661,25 +1664,34 @@ async home(tok){
     };
     R[rafKey]=requestAnimationFrame(step);
   };
+  const fillMarqueeOverflow=(box,track,unitHtml,minExtra=200)=>{
+    const g1=track?.children?.[0],g2=track?.children?.[1];
+    if(!box||!g1||!g2||!unitHtml)return;
+    let safety=0;
+    const minW=Math.max((box.clientWidth||1240)+minExtra,1440);
+    while(g1.offsetWidth<minW&&safety<20){
+      g1.insertAdjacentHTML('beforeend',unitHtml);
+      safety++;
+    }
+    g2.innerHTML=g1.innerHTML;
+  };
   const grid=l=>{l.forEach(p=>cache[p.id]=p);return`<div class="grid home-grid">${l.map(card).join('')}</div>`};
   const cmEl=$('#cat-marq'),prEl=$('#promos'),secsEl=$('#secs'),bestEl=$('#best'),ptEl=$('#pt'),psEl=$('#ps');
   if(!secsEl||!bestEl||!ptEl||!psEl)return;
   if(cmEl&&CATS.length){
-    const repC=CATS.length<6?Math.ceil(6/CATS.length):1;
-    const catSet=Array.from({length:repC},()=>CATS).flat();
     const renderCatItem=c=>{
       const cImg=normClientImg(c.image||(byCat[String(c.id)]&&byCat[String(c.id)][0]?.image)||'',true);
       const thumb=cImg?`<img loading="lazy" decoding="async" draggable="false" referrerpolicy="no-referrer" data-orig-src="${esc(c.image||'')}" src="${esc(cImg)}" alt="${esc(c.name)}" onload="enhanceDisplayImg(this,{minW:600})" onerror="window._tfImgErr&&window._tfImgErr(this)">`:`<span class="cat-c-fb">${esc(String(c.name||'T').slice(0,1).toUpperCase())}</span>`;
       return`<a class="cat-c-item" draggable="false" href="${catHref(c)}"><span class="cat-c-ring">${thumb}</span><span class="cat-c-name">${esc(c.name)}</span></a>`;
     };
-    const catGrp=`<div class="cat-group">${catSet.map(renderCatItem).join('')}</div>`;
+    const catUnit=CATS.map(renderCatItem).join('');
+    const catGrp=`<div class="cat-group">${catUnit}</div>`;
     cmEl.innerHTML=`<div class="cat-box" id="cat-box" aria-label="Danh mục sản phẩm"><div class="cat-track" id="cat-track">${catGrp}${catGrp}</div></div>`;
+    fillMarqueeOverflow($('#cat-box'),$('#cat-track'),catUnit,240);
     bindMarquee($('#cat-box'),$('#cat-track'),'catRaf',0.032,1);
   }
   if(prEl){
     if(promos.length){
-      const repP=promos.length<3?Math.ceil(3/promos.length):1;
-      const promoSet=Array.from({length:repP},()=>promos).flat();
       const renderPromoCard=x=>{
         const val=x.discount_type==='amount'?`-${vnd(x.discount_amount||0)}`:`-${x.percent||0}%`;
         const scope=x.category_id?catName(x.category_id):'Tất cả sản phẩm giá cụ thể';
@@ -1693,16 +1705,16 @@ async home(tok){
         const pCatObj=x.category_id?CATS.find(c=>c.id===x.category_id):null;
         return isUp?`<div class="promo-card upcoming">${body}</div>`:`<a class="promo-card" draggable="false" href="${pCatObj?catHref(pCatObj):'/san-pham'+pvQ()}">${body}</a>`;
       };
-      const prGrp=`<div class="promo-group">${promoSet.map(renderPromoCard).join('')}</div>`;
+      const prUnit=promos.map(renderPromoCard).join('');
+      const prGrp=`<div class="promo-group">${prUnit}</div>`;
       prEl.innerHTML=`<div class="sec-head" style="margin-top:22px"><h2>Ưu đãi đang áp dụng</h2><a class="sec-link" href="/san-pham${pvQ()}">Mua sắm ngay →</a></div><div class="promo-box" id="promo-box" aria-label="Ưu đãi đang áp dụng"><div class="promo-track" id="promo-track">${prGrp}${prGrp}</div></div>`;
+      fillMarqueeOverflow($('#promo-box'),$('#promo-track'),prUnit,240);
       bindMarquee($('#promo-box'),$('#promo-track'),'prRaf',0.036,-1);
     }else prEl.innerHTML='';
   }
   bestEl.innerHTML=best.items.length?`<div class="sec-head"><h2>Sản phẩm bán chạy</h2><a class="sec-link" href="/san-pham?sort=best${pvQ('&')}">Xem tất cả →</a></div>${grid(best.items)}`:'';
   secsEl.innerHTML=CATS.map(c=>{const list=byCat[String(c.id)]||[];return list.length?`<div class="sec-head"><h2>${esc(c.name)}</h2><a class="sec-link" href="${catHref(c)}">Xem tất cả →</a></div>${grid(list)}`:''}).join('');
   if(pt.length){
-    const rep=pt.length<6?Math.ceil(8/pt.length):1;
-    const oneSet=Array.from({length:rep},()=>pt).flat();
     const renderItem=x=>{
       const pUrl=safeHttpUrl(x.link);
       const pLogo=normClientImg(x.logo,true);
@@ -1711,11 +1723,13 @@ async home(tok){
         ?`<a class="partner-item" draggable="false" href="${esc(pUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(x.name)}" data-pt-name="${esc(x.name)}">${inner}</a>`
         :`<div class="partner-item" tabindex="0" aria-label="${esc(x.name)}" data-pt-name="${esc(x.name)}">${inner}</div>`;
     };
-    const grpHtml=`<div class="partners-group">${oneSet.map(renderItem).join('')}</div>`;
+    const ptUnit=pt.map(renderItem).join('');
+    const grpHtml=`<div class="partners-group">${ptUnit}</div>`;
     ptEl.innerHTML=`<div class="sec-head"><h2>Đơn vị đồng hành cùng ${esc(S.brand||'T Flora')}</h2></div><div class="partners-wrap" id="pt-wrap"><div class="partners-box" id="partners-box" aria-label="Logo các đơn vị đồng hành"><div class="partners-track" id="partners-track">${grpHtml}${grpHtml}</div></div><div class="pt-tip" id="pt-tip" role="tooltip" hidden></div></div>`;
-    const ptBox=$('#partners-box'),ptWrap=$('#pt-wrap'),ptTip=$('#pt-tip');
+    const ptBox=$('#partners-box'),ptTrack=$('#partners-track'),ptWrap=$('#pt-wrap'),ptTip=$('#pt-tip');
+    fillMarqueeOverflow(ptBox,ptTrack,ptUnit,240);
     ptEl.querySelectorAll('.partner-item img').forEach(cleanPartnerLogoImg);
-    bindMarquee(ptBox,$('#partners-track'),'ptRaf',0.036,1);
+    bindMarquee(ptBox,ptTrack,'ptRaf',0.036,1);
     if(ptBox&&ptWrap&&ptTip){
       const showTip=item=>{
         const nm=item?.dataset?.ptName;
