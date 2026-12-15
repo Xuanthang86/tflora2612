@@ -969,7 +969,7 @@ const markDirty=el=>{
   if(!el)return;
   if(el.closest&&el.closest('.mkt-modal-bg')){if(el.closest('#mk-ed-f,.tf-ed-form'))modalDirty=true;return}
   if(el.closest&&el.closest('.flt-bar,.prod-bulk-bar'))return;
-  if(el.classList&&(el.classList.contains('p-chk')||el.classList.contains('par-chk')))return;
+  if(el.classList&&(el.classList.contains('p-chk')||el.classList.contains('par-chk')||el.classList.contains('par-sort-inp')))return;
   const id=el.id||'';
   if(/^(f-|pq-|m-q|m-cat|m-usg|m-tag|m-own|rep-m|p-chk|p-all|par-chk|par-all|ac-ack)/.test(id))return;
   if(el.closest&&el.closest('#v form'))formDirty=true;
@@ -2200,7 +2200,7 @@ async par(editId){
   const parFormHtml=(cur,isModal)=>`<form class="f ${isModal?'tf-ed-form':''}" id="${isModal?'m-par-f':'par-f'}" style="${isModal?'margin:0;border:0;padding:0;box-shadow:none':''}">
     <label>${reqLbl('Tên đơn vị')}<input name="name" value="${esc(cur.name)}" required></label>
     <label>Website đối tác (click logo mở tab mới)<input name="link" value="${esc(cur.link||'')}" placeholder="https://domain.com"></label>
-    <label>Thứ tự<input name="sort" type="number" value="${cur.sort??0}"></label>
+    <label>Thứ tự hiển thị (tự động sắp xếp 1, 2, 3...)<input name="sort" type="number" min="1" value="${cur.sort>0?cur.sort:1}"></label>
     <div class="img-field-card">
       <div class="img-field-grid">
         <label>${reqLbl('Logo (https hoặc /assets/)')}<div class="row"><input name="logo" class="j-par-im" value="${esc(cur.logo||'')}" required style="flex:1"><button type="button" class="g j-par-pick">Chọn từ Thư viện</button></div></label>
@@ -2219,7 +2219,7 @@ async par(editId){
     im.oninput=sync;
     if(pk)pk.onclick=()=>openMediaPicker({stack:isModal,onSelect:url=>{im.value=normImgClient(url,true);sync();if(isModal)modalDirty=true;else formDirty=true;toast('Đã chọn logo từ thư viện!')}});
     if(fi)fi.onchange=async e=>{const f=e.target.files[0];if(!f)return;if(po)po.textContent='Đang xử lý nền & tải logo...';try{const url=await ikUpload(f,{keepRatio:true,preserveAlpha:true,cleanBg:cbClean?cbClean.checked:true,maxW:800,alt:frm.querySelector('[name=name]')?.value?.trim()||cur.name||'Logo đối tác T Flora',reuseOnDuplicate:true});im.value=url;sync();if(isModal)modalDirty=true;else formDirty=true;if(po)po.textContent='';toast('Đã xử lý & tải logo lên!')}catch(x){if(po)po.textContent='';toast(x.message,'err')}};
-    frm.onsubmit=async e=>{e.preventDefault();const fd=new FormData(frm),o=Object.fromEntries(fd);o.active=fd.has('active');if(o.link){const lv=String(o.link).trim();if(lv&&!/^https?:\/\//i.test(lv))o.link='https://'+lv.replace(/^\/+/,'')}try{await call('/api/admin/x/partners'+(isModal?'/'+cur.id:''),isModal?'PUT':'POST',o);if(isModal){modalDirty=false;wrapEl.remove()}else resetDirty();await V.par();toast(isModal?'Đã cập nhật đối tác!':'Đã thêm đối tác mới!')}catch(x){toast(x.message,'err')}};
+    frm.onsubmit=async e=>{e.preventDefault();const fd=new FormData(frm),o=Object.fromEntries(fd);o.active=fd.has('active');o.sort=Math.max(1,parseInt(o.sort,10)||(isModal?(Number(cur.sort)||1):(rows.length+1)));if(o.link){const lv=String(o.link).trim();if(lv&&!/^https?:\/\//i.test(lv))o.link='https://'+lv.replace(/^\/+/,'')}try{await call('/api/admin/x/partners'+(isModal?'/'+cur.id:''),isModal?'PUT':'POST',o);if(isModal){modalDirty=false;wrapEl.remove()}else resetDirty();await V.par();toast(isModal?'Đã cập nhật đối tác!':'Đã thêm đối tác mới!')}catch(x){toast(x.message,'err')}};
   };
   const openParEdit=p=>{
     if(!p||!canW)return;
@@ -2263,7 +2263,7 @@ async par(editId){
       <td>${r.logo?`<span class="par-circ"><img data-pt-orig="${esc(normImgClient(r.logo,true))}" src="${esc(normImgClient(r.logo,true))}" alt="${esc(r.name)}"></span>`:'—'}</td>
       <td><b>${esc(r.name)}</b></td>
       <td>${r.link?`<a href="${esc(/^https?:\/\//i.test(r.link)?r.link:'https://'+r.link)}" target="_blank" rel="noopener noreferrer">${esc(r.link)} ↗</a>`:'—'}</td>
-      <td>${r.sort??0}</td>
+      <td>${canW?`<input type="number" min="1" max="${Math.max(1,rows.length)}" class="par-sort-inp" value="${r.sort>0?r.sort:1}" data-prev="${r.sort>0?r.sort:1}" aria-label="Thứ tự đối tác ${esc(r.name)}" style="width:68px;padding:5px 8px;text-align:center">`:(r.sort>0?r.sort:1)}</td>
       <td>${canW?swHtml(r.active,r.active?'Hiển thị':'Đang ẩn','data-sw="par"'):(r.active?'<span class="bd">Hiển thị</span>':'<span class="bd mut">Đang ẩn</span>')}</td>
       ${canW?'<td class="col-act"><div class="row"><button class="g" data-a="e">Sửa</button><button class="g" data-a="d">Xóa</button></div></td>':''}
     </tr>`).join('')||`<tr><td colspan="${canW?7:5}">Chưa có đơn vị đối tác nào.</td></tr>`}</tbody></table></div>`+pg.pgBotBar;
@@ -2325,12 +2325,33 @@ async par(editId){
         toast(`Đã xóa toàn bộ ${d.count||rows.length} đối tác!`);
       }catch(x){toast(x.message,'err')}
     };
+    $('#v').onkeydown=e=>{
+      if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('par-sort-inp')){
+        e.preventDefault();
+        e.target.blur();
+      }
+    };
     $('#v').onchange=async e=>{
       const cb=e.target;
       if(cb.classList&&cb.classList.contains('par-chk')){
         const id=Number(cb.value);
         if(cb.checked)parSelectedIds.add(id);else parSelectedIds.delete(id);
         syncParSel();
+        return;
+      }
+      if(cb.classList&&cb.classList.contains('par-sort-inp')){
+        const tr=cb.closest('tr');if(!tr)return;
+        const prev=Math.max(1,parseInt(cb.dataset.prev,10)||1);
+        const next=parseInt(cb.value,10);
+        if(!Number.isFinite(next)||next<1){cb.value=String(prev);toast('Thứ tự hiển thị phải từ 1 trở lên','err');return}
+        if(next===prev)return;
+        cb.disabled=true;
+        try{
+          await call('/api/admin/x/partners/'+tr.dataset.id,'PATCH',{sort:next});
+          resetDirty();
+          await V.par();
+          toast('Đã cập nhật thứ tự hiển thị đối tác!');
+        }catch(x){cb.disabled=false;cb.value=String(prev);toast(x.message,'err')}
         return;
       }
       if(cb.dataset.sw!=='par')return;

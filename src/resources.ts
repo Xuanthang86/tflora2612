@@ -24,6 +24,7 @@ import {
   PO,
   purgeExpiredTrashedProducts,
   reindexPartnersSort,
+  reorderPartnersSort,
   replaceMediaImageFile,
   s,
   slugify,
@@ -1240,6 +1241,7 @@ export async function handleResourceRoutes(
   if (sub === '/partners') {
     if (m === 'GET') {
       await requirePerm('partners.read', 'partners:read');
+      await reindexPartnersSort(db);
       return J((await db.prepare('SELECT * FROM partners ORDER BY sort, id').all()).results);
     }
     if (m === 'POST') {
@@ -1254,6 +1256,7 @@ export async function handleResourceRoutes(
         .bind(name, logo, s(b.link, 300), n(b.sort), b.active === undefined || b.active ? 1 : 0)
         .run();
       const newId = Number(res.meta?.last_row_id || 0);
+      if (newId > 0) await reorderPartnersSort(db, newId, n(b.sort));
       await record('partner.create', name);
       const created = await db.prepare('SELECT * FROM partners WHERE id=?').bind(newId).first<Row>();
       return J({ ok: true, id: newId, partner: created }, 201);
@@ -1316,6 +1319,8 @@ export async function handleResourceRoutes(
           id
         )
         .run();
+      if (b.sort !== undefined) await reorderPartnersSort(db, id, n(b.sort));
+      else await reindexPartnersSort(db);
       await record('partner.update', String(id));
       const updated = await db.prepare('SELECT * FROM partners WHERE id=?').bind(id).first<Row>();
       return J({ ok: true, partner: updated });

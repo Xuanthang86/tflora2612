@@ -2091,3 +2091,27 @@ export async function reindexPartnersSort(db: D1Database): Promise<number> {
   }
   return stmts.length;
 }
+
+export async function reorderPartnersSort(db: D1Database, targetId: number, desiredSort: number): Promise<number> {
+  const rows = (
+    await db.prepare('SELECT id, sort FROM partners ORDER BY sort ASC, id ASC').all<{ id: number; sort: number }>()
+  ).results;
+  if (!rows.length) return 0;
+  const targetRow = rows.find((r) => Number(r.id) === Number(targetId));
+  if (!targetRow) return reindexPartnersSort(db);
+  const others = rows.filter((r) => Number(r.id) !== Number(targetId));
+  const rawPos = Number.isFinite(desiredSort) && desiredSort > 0 ? Math.round(desiredSort) : others.length + 1;
+  const pos = Math.max(1, Math.min(others.length + 1, rawPos));
+  others.splice(pos - 1, 0, targetRow);
+  const stmts: D1PreparedStatement[] = [];
+  for (let i = 0; i < others.length; i++) {
+    const expected = i + 1;
+    if (Number(others[i].sort) !== expected) {
+      stmts.push(db.prepare('UPDATE partners SET sort=? WHERE id=?').bind(expected, others[i].id));
+    }
+  }
+  for (let i = 0; i < stmts.length; i += 80) {
+    await db.batch(stmts.slice(i, i + 80));
+  }
+  return stmts.length;
+}

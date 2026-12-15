@@ -47,6 +47,7 @@ import {
   promos,
   purgeExpiredTrashedProducts,
   reindexPartnersSort,
+  reorderPartnersSort,
   rnd,
   s,
   scorePostSearch,
@@ -2484,7 +2485,10 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
     const c = CR[crKind];
     const id = mm[2] ? +mm[2] : 0;
     const us = await auth(req, env, m === 'GET' ? c.permR : c.permW);
-    if (m === 'GET' && !id) return J((await db.prepare(`SELECT * FROM ${c.t} ORDER BY sort,id`).all()).results);
+    if (m === 'GET' && !id) {
+      if (crKind === 'partners') await reindexPartnersSort(db);
+      return J((await db.prepare(`SELECT * FROM ${c.t} ORDER BY sort,id`).all()).results);
+    }
     if (m === 'DELETE' && id) {
       if (crKind === 'post-categories') {
         const ref = await db.prepare("SELECT COUNT(*) c FROM posts WHERE category_id=? AND COALESCE(deleted_at,'')=''").bind(id).first<{ c: number }>();
@@ -2509,6 +2513,10 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       const nextActive = b.active !== undefined ? (b.active ? 1 : 0) : cur.active;
       const nextSort = b.sort !== undefined ? n(b.sort) : cur.sort;
       await db.prepare(`UPDATE ${c.t} SET active=?,sort=? WHERE id=?`).bind(nextActive, nextSort, id).run();
+      if (crKind === 'partners') {
+        if (b.sort !== undefined) await reorderPartnersSort(db, id, n(b.sort));
+        else await reindexPartnersSort(db);
+      }
       await log(env, us, crKind + '.toggle', String(id));
       return J({ ok: true, active: nextActive });
     }
@@ -2530,9 +2538,11 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       }
       return s(b[k], 500);
     });
+    let savedId = id;
     try {
       if (m === 'POST' && !id) {
-        await db.prepare(`INSERT INTO ${c.t}(${c.f.join(',')}) VALUES(${c.f.map(() => '?').join(',')})`).bind(...v).run();
+        const ins = await db.prepare(`INSERT INTO ${c.t}(${c.f.join(',')}) VALUES(${c.f.map(() => '?').join(',')})`).bind(...v).run();
+        savedId = Number(ins.meta?.last_row_id || 0);
       } else if ((m === 'PUT' || m === 'PATCH') && id) {
         await db.prepare(`UPDATE ${c.t} SET ${c.f.map((k) => k + '=?').join(',')} WHERE id=?`).bind(...v, id).run();
       } else return bad('Không hỗ trợ', 405);
@@ -2540,7 +2550,11 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
       if (isConflictErr(e)) return bad('Slug đã tồn tại', 409);
       throw e;
     }
-    await log(env, us, crKind + '.save', String(id));
+    if (crKind === 'partners') {
+      if (savedId > 0) await reorderPartnersSort(db, savedId, n(b.sort));
+      else await reindexPartnersSort(db);
+    }
+    await log(env, us, crKind + '.save', String(savedId || id));
     return J({ ok: true });
   }
 
