@@ -157,11 +157,11 @@ const ASSETS: Fetcher = {
 
     if (pathname === '/' || pathname === '/index.html') {
       const html = fs.readFileSync(path.join(ROOT, 'index.html'));
-      return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
     }
     if (pathname === '/admin' || pathname === '/admin/' || pathname === '/admin.html') {
       const html = fs.readFileSync(path.join(ROOT, 'admin.html'));
-      return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      return new Response(html, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
     }
 
     const safeRel = path.normalize(pathname).replace(/^(\.\.(\/|\\|$))+/, '').replace(/^\/+/, '');
@@ -176,13 +176,16 @@ const ASSETS: Fetcher = {
       ) {
         return new Response(fs.readFileSync(candidate), {
           status: 200,
-          headers: { 'content-type': MIME[ext] },
+          headers: {
+            'content-type': MIME[ext],
+            'cache-control': ext === '.html' ? 'no-cache' : 'public, max-age=86400',
+          },
         });
       }
     }
 
     const fallback = fs.readFileSync(path.join(ROOT, 'index.html'));
-    return new Response(fallback, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    return new Response(fallback, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' } });
   },
 };
 
@@ -194,21 +197,25 @@ const env: Env = {
   IMAGEKIT_PUBLIC_KEY: process.env.IMAGEKIT_PUBLIC_KEY,
   IMAGEKIT_URL_ENDPOINT: process.env.IMAGEKIT_URL_ENDPOINT,
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+  GEMINI_MODEL: process.env.GEMINI_MODEL,
+  GEMINI_BASE_URL: process.env.GEMINI_BASE_URL,
+  CF_AIG_TOKEN: process.env.CF_AIG_TOKEN,
   FB_PAGE_ID: process.env.FB_PAGE_ID,
   FB_PAGE_ACCESS_TOKEN: process.env.FB_PAGE_ACCESS_TOKEN,
   WINDSOR_API_KEY: process.env.WINDSOR_API_KEY,
   WINDSOR_ACCOUNT_ID: process.env.WINDSOR_ACCOUNT_ID,
   WINDSOR_EXPORT_URL: process.env.WINDSOR_EXPORT_URL,
+  GOOGLE_CLOUD_PROJECT_ID: process.env.GOOGLE_CLOUD_PROJECT_ID,
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+  GOOGLE_REFRESH_TOKEN: process.env.GOOGLE_REFRESH_TOKEN,
+  GOOGLE_SERVICE_ACCOUNT_JSON: process.env.GOOGLE_SERVICE_ACCOUNT_JSON,
+  GOOGLE_DRIVE_FOLDER_ID: process.env.GOOGLE_DRIVE_FOLDER_ID,
+  GOOGLE_SHEETS_SPREADSHEET_ID: process.env.GOOGLE_SHEETS_SPREADSHEET_ID,
   GA4_PROPERTY_ID: process.env.GA4_PROPERTY_ID,
   GA4_ACCESS_TOKEN: process.env.GA4_ACCESS_TOKEN,
   GSC_SITE_URL: process.env.GSC_SITE_URL,
   GSC_ACCESS_TOKEN: process.env.GSC_ACCESS_TOKEN,
-  GOOGLE_SERVICE_ACCOUNT_JSON: process.env.GOOGLE_SERVICE_ACCOUNT_JSON,
-  GOOGLE_CLIENT_EMAIL: process.env.GOOGLE_CLIENT_EMAIL,
-  GOOGLE_PRIVATE_KEY: process.env.GOOGLE_PRIVATE_KEY,
-  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
-  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
-  GOOGLE_REFRESH_TOKEN: process.env.GOOGLE_REFRESH_TOKEN,
   MARKETING_CRON_SECRET: process.env.MARKETING_CRON_SECRET,
 };
 

@@ -4,24 +4,45 @@ on:
   schedule:
     # Thứ 2 hàng tuần 08:00 giờ VN (01:00 UTC) - tạo nháp 22 nội dung tuần mới (không tự xuất bản khi chưa duyệt)
     - cron: '0 1 * * 1'
-    # Mỗi 6 giờ kiểm tra và đăng các mục đã được quản trị viên duyệt tới hạn
+    # Mỗi 6 giờ kiểm tra xuất bản các mục đã được duyệt đến hạn & đồng bộ trạng thái Fanpage
     - cron: '0 */6 * * *'
+    # Cuối tháng (ngày 28-31 lúc 22:00 giờ VN / 15:00 UTC) tổng hợp báo cáo tháng (Gemini chỉ gọi tự động 1 lần/tháng)
+    - cron: '0 15 28-31 * *'
   workflow_dispatch:
     inputs:
       task:
-        description: 'Task cần chạy (all | weekly_plan | publish_due | monthly_report)'
+        description: 'Task cần chạy (all | weekly_plan | publish_due | sync_social | monthly_report)'
         required: true
         default: 'all'
+
+concurrency:
+  group: tflora-marketing-cron
+  cancel-in-progress: false
 
 jobs:
   trigger-marketing-cron:
     runs-on: ubuntu-latest
     steps:
+      - name: Determine task from schedule
+        id: pick
+        env:
+          INPUT_TASK: ${{ github.event.inputs.task }}
+          EVENT_CRON: ${{ github.event.schedule }}
+        run: |
+          if [ -n "$INPUT_TASK" ]; then
+            echo "task=$INPUT_TASK" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT_CRON" = "0 1 * * 1" ]; then
+            echo "task=weekly_plan" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT_CRON" = "0 15 28-31 * *" ]; then
+            echo "task=monthly_report" >> "$GITHUB_OUTPUT"
+          else
+            echo "task=publish_due" >> "$GITHUB_OUTPUT"
+          fi
       - name: Call T Flora Marketing Automation Endpoint
         env:
           TFLORA_SITE_URL: ${{ secrets.TFLORA_SITE_URL }}
           MARKETING_CRON_SECRET: ${{ secrets.MARKETING_CRON_SECRET }}
-          TASK_NAME: ${{ github.event.inputs.task || 'all' }}
+          TASK_NAME: ${{ steps.pick.outputs.task }}
         run: |
           if [ -z "$TFLORA_SITE_URL" ] || [ -z "$MARKETING_CRON_SECRET" ]; then
             echo "Missing TFLORA_SITE_URL or MARKETING_CRON_SECRET in GitHub Repository Secrets."

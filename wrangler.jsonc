@@ -2,6 +2,12 @@
   "name": "t-flora",
   "main": "worker.ts",
   "compatibility_date": "2025-01-01",
+  "placement": {
+    "mode": "smart"
+  },
+  "vars": {
+    "GOOGLE_SHEETS_SPREADSHEET_ID": "1NIRlTkQcKdPQUC0mmNIlsHLirlO_Nc5mRfGrg9HR8fc"
+  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -10,8 +16,10 @@
       "/api/*",
       "/sitemap.xml",
       "/robots.txt",
+      "/7f3c9a2e4b8d1056a4c2f9e18b3d604a.txt",
       "/",
       "/san-pham",
+      "/danh-muc/*",
       "/p/*",
       "/bai-viet",
       "/bai-viet/*",
@@ -28,11 +36,5 @@
       "database_id": "943dd294-06ef-43d0-95f7-d93e03c6a36c",
       "migrations_dir": "migrations"
     }
-  ],
-  "triggers": {
-    "crons": [
-      "0 1 * * 1",
-      "0 */6 * * *"
-    ]
-  }
+  ]
 }

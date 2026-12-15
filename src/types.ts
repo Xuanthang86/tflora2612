@@ -31,18 +31,16 @@ export interface Env {
   WINDSOR_ACCOUNT_ID?: string;
   WINDSOR_EXPORT_URL?: string;
   GOOGLE_CLOUD_PROJECT_ID?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GOOGLE_REFRESH_TOKEN?: string;
+  GOOGLE_SERVICE_ACCOUNT_JSON?: string;
   GOOGLE_DRIVE_FOLDER_ID?: string;
   GOOGLE_SHEETS_SPREADSHEET_ID?: string;
   GA4_PROPERTY_ID?: string;
   GA4_ACCESS_TOKEN?: string;
   GSC_SITE_URL?: string;
   GSC_ACCESS_TOKEN?: string;
-  GOOGLE_SERVICE_ACCOUNT_JSON?: string;
-  GOOGLE_CLIENT_EMAIL?: string;
-  GOOGLE_PRIVATE_KEY?: string;
-  GOOGLE_CLIENT_ID?: string;
-  GOOGLE_CLIENT_SECRET?: string;
-  GOOGLE_REFRESH_TOKEN?: string;
   MARKETING_CRON_SECRET?: string;
   INDEXNOW_KEY?: string;
 }

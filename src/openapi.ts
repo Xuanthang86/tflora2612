@@ -260,10 +260,12 @@ export function buildOpenApiSpec(origin: string) {
         },
         PromotionInput: {
           type: 'object',
-          required: ['name', 'percent'],
+          required: ['name'],
           properties: {
             name: { type: 'string', example: 'Ưu đãi tháng 12' },
-            percent: { type: 'integer', minimum: 1, maximum: 90, example: 15 },
+            discount_type: { type: 'string', enum: ['percent', 'amount'], default: 'percent' },
+            percent: { type: 'integer', minimum: 0, maximum: 90, example: 15 },
+            discount_amount: { type: 'integer', minimum: 0, example: 50000, description: 'Số tiền giảm cố định (VNĐ) khi discount_type=amount' },
             category_id: { type: 'integer', nullable: true },
             starts: { type: 'string', example: '2026-12-01' },
             ends: { type: 'string', example: '2026-12-31' },
@@ -925,7 +927,7 @@ export function buildOpenApiSpec(origin: string) {
         },
         patch: {
           operationId: 'patchMarketingItem',
-          summary: 'Biên tập nháp nội dung Marketing (tự yêu cầu duyệt lại nếu mục đã từng được duyệt) (marketing:draft)',
+          summary: 'Biên tập nháp nội dung Marketing (tự yêu cầu duyệt lại nếu đã duyệt; AI Token không tự bật specs_verified/price_approved) (marketing:draft)',
           parameters: [ID_PARAM],
           requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
           responses: { '200': { description: 'Đã cập nhật nội dung nháp' }, ...ERR_REFS },
@@ -939,11 +941,23 @@ export function buildOpenApiSpec(origin: string) {
           responses: { '200': { description: 'Kết quả thử lại' }, ...ERR_REFS },
         },
       },
-      '/api/ai/v1/marketing/social/verify': {
+      '/api/ai/v1/marketing/items/{id}/sync-social': {
+        post: {
+          operationId: 'syncSocialMarketingItem',
+          summary: 'Đồng bộ trạng thái bài đăng Facebook Fanpage đã lên lịch/xuất bản (marketing:read)',
+          parameters: [ID_PARAM],
+          responses: { '200': { description: 'Trạng thái mới nhất từ Meta Graph API' }, ...ERR_REFS },
+        },
+      },
+      '/api/ai/v1/marketing/logs': {
         get: {
-          operationId: 'verifyMarketingSocialToken',
-          summary: 'Kiểm tra kết nối, quyền đăng bài và hạn mức Meta Page Token (marketing:read)',
-          responses: { '200': { description: 'Trạng thái Page Token & permissions' }, ...ERR_REFS },
+          operationId: 'getMarketingLogs',
+          summary: 'Xem nhật ký AI Marketing (marketing:read)',
+          parameters: [
+            { name: 'limit', in: 'query', schema: { type: 'integer', default: 80 } },
+            { name: 'status', in: 'query', schema: { type: 'string', enum: ['ok', 'warn', 'error'] } },
+          ],
+          responses: { '200': { description: 'Danh sách nhật ký Marketing' }, ...ERR_REFS },
         },
       },
       '/api/ai/v1/marketing/reports': {
@@ -951,14 +965,6 @@ export function buildOpenApiSpec(origin: string) {
           operationId: 'listMarketingReports',
           summary: 'Xem danh sách báo cáo Marketing cuối tháng (reports:read)',
           responses: { '200': { description: 'Danh sách báo cáo tháng' }, ...ERR_REFS },
-        },
-      },
-      '/api/ai/v1/marketing/reports/{monthKey}': {
-        get: {
-          operationId: 'getMonthlyMarketingReport',
-          summary: 'Xem chi tiết báo cáo Marketing của một tháng cụ thể (reports:read)',
-          parameters: [{ name: 'monthKey', in: 'path', required: true, schema: { type: 'string', example: '2026-12' } }],
-          responses: { '200': { description: 'Báo cáo chi tiết tháng' }, ...ERR_REFS },
         },
       },
       '/api/ai/v1/marketing/reports/generate': {
