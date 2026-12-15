@@ -2069,7 +2069,19 @@ export function classifyHomeSearchIntent(rawQ: string, prodScores: number[], pos
   return hasExplicitPostIntent ? 'posts' : 'products';
 }
 
-
-
-
-
+export async function reindexPartnersSort(db: D1Database): Promise<number> {
+  const rows = (
+    await db.prepare('SELECT id, sort FROM partners ORDER BY sort ASC, id ASC').all<{ id: number; sort: number }>()
+  ).results;
+  const stmts: D1PreparedStatement[] = [];
+  for (let i = 0; i < rows.length; i++) {
+    const expected = i + 1;
+    if (Number(rows[i].sort) !== expected) {
+      stmts.push(db.prepare('UPDATE partners SET sort=? WHERE id=?').bind(expected, rows[i].id));
+    }
+  }
+  for (let i = 0; i < stmts.length; i += 80) {
+    await db.batch(stmts.slice(i, i + 80));
+  }
+  return stmts.length;
+}

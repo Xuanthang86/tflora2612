@@ -46,6 +46,7 @@ import {
   PF,
   promos,
   purgeExpiredTrashedProducts,
+  reindexPartnersSort,
   rnd,
   s,
   scorePostSearch,
@@ -2449,6 +2450,35 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
   // =========================================================================
   // 6. BANNERS, PARTNERS, POST CATEGORIES (ADMIN /x/* ALIAS)
   // =========================================================================
+  if (p === '/api/admin/x/partners/bulk-delete' && m === 'POST') {
+    const us = await auth(req, env, 'partners.write');
+    const b = await body(req);
+    if (b.all) {
+      if (b.confirm_all !== true) return bad('Thao tác xóa toàn bộ đối tác yêu cầu xác nhận đầy đủ', 400);
+      const res = await db.prepare('DELETE FROM partners').run();
+      const count = Number(res.meta?.changes || 0);
+      await log(env, us, 'partners.bulk_delete', `all=1,count=${count}`);
+      return J({ ok: true, count });
+    }
+    const ids = Array.isArray(b.ids)
+      ? [...new Set(b.ids.map((x: unknown) => n(x)).filter((x: number) => x > 0))].slice(0, 500)
+      : [];
+    if (!ids.length) return bad('Chưa chọn đối tác nào');
+    if (b.confirm !== true) return bad('Thao tác xóa nhiều đối tác yêu cầu xác nhận', 400);
+    let count = 0;
+    for (let i = 0; i < ids.length; i += 80) {
+      const chunk = ids.slice(i, i + 80);
+      const res = await db
+        .prepare(`DELETE FROM partners WHERE id IN (${chunk.map(() => '?').join(',')})`)
+        .bind(...chunk)
+        .run();
+      count += Number(res.meta?.changes || 0);
+    }
+    await reindexPartnersSort(db);
+    await log(env, us, 'partners.bulk_delete', `ids=${ids.length},count=${count}`);
+    return J({ ok: true, count });
+  }
+
   if ((mm = /^\/api\/admin\/x\/([a-z-]+)(?:\/(\d+))?$/.exec(p)) && CR[mm[1]]) {
     const crKind = mm[1];
     const c = CR[crKind];
@@ -2461,7 +2491,14 @@ async function route(req: Request, env: Env, u: URL, p: string): Promise<Respons
         if ((ref?.c || 0) > 0) return bad(`Chuyên mục còn ${ref!.c} bài viết, hãy chuyển bài viết sang chuyên mục khác trước khi xóa`, 409);
         await db.prepare('UPDATE posts SET category_id=NULL WHERE category_id=?').bind(id).run();
       }
+      if (crKind === 'partners') {
+        const cur = await db.prepare('SELECT id FROM partners WHERE id=?').bind(id).first();
+        if (!cur) return bad('Không tìm thấy đối tác', 404);
+      }
       await db.prepare(`DELETE FROM ${c.t} WHERE id=?`).bind(id).run();
+      if (crKind === 'partners') {
+        await reindexPartnersSort(db);
+      }
       await log(env, us, crKind + '.delete', String(id));
       return J({ ok: true });
     }

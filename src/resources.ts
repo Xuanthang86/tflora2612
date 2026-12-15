@@ -23,6 +23,7 @@ import {
   PF,
   PO,
   purgeExpiredTrashedProducts,
+  reindexPartnersSort,
   replaceMediaImageFile,
   s,
   slugify,
@@ -1259,6 +1260,35 @@ export async function handleResourceRoutes(
     }
   }
 
+  if (sub === '/partners/bulk-delete' && m === 'POST') {
+    await requirePerm('partners.write', 'partners:write');
+    const b = await body(req);
+    if (b.all) {
+      if (b.confirm_all !== true) return bad('Thao tác xóa toàn bộ đối tác yêu cầu xác nhận đầy đủ', 400);
+      const res = await db.prepare('DELETE FROM partners').run();
+      const count = Number(res.meta?.changes || 0);
+      await record('partner.bulk_delete', `all=1,count=${count}`);
+      return J({ ok: true, count });
+    }
+    const ids = Array.isArray(b.ids)
+      ? [...new Set(b.ids.map((x: unknown) => n(x)).filter((x: number) => x > 0))].slice(0, 500)
+      : [];
+    if (!ids.length) return bad('Chưa chọn đối tác nào');
+    if (b.confirm !== true) return bad('Thao tác xóa nhiều đối tác yêu cầu xác nhận', 400);
+    let count = 0;
+    for (let i = 0; i < ids.length; i += 80) {
+      const chunk = ids.slice(i, i + 80);
+      const res = await db
+        .prepare(`DELETE FROM partners WHERE id IN (${chunk.map(() => '?').join(',')})`)
+        .bind(...chunk)
+        .run();
+      count += Number(res.meta?.changes || 0);
+    }
+    await reindexPartnersSort(db);
+    await record('partner.bulk_delete', `ids=${ids.length},count=${count}`);
+    return J({ ok: true, count });
+  }
+
   if ((mm = /^\/partners\/(\d+)$/.exec(sub))) {
     const id = +mm[1];
     if (m === 'GET') {
@@ -1295,6 +1325,7 @@ export async function handleResourceRoutes(
       const cur = await db.prepare('SELECT id FROM partners WHERE id=?').bind(id).first();
       if (!cur) return bad('Không tìm thấy đối tác', 404);
       await db.prepare('DELETE FROM partners WHERE id=?').bind(id).run();
+      await reindexPartnersSort(db);
       await record('partner.delete', String(id));
       return J({ ok: true });
     }

@@ -790,6 +790,7 @@ input.inp-err{border-color:#b3261e !important;background:#fff8f8 !important}
 <footer><div class="wrap foot-grid" id="foot"></div></footer>
 <div class="quick" id="quick" aria-label="Liên hệ nhanh"></div>
 <div class="cmodal-bg" id="cmodal" role="dialog" aria-modal="true" aria-labelledby="cm-title"></div>
+<div class="cmodal-bg" id="cfmodal" role="alertdialog" aria-modal="true" aria-labelledby="cf-title" style="z-index:75"></div>
 <script>
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -869,6 +870,33 @@ function openContactModal(prodName='',note=''){
   m.classList.add('open');
   $('#cm-x').onclick=()=>m.classList.remove('open');
   m.onclick=e=>{if(e.target===m)m.classList.remove('open')};
+}
+function askUserConfirm(msg,opts={}){
+  return new Promise(resolve=>{
+    const m=$('#cfmodal');
+    if(!m){resolve(false);return}
+    const title=opts.title||'Xác nhận thao tác';
+    const okText=opts.okText||'Xác nhận xóa';
+    const cancelText=opts.cancelText||'Hủy';
+    const danger=opts.danger!==false;
+    m.innerHTML=`<div class="cmodal" style="width:min(420px,100%)">
+      <div class="cmodal-hd"><h3 id="cf-title">${esc(title)}</h3><button type="button" class="cmodal-x" id="cf-no-x" aria-label="Đóng">${IC_CLOSE_X}</button></div>
+      <p style="margin:0 0 16px;font-size:14px;line-height:1.58;color:var(--ink)">${esc(msg)}</p>
+      <div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap">
+        <button type="button" class="btn ghost sm" id="cf-no">${esc(cancelText)}</button>
+        <button type="button" class="btn ${danger?'rose ':''}sm" id="cf-yes">${esc(okText)}</button>
+      </div>
+    </div>`;
+    const onKey=e=>{if(e.key==='Escape')done(false)};
+    const done=ok=>{document.removeEventListener('keydown',onKey);m.classList.remove('open');m.innerHTML='';resolve(ok)};
+    document.addEventListener('keydown',onKey);
+    m.classList.add('open');
+    $('#cf-no-x').onclick=()=>done(false);
+    $('#cf-no').onclick=()=>done(false);
+    $('#cf-yes').onclick=()=>done(true);
+    m.onclick=e=>{if(e.target===m)done(false)};
+    $('#cf-yes')?.focus();
+  });
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#cmodal')?.classList.remove('open')});
 document.addEventListener('click',e=>{
@@ -2305,7 +2333,10 @@ async cart(q='',tok=navToken){
   renderOrderSummary('');
   const promoSelEl=$('#of-promo');
   promoSelEl?.addEventListener('change',e=>renderOrderSummary(e.target.value));
-  $('#clear-cart')?.addEventListener('click',()=>{clearQrTimers();cart=[];save();R.cart(q,tok)});
+  $('#clear-cart')?.addEventListener('click',async()=>{
+    if(!(await askUserConfirm(`Bạn có chắc chắn muốn xóa toàn bộ ${cart.length} sản phẩm khỏi giỏ hàng?`,{title:'Xác nhận xóa giỏ hàng',okText:'Xóa tất cả'})))return;
+    clearQrTimers();cart=[];save();R.cart(q,tok);
+  });
   const sumBodyEl=$('#chk-summary-body');
   if(sumBodyEl){
     sumBodyEl.addEventListener('change',e=>{
@@ -2321,16 +2352,18 @@ async cart(q='',tok=navToken){
       renderOrderSummary(promoSelEl?.value||'');
       returnToStep1('Giỏ hàng vừa thay đổi, vui lòng kiểm tra lại thông tin đặt hàng.');
     });
-    sumBodyEl.addEventListener('click',e=>{
+    sumBodyEl.addEventListener('click',async e=>{
       const dBtn=e.target.closest?.('[data-d]');
       if(!dBtn)return;
+      const idx=+dBtn.dataset.d;
+      const targetItem=buyId?directBuy:cart[idx];
+      if(!(await askUserConfirm(`Bạn có chắc chắn muốn xóa "${targetItem?.name||'sản phẩm này'}" khỏi giỏ hàng?`,{title:'Xác nhận xóa sản phẩm',okText:'Xóa sản phẩm'})))return;
       clearQrTimers();
       if(buyId){
         directBuy=null;
         goUrl('/san-pham');
         return;
       }
-      const idx=+dBtn.dataset.d;
       if(idx>=0&&idx<cart.length){
         cart.splice(idx,1);
         save();
@@ -2800,8 +2833,10 @@ tra_cuu(){
         return;
       }
       myBody.innerHTML=`<div class="ord-hist-list">${list.map(o=>renderOrderCard(o,true)).join('')}</div>`;
-      myBody.querySelectorAll('[data-rm-ord]').forEach(btn=>btn.onclick=()=>{
-        removeSavedOrder(btn.dataset.rmOrd);
+      myBody.querySelectorAll('[data-rm-ord]').forEach(btn=>btn.onclick=async()=>{
+        const ordCode=btn.dataset.rmOrd;
+        if(!(await askUserConfirm(`Bạn có chắc chắn muốn xóa đơn hàng ${ordCode} khỏi danh sách đã lưu trên trình duyệt?`,{title:'Xác nhận xóa khỏi danh sách',okText:'Xóa khỏi danh sách'})))return;
+        removeSavedOrder(ordCode);
         loadSavedOrders();
       });
     }catch(x){

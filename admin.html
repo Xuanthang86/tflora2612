@@ -969,9 +969,9 @@ const markDirty=el=>{
   if(!el)return;
   if(el.closest&&el.closest('.mkt-modal-bg')){if(el.closest('#mk-ed-f,.tf-ed-form'))modalDirty=true;return}
   if(el.closest&&el.closest('.flt-bar,.prod-bulk-bar'))return;
-  if(el.classList&&(el.classList.contains('p-chk')))return;
+  if(el.classList&&(el.classList.contains('p-chk')||el.classList.contains('par-chk')))return;
   const id=el.id||'';
-  if(/^(f-|pq-|m-q|m-cat|m-usg|m-tag|m-own|rep-m|p-chk|p-all)/.test(id))return;
+  if(/^(f-|pq-|m-q|m-cat|m-usg|m-tag|m-own|rep-m|p-chk|p-all|par-chk|par-all|ac-ack)/.test(id))return;
   if(el.closest&&el.closest('#v form'))formDirty=true;
 };
 document.addEventListener('input',e=>markDirty(e.target),true);
@@ -1004,19 +1004,28 @@ function askConfirm(msg,opts={}){
     const okLbl=opts.okText||'Xác nhận';
     const cancelLbl=opts.cancelText||'Hủy';
     const okCls=opts.danger?'dg':'';
-    wrap.innerHTML=`<div class="mkt-modal" role="alertdialog" aria-modal="true" style="width:min(460px,94vw)">
+    const reqAck=Boolean(opts.requireAck);
+    const ackText=opts.ackLabel||'Tôi hiểu rõ hậu quả và chắc chắn muốn tiếp tục xóa.';
+    const warnHtml=opts.warnText?`<div class="confirm-box-warn" style="margin:0"><b>${esc(opts.warnText)}</b></div>`:'';
+    const ackHtml=reqAck?`<label class="rem-row" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--stone);cursor:pointer"><input type="checkbox" id="ac-ack"><span><b>${esc(ackText)}</b></span></label>`:'';
+    wrap.innerHTML=`<div class="mkt-modal" role="alertdialog" aria-modal="true" style="width:min(480px,94vw)">
       <div class="mkt-modal-hd"><h3>${esc(title)}</h3><button type="button" class="g ac-no" aria-label="Đóng">${IC_CLOSE_X}</button></div>
-      <div class="mkt-modal-bd"><p style="margin:0;line-height:1.6">${esc(msg)}</p></div>
-      <div class="mkt-modal-ft"><button type="button" class="g ac-no">${esc(cancelLbl)}</button><button type="button" class="${okCls} ac-yes">${esc(okLbl)}</button></div>
+      <div class="mkt-modal-bd">${warnHtml}<p style="margin:0;line-height:1.6">${esc(msg)}</p>${ackHtml}</div>
+      <div class="mkt-modal-ft"><button type="button" class="g ac-no">${esc(cancelLbl)}</button><button type="button" class="${okCls} ac-yes" ${reqAck?'disabled':''}>${esc(okLbl)}</button></div>
     </div>`;
     A.appendChild(wrap);
+    const yesBtn=wrap.querySelector('.ac-yes');
+    const ackEl=wrap.querySelector('#ac-ack');
+    if(ackEl&&yesBtn){
+      ackEl.onchange=()=>{yesBtn.disabled=!ackEl.checked};
+    }
     const onKey=e=>{if(e.key==='Escape')done(false)};
     const done=ok=>{document.removeEventListener('keydown',onKey);wrap.remove();resolve(ok)};
     document.addEventListener('keydown',onKey);
     wrap.querySelectorAll('.ac-no').forEach(b=>b.onclick=()=>done(false));
-    wrap.querySelector('.ac-yes').onclick=()=>done(true);
+    if(yesBtn)yesBtn.onclick=()=>{if(reqAck&&!ackEl?.checked)return;done(true)};
     wrap.onclick=e=>{if(e.target===wrap)done(false)};
-    wrap.querySelector('.ac-yes')?.focus();
+    (ackEl||yesBtn)?.focus();
   });
 }
 
@@ -2212,31 +2221,124 @@ async par(editId){
     wrap.querySelector('#m-par-save').onclick=()=>{const f=wrap.querySelector('form');if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true}))};
   };
   const blankPar={name:'',logo:'',link:'',sort:rows.length+1,active:1};
-  $('#v').innerHTML=`${pageHd('Đơn vị đối tác','Quản lý logo các đơn vị đồng hành hiển thị trên trang chủ (rê chuột hiện tên, click mở website đối tác).')}${canW?parFormHtml(blankPar,false):''}<div id="par-list-wrap"></div>`;
+  const parSelectedIds=new Set();
+  const bulkBar=canW?`<div class="prod-bulk-bar">
+    <div class="prod-bulk-info" id="par-sel-lbl">Tick chọn đối tác để thao tác hàng loạt</div>
+    <div class="prod-bulk-acts">
+      <button type="button" class="dg" id="par-del-sel" disabled>Xóa <span class="par-sel-cnt">0</span> đối tác đã chọn</button>
+      <button type="button" class="g dg-out" id="par-del-all" ${rows.length===0?'disabled':''}>Xóa toàn bộ đối tác</button>
+    </div>
+  </div>`:'';
+  $('#v').innerHTML=`${pageHd('Đơn vị đối tác','Quản lý logo các đơn vị đồng hành hiển thị trên trang chủ (rê chuột hiện tên, click mở website đối tác).')}${canW?parFormHtml(blankPar,false):''}${bulkBar}<div id="par-list-wrap"></div>`;
+  const syncParSel=()=>{
+    if(!canW)return;
+    const chks=[...document.querySelectorAll('#v .par-chk')];
+    const allChk=$('#par-chk-all');
+    const checkedCount=parSelectedIds.size;
+    if(allChk){
+      allChk.checked=chks.length>0&&chks.every(c=>parSelectedIds.has(Number(c.value)));
+      allChk.indeterminate=chks.some(c=>parSelectedIds.has(Number(c.value)))&&!allChk.checked;
+    }
+    const lbl=$('#par-sel-lbl');
+    if(lbl)lbl.innerHTML=checkedCount?`Đã chọn <b>${checkedCount}</b> / ${rows.length} đối tác`:'Tick chọn đối tác để thao tác hàng loạt';
+    document.querySelectorAll('.par-sel-cnt').forEach(el=>el.textContent=String(checkedCount));
+    const delSelBtn=$('#par-del-sel');
+    if(delSelBtn)delSelBtn.disabled=checkedCount===0;
+    const delAllBtn=$('#par-del-all');
+    if(delAllBtn)delAllBtn.disabled=rows.length===0;
+  };
   const drawParList=()=>{
     const box=$('#par-list-wrap');if(!box)return;
     const pg=paginateAdmList(rows,'par','đối tác');
-    box.innerHTML=pg.pgTopBar+`<div class="tw"><table><thead><tr><th>Logo</th><th>Tên đơn vị</th><th>Website</th><th>Thứ tự</th><th>Hiển thị</th>${canW?'<th class="col-act">Thao tác</th>':''}</tr></thead><tbody>${pg.pageRows.map(r=>`<tr data-id="${r.id}">
+    box.innerHTML=pg.pgTopBar+`<div class="tw"><table><thead><tr>${canW?'<th class="col-chk"><input type="checkbox" id="par-chk-all" title="Chọn tất cả trang này" aria-label="Chọn tất cả đối tác trên trang này"></th>':''}<th>Logo</th><th>Tên đơn vị</th><th>Website</th><th>Thứ tự</th><th>Hiển thị</th>${canW?'<th class="col-act">Thao tác</th>':''}</tr></thead><tbody>${pg.pageRows.map(r=>`<tr data-id="${r.id}">
+      ${canW?`<td class="col-chk"><input type="checkbox" class="par-chk" value="${r.id}" ${parSelectedIds.has(Number(r.id))?'checked':''} aria-label="Chọn đối tác ${esc(r.name)}"></td>`:''}
       <td>${r.logo?`<span class="par-circ"><img data-pt-orig="${esc(normImgClient(r.logo,true))}" src="${esc(normImgClient(r.logo,true))}" alt="${esc(r.name)}"></span>`:'—'}</td>
       <td><b>${esc(r.name)}</b></td>
       <td>${r.link?`<a href="${esc(/^https?:\/\//i.test(r.link)?r.link:'https://'+r.link)}" target="_blank" rel="noopener noreferrer">${esc(r.link)} ↗</a>`:'—'}</td>
       <td>${r.sort??0}</td>
       <td>${canW?swHtml(r.active,r.active?'Hiển thị':'Đang ẩn','data-sw="par"'):(r.active?'<span class="bd">Hiển thị</span>':'<span class="bd mut">Đang ẩn</span>')}</td>
       ${canW?'<td class="col-act"><div class="row"><button class="g" data-a="e">Sửa</button><button class="g" data-a="d">Xóa</button></div></td>':''}
-    </tr>`).join('')||`<tr><td colspan="${canW?6:5}">Chưa có đơn vị đối tác nào.</td></tr>`}</tbody></table></div>`+pg.pgBotBar;
+    </tr>`).join('')||`<tr><td colspan="${canW?7:5}">Chưa có đơn vị đối tác nào.</td></tr>`}</tbody></table></div>`+pg.pgBotBar;
     box.querySelectorAll('.par-circ img').forEach(cleanAdminParLogo);
     bindAdmPager(box,'par',pg.totalPages,drawParList);
+    if(canW){
+      const allChk=$('#par-chk-all');
+      if(allChk)allChk.onchange=e=>{
+        const on=e.target.checked;
+        document.querySelectorAll('#v .par-chk').forEach(c=>{c.checked=on;const id=Number(c.value);if(on)parSelectedIds.add(id);else parSelectedIds.delete(id)});
+        syncParSel();
+      };
+      syncParSel();
+    }
   };
   drawParList();
   if(canW){
     bindParForm($('#par-f').parentElement,blankPar,false,null);
+    if($('#par-del-sel'))$('#par-del-sel').onclick=async()=>{
+      const ids=[...parSelectedIds];if(!ids.length)return;
+      const names=rows.filter(r=>parSelectedIds.has(Number(r.id))).slice(0,5).map(r=>r.name).join(', ');
+      const ok=await askConfirm(
+        `Bạn sắp xóa ${ids.length} đối tác đã chọn${names?` (${names}${ids.length>5?'...':''})`:''}. Sau khi xóa, hệ thống sẽ tự động cập nhật lại số thứ tự (1, 2, 3...) cho các đối tác còn lại.`,
+        {
+          title:'Xác nhận bước 2: Xóa nhiều đối tác',
+          warnText:`Cảnh báo: Thao tác xóa ${ids.length} đơn vị đối tác khỏi hệ thống!`,
+          ackLabel:`Tôi hiểu rõ và chắc chắn muốn xóa ${ids.length} đối tác đã chọn.`,
+          okText:`Xác nhận xóa ${ids.length} đối tác`,
+          danger:true,
+          requireAck:true
+        }
+      );
+      if(!ok)return;
+      try{
+        const d=await call('/api/admin/x/partners/bulk-delete','POST',{ids,confirm:true});
+        resetDirty();
+        await V.par();
+        toast(`Đã xóa ${d.count||ids.length} đối tác và tự động cập nhật lại thứ tự!`);
+      }catch(x){toast(x.message,'err')}
+    };
+    if($('#par-del-all'))$('#par-del-all').onclick=async()=>{
+      if(!rows.length)return;
+      const ok=await askConfirm(
+        `Toàn bộ ${rows.length} đơn vị đối tác sẽ bị xóa khỏi hệ thống và ngừng hiển thị trên trang chủ. Hành động này không thể hoàn tác.`,
+        {
+          title:'Xác nhận bước 2: Xóa toàn bộ đối tác',
+          warnText:`Cảnh báo: Thao tác xóa toàn bộ ${rows.length} đơn vị đối tác!`,
+          ackLabel:'Tôi hiểu rõ hậu quả và chắc chắn muốn xóa toàn bộ đối tác.',
+          okText:'Xác nhận xóa toàn bộ',
+          danger:true,
+          requireAck:true
+        }
+      );
+      if(!ok)return;
+      try{
+        const d=await call('/api/admin/x/partners/bulk-delete','POST',{all:true,confirm_all:true});
+        resetDirty();
+        await V.par();
+        toast(`Đã xóa toàn bộ ${d.count||rows.length} đối tác!`);
+      }catch(x){toast(x.message,'err')}
+    };
     $('#v').onchange=async e=>{
-      const cb=e.target;if(cb.dataset.sw!=='par')return;
+      const cb=e.target;
+      if(cb.classList&&cb.classList.contains('par-chk')){
+        const id=Number(cb.value);
+        if(cb.checked)parSelectedIds.add(id);else parSelectedIds.delete(id);
+        syncParSel();
+        return;
+      }
+      if(cb.dataset.sw!=='par')return;
       const tr=cb.closest('tr'),on=cb.checked;
       try{await call('/api/admin/x/partners/'+tr.dataset.id,'PATCH',{active:on?1:0});cb.closest('.tf-sw').querySelector('span:last-child').textContent=on?'Hiển thị':'Đang ẩn';toast('Đã cập nhật trạng thái đối tác!')}
       catch(x){cb.checked=!on;toast(x.message,'err')}
     };
-    $('#v').onclick=async e=>{const k=e.target.dataset.a;if(!k)return;const tr=e.target.closest('tr');if(!tr)return;if(k==='e'){const item=rows.find(x=>x.id==tr.dataset.id);if(item)openParEdit(item)}else if(k==='d'&&(await askConfirm('Xóa đơn vị đối tác này?',{title:'Xác nhận xóa đối tác',okText:'Xóa',danger:true}))){try{await call('/api/admin/x/partners/'+tr.dataset.id,'DELETE');resetDirty();await V.par();toast('Đã xóa đối tác!')}catch(x){toast(x.message,'err')}}};
+    $('#v').onclick=async e=>{
+      const k=e.target.dataset.a;if(!k)return;
+      const tr=e.target.closest('tr');if(!tr)return;
+      const item=rows.find(x=>x.id==tr.dataset.id);
+      if(k==='e'){if(item)openParEdit(item)}
+      else if(k==='d'&&(await askConfirm(`Bạn có chắc chắn muốn xóa đối tác "${item?.name||'#'+tr.dataset.id}" (thứ tự ${item?.sort??0})? Thứ tự các đối tác còn lại sẽ tự động được cập nhật lại.`,{title:'Xác nhận xóa đối tác',okText:'Xác nhận xóa',danger:true}))){
+        try{await call('/api/admin/x/partners/'+tr.dataset.id,'DELETE');resetDirty();await V.par();toast('Đã xóa đối tác và cập nhật lại thứ tự!')}catch(x){toast(x.message,'err')}
+      }
+    };
   }
   if(editId){const item=rows.find(x=>x.id==editId);if(item)openParEdit(item)}
 },
@@ -3403,7 +3505,7 @@ async prod(editId){
     const drawGalStrip=()=>{
       if(!galEl)return;
       galEl.innerHTML=selectedGalUrls.map((u,idx)=>`<span class="gal-chip"><img src="${esc(normImgClient(u))}" alt=""><span>Ảnh ${idx+1}</span><button type="button" class="g" data-rm="${idx}" style="padding:2px 6px">×</button></span>`).join('');
-      galEl.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{selectedGalUrls.splice(+b.dataset.rm,1);drawGalStrip();if(isModal)modalDirty=true;else formDirty=true});
+      galEl.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!(await askConfirm('Xóa ảnh này khỏi danh sách ảnh sản phẩm?',{title:'Xác nhận xóa ảnh',okText:'Xóa ảnh',danger:true})))return;selectedGalUrls.splice(+b.dataset.rm,1);drawGalStrip();if(isModal)modalDirty=true;else formDirty=true});
     };
     if(pmSel){
       const pm=()=>{const fx=pmSel.value==='fixed';root.querySelectorAll('.j-px').forEach(l=>l.style.display=fx?'':'none');if(priceIn)priceIn.required=fx};
@@ -3953,7 +4055,7 @@ async prod(editId){
   };
   if($('#p-hdel-sel'))$('#p-hdel-sel').onclick=async()=>{
     const ids=[...selectedIds];if(!ids.length)return;
-    if(!(await askConfirm(`Xóa vĩnh viễn ${ids.length} sản phẩm đã chọn (những SP đã có lịch sử đơn hàng sẽ được giữ lại)?`,{title:'Xác nhận xóa vĩnh viễn',okText:`Xóa vĩnh viễn (${ids.length})`,danger:true})))return;
+    if(!(await askConfirm(`Xóa vĩnh viễn ${ids.length} sản phẩm đã chọn khỏi hệ thống (những SP đã có lịch sử đơn hàng vẫn được giữ lại để bảo toàn dữ liệu)?`,{title:'Xác nhận xóa vĩnh viễn nhiều sản phẩm',warnText:`Cảnh báo: Sắp xóa vĩnh viễn ${ids.length} sản phẩm khỏi thùng rác!`,ackLabel:`Tôi hiểu rõ và chắc chắn muốn xóa vĩnh viễn ${ids.length} sản phẩm đã chọn.`,okText:`Xóa vĩnh viễn (${ids.length})`,danger:true,requireAck:true})))return;
     try{const d=await call('/api/admin/products/bulk-delete','POST',{ids,hard:true});resetDirty();await V.prod();toast(`Đã xóa vĩnh viễn ${d.count||0} sản phẩm${d.skipped_with_orders?` (giữ lại ${d.skipped_with_orders} SP đã có đơn hàng)`:''}!`)}catch(x){toast(x.message,'err')}
   };
   if($('#p-del-all'))$('#p-del-all').onclick=()=>openDeleteAllModal(false);
@@ -4478,9 +4580,10 @@ async set(){
   };
   if(perksBox){
     perksBox.oninput=()=>{syncPerks();markDirty()};
-    perksBox.onclick=e=>{
+    perksBox.onclick=async e=>{
       const rm=e.target.closest('.perk-rm');
       if(!rm)return;
+      if(!(await askConfirm('Xóa dòng quyền lợi / cam kết này?',{title:'Xác nhận xóa dòng',okText:'Xóa dòng',danger:true})))return;
       const rows=perksBox.querySelectorAll('.perk-row');
       if(rows.length<=1){
         const inp=rows[0]?.querySelector('.perk-inp');
@@ -4599,7 +4702,8 @@ async set(){
       toast(x.message,'err');
     }
   };
-  if(qrClr)qrClr.onclick=()=>{
+  if(qrClr)qrClr.onclick=async()=>{
+    if(!(await askConfirm('Xóa mã QR thanh toán hiện tại khỏi cấu hình?',{title:'Xác nhận xóa mã QR',okText:'Xóa mã QR',danger:true})))return;
     if(qrUrlEl)qrUrlEl.value='';
     if(qrPayEl)qrPayEl.value='';
     if($('#set-qr-fi'))$('#set-qr-fi').value='';
@@ -4829,7 +4933,7 @@ async mkt(subTab='plans',planId=null,typeFilter='all',extraArg=''){
       if(btn)btn.textContent=`+ Nhiều ảnh (${galList.length})`;
       if(!box)return;
       box.innerHTML=galList.map((u,i)=>`<span class="gal-chip"><img src="${esc(normImgClient(u,true))}" alt=""><span>Ảnh ${i+1}</span>${!lockedPub?`<button type="button" class="g" data-rm="${i}" style="padding:2px 6px">×</button>`:''}</span>`).join('');
-      box.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{galList.splice(+b.dataset.rm,1);drawGal();modalDirty=true});
+      box.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!(await askConfirm('Xóa ảnh này khỏi bộ ảnh của nội dung?',{title:'Xác nhận xóa ảnh',okText:'Xóa ảnh',danger:true})))return;galList.splice(+b.dataset.rm,1);drawGal();modalDirty=true});
     };
     drawGal();
     if(wrap.querySelector('#mk-pick1'))wrap.querySelector('#mk-pick1').onclick=()=>openMediaPicker({stack:true,usage:isProd?'product':isFb?'fanpage':'post',onSelect:url=>{wrap.querySelector('#mk-im').value=url;if(!galList.includes(url))galList.unshift(url);drawGal();modalDirty=true;toast('Đã chọn ảnh chính!')}});
