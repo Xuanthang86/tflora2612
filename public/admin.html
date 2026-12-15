@@ -606,6 +606,18 @@ html,body{margin:0;padding:0;min-height:100vh;overflow-x:clip}
 #a .an-hit{fill:transparent;cursor:pointer}
 #a .an-hit:hover{fill:rgba(53,94,67,.06)}
 #a .an-tt{position:absolute;z-index:12;pointer-events:none;background:#1f2a22;color:#fff;padding:8px 11px;border-radius:9px;font-size:12px;line-height:1.45;box-shadow:0 8px 22px rgba(15,24,18,.28);white-space:nowrap}
+@keyframes anCardIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes anBarRise{from{transform:scaleY(0);opacity:.25}to{transform:scaleY(1);opacity:1}}
+@keyframes anDotPop{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+#a .an-k-grid .k-card,#a .an-panel.an-anim{animation:anCardIn .46s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--an-i,0) * 45ms)}
+#a .an-bar-fl,#a .an-fn-fill{transition:width .78s cubic-bezier(.16,1,.3,1);transition-delay:calc(var(--an-i,0) * 65ms)}
+#a .an-svg-bar{transform-box:fill-box;transform-origin:bottom;animation:anBarRise .62s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--bar-i,0) * 16ms)}
+#a .an-svg-dot{transform-box:fill-box;transform-origin:center;animation:anDotPop .38s cubic-bezier(.34,1.56,.64,1) both;animation-delay:calc(.2s + var(--bar-i,0) * 18ms)}
+#a .an-svg-line{transition:stroke-dashoffset .85s cubic-bezier(.16,1,.3,1) .1s}
+@media(prefers-reduced-motion:reduce){
+  #a .an-k-grid .k-card,#a .an-panel.an-anim,#a .an-svg-bar,#a .an-svg-dot{animation:none!important}
+  #a .an-bar-fl,#a .an-fn-fill,#a .an-svg-line{transition:none!important}
+}
 </style>
 </head>
 <body>
@@ -3220,7 +3232,7 @@ async dash(optArg){
       const xPos=padL+idx*stepX+(stepX-bw)/2;
       const bh=Math.max(3,Math.round((pvVal/maxPv)*ph));
       const yPos=padT+ph-bh;
-      return`<rect x="${xPos.toFixed(1)}" y="${yPos.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh}" rx="3" fill="#6d9679" opacity="0.88"/>`;
+      return`<rect class="an-svg-bar" style="--bar-i:${idx}" x="${xPos.toFixed(1)}" y="${yPos.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh}" rx="3" fill="#6d9679" opacity="0.88"/>`;
     }).join('');
     const pts=series.map((x,idx)=>{
       const cx=padL+idx*stepX+stepX/2;
@@ -3231,7 +3243,7 @@ async dash(optArg){
       if(!(x.orders>0))return'';
       const cx=padL+idx*stepX+stepX/2;
       const cy=padT+ph-((x.orders||0)/maxOrdAxis)*ph;
-      return`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.2" fill="#c74b68" stroke="#fff" stroke-width="1.6"/>`;
+      return`<circle class="an-svg-dot" style="--bar-i:${idx}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.2" fill="#c74b68" stroke="#fff" stroke-width="1.6"/>`;
     }).join('');
     const hitCols=series.map((x,idx)=>`<rect class="an-hit" data-idx="${idx}" x="${(padL+idx*stepX).toFixed(1)}" y="${padT}" width="${stepX.toFixed(1)}" height="${ph}"/>`).join('');
     const xTicks=series.length<=12
@@ -3256,7 +3268,7 @@ async dash(optArg){
       <text x="${W-padR+8}" y="${(padT+ph/2+4).toFixed(1)}" text-anchor="start" font-size="10" fill="#c74b68">${midOrdLabel}</text>
       <text x="${W-padR+8}" y="${padT+ph+3}" text-anchor="start" font-size="10" fill="#c74b68">0</text>
       ${bars}
-      ${series.some(x=>x.orders>0)?`<polyline fill="none" stroke="#c74b68" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/>${dots}`:''}
+      ${series.some(x=>x.orders>0)?`<polyline class="an-svg-line" fill="none" stroke="#c74b68" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/>${dots}`:''}
       ${tickHtml}
       ${hitCols}
     </svg><div class="an-tt" id="an-tt" hidden></div></div>
@@ -3280,9 +3292,9 @@ async dash(optArg){
   const renderBars=(rows,lblMap,color)=>{
     const tot=rows.reduce((a,r)=>a+Number(r.sessions||r.views||0),0)||1;
     if(!rows.length)return'<p style="margin:0;color:var(--mut);font-size:13px">Chưa có dữ liệu trong kỳ này.</p>';
-    return`<div class="an-bar-list">${rows.map(r=>{
-      const v=Number(r.sessions||r.views||0),pct=Math.round((v*100)/tot);
-      return`<div class="an-bar-row"><div class="an-bar-top"><span>${esc(lblMap[r.label]||r.label||'Khác')}</span><b>${num(v)} phiên (${pct}%)</b></div><div class="an-bar-tr"><div class="an-bar-fl" style="width:${Math.max(3,pct)}%;background:${color}"></div></div></div>`;
+    return`<div class="an-bar-list">${rows.map((r,idx)=>{
+      const v=Number(r.sessions||r.views||0),pct=Math.round((v*100)/tot),tw=Math.max(3,pct);
+      return`<div class="an-bar-row"><div class="an-bar-top"><span>${esc(lblMap[r.label]||r.label||'Khác')}</span><b data-an-fmt="bar_sess" data-an-v="${v}" data-an-p="${pct}">${num(v)} phiên (${pct}%)</b></div><div class="an-bar-tr"><div class="an-bar-fl" style="width:0%;background:${color};--an-i:${idx}" data-an-w="${tw}%"></div></div></div>`;
     }).join('')}</div>`;
   };
   const prodSeoPct=seo.prod_visible>0?Math.round((seo.prod_seo_ok*100)/seo.prod_visible):100;
@@ -3317,30 +3329,30 @@ async dash(optArg){
   </div>
 
   <div class="an-k-grid">
-    <div class="k-card"><span class="k-lbl">Doanh thu hoàn thành (tổng)</span><b>${vndAdm(s.revenue)}</b><div class="k-sub-grid"><div class="k-sub-it"><span>Chờ xác nhận</span><b>${num(s.ord_pending??s.orders_new)}</b></div><div class="k-sub-it"><span>Đã xác nhận</span><b>${num(s.ord_confirmed)}</b></div><div class="k-sub-it"><span>Đang chuẩn bị</span><b>${num(s.ord_preparing)}</b></div><div class="k-sub-it"><span>Đang giao</span><b>${num(s.ord_shipping)}</b></div><div class="k-sub-it"><span>Hoàn thành</span><b>${num(s.ord_done??s.orders_done)}</b></div><div class="k-sub-it"><span>Đã hủy</span><b>${num(s.ord_cancelled)}</b></div></div></div>
-    <div class="k-card"><span class="k-lbl">Lượt xem trang (${esc(periodTag)})</span><b>${num(tr.pageviews)}</b><div class="k-sub"><span>Khách truy cập: <b>${num(tr.visitors)}</b></span>${deltaHtml}</div></div>
-    <div class="k-card"><span class="k-lbl">Tỷ lệ chuyển đổi đơn (${esc(periodTag)})</span><b>${biz.order_conv_rate||0}%</b><div class="k-sub"><span><b>${num(biz.orders)}</b> đơn · TB <b>${vndAdm(biz.aov)}</b></span><span>· +Tư vấn: <b>${biz.lead_conv_rate||0}%</b></span></div></div>
-    <div class="k-card"><span class="k-lbl">Tốc độ &amp; Độ ổn định hệ thống</span><b>${pf.avg_load_ms?pf.avg_load_ms+'ms':'—'}</b><div class="k-sub"><span>TTFB: <b>${pf.avg_ttfb_ms?pf.avg_ttfb_ms+'ms':'—'}</b></span><span>· API ổn định: <b>${apiRate}%</b></span>${pf.api_5xx?`<span class="e">· <b>${pf.api_5xx}</b> lỗi 5xx</span>`:''}</div></div>
-    <div class="k-card"><span class="k-lbl">Phiên truy cập &amp; Tương tác</span><b>${num(tr.sessions)}</b><div class="k-sub"><span>TB <b>${tr.avg_pages_per_session||0}</b> trang/phiên</span><span>· Thoát: <b>${tr.bounce_rate||0}%</b></span></div></div>
-    <div class="k-card"><span class="k-lbl">Yêu cầu tư vấn</span><b>${num(s.con_new??s.consult_new)} mới</b><div class="k-sub-grid"><div class="k-sub-it"><span>Mới tiếp nhận</span><b>${num(s.con_new??s.consult_new)}</b></div><div class="k-sub-it"><span>Đang liên hệ</span><b>${num(s.con_contacting)}</b></div><div class="k-sub-it"><span>Đã tư vấn</span><b>${num(s.con_advised)}</b></div><div class="k-sub-it"><span>Đã chuyển đơn</span><b>${num(s.con_converted)}</b></div><div class="k-sub-it"><span>Đã đóng</span><b>${num(s.con_closed)}</b></div><div class="k-sub-it"><span>Trong ${esc(periodTag)}</span><b>${num(biz.consultations)}</b></div></div></div>
-    <div class="k-card"><span class="k-lbl">Danh mục sản phẩm</span><b>${num(s.visible)} / ${num(s.products)}</b><div class="k-sub"><span>Giá cụ thể: <b>${num(s.fixed)}</b></span><span>· Liên hệ: <b>${num(s.contact)}</b></span></div></div>
-    <div class="k-card"><span class="k-lbl">Chuẩn SEO &amp; Bài viết</span><b>${prodSeoPct}% SP chuẩn SEO</b><div class="k-sub"><span>Bài đăng: <b>${num(seo.post_pub)}</b></span><span>· Nháp/lịch: <b>${num(seo.post_draft)}</b></span></div></div>
+    <div class="k-card" style="--an-i:0"><span class="k-lbl">Doanh thu hoàn thành (tổng)</span><b data-an-fmt="vnd" data-an-v="${Number(s.revenue||0)}">${vndAdm(s.revenue)}</b><div class="k-sub-grid"><div class="k-sub-it"><span>Chờ xác nhận</span><b data-an-fmt="int" data-an-v="${Number(s.ord_pending??s.orders_new??0)}">${num(s.ord_pending??s.orders_new)}</b></div><div class="k-sub-it"><span>Đã xác nhận</span><b data-an-fmt="int" data-an-v="${Number(s.ord_confirmed||0)}">${num(s.ord_confirmed)}</b></div><div class="k-sub-it"><span>Đang chuẩn bị</span><b data-an-fmt="int" data-an-v="${Number(s.ord_preparing||0)}">${num(s.ord_preparing)}</b></div><div class="k-sub-it"><span>Đang giao</span><b data-an-fmt="int" data-an-v="${Number(s.ord_shipping||0)}">${num(s.ord_shipping)}</b></div><div class="k-sub-it"><span>Hoàn thành</span><b data-an-fmt="int" data-an-v="${Number(s.ord_done??s.orders_done??0)}">${num(s.ord_done??s.orders_done)}</b></div><div class="k-sub-it"><span>Đã hủy</span><b data-an-fmt="int" data-an-v="${Number(s.ord_cancelled||0)}">${num(s.ord_cancelled)}</b></div></div></div>
+    <div class="k-card" style="--an-i:1"><span class="k-lbl">Lượt xem trang (${esc(periodTag)})</span><b data-an-fmt="int" data-an-v="${Number(tr.pageviews||0)}">${num(tr.pageviews)}</b><div class="k-sub"><span>Khách truy cập: <b data-an-fmt="int" data-an-v="${Number(tr.visitors||0)}">${num(tr.visitors)}</b></span>${deltaHtml}</div></div>
+    <div class="k-card" style="--an-i:2"><span class="k-lbl">Tỷ lệ chuyển đổi đơn (${esc(periodTag)})</span><b data-an-fmt="pct" data-an-v="${Number(biz.order_conv_rate||0)}">${biz.order_conv_rate||0}%</b><div class="k-sub"><span><b data-an-fmt="int" data-an-v="${Number(biz.orders||0)}">${num(biz.orders)}</b> đơn · TB <b data-an-fmt="vnd" data-an-v="${Number(biz.aov||0)}">${vndAdm(biz.aov)}</b></span><span>· +Tư vấn: <b>${biz.lead_conv_rate||0}%</b></span></div></div>
+    <div class="k-card" style="--an-i:3"><span class="k-lbl">Tốc độ &amp; Độ ổn định hệ thống</span><b ${pf.avg_load_ms?`data-an-fmt="ms" data-an-v="${Number(pf.avg_load_ms)}"`:''}>${pf.avg_load_ms?pf.avg_load_ms+'ms':'—'}</b><div class="k-sub"><span>TTFB: <b>${pf.avg_ttfb_ms?pf.avg_ttfb_ms+'ms':'—'}</b></span><span>· API ổn định: <b>${apiRate}%</b></span>${pf.api_5xx?`<span class="e">· <b>${pf.api_5xx}</b> lỗi 5xx</span>`:''}</div></div>
+    <div class="k-card" style="--an-i:4"><span class="k-lbl">Phiên truy cập &amp; Tương tác</span><b data-an-fmt="int" data-an-v="${Number(tr.sessions||0)}">${num(tr.sessions)}</b><div class="k-sub"><span>TB <b>${tr.avg_pages_per_session||0}</b> trang/phiên</span><span>· Thoát: <b>${tr.bounce_rate||0}%</b></span></div></div>
+    <div class="k-card" style="--an-i:5"><span class="k-lbl">Yêu cầu tư vấn</span><b data-an-fmt="new" data-an-v="${Number(s.con_new??s.consult_new??0)}">${num(s.con_new??s.consult_new)} mới</b><div class="k-sub-grid"><div class="k-sub-it"><span>Mới tiếp nhận</span><b data-an-fmt="int" data-an-v="${Number(s.con_new??s.consult_new??0)}">${num(s.con_new??s.consult_new)}</b></div><div class="k-sub-it"><span>Đang liên hệ</span><b data-an-fmt="int" data-an-v="${Number(s.con_contacting||0)}">${num(s.con_contacting)}</b></div><div class="k-sub-it"><span>Đã tư vấn</span><b data-an-fmt="int" data-an-v="${Number(s.con_advised||0)}">${num(s.con_advised)}</b></div><div class="k-sub-it"><span>Đã chuyển đơn</span><b data-an-fmt="int" data-an-v="${Number(s.con_converted||0)}">${num(s.con_converted)}</b></div><div class="k-sub-it"><span>Đã đóng</span><b data-an-fmt="int" data-an-v="${Number(s.con_closed||0)}">${num(s.con_closed)}</b></div><div class="k-sub-it"><span>Trong ${esc(periodTag)}</span><b data-an-fmt="int" data-an-v="${Number(biz.consultations||0)}">${num(biz.consultations)}</b></div></div></div>
+    <div class="k-card" style="--an-i:6"><span class="k-lbl">Danh mục sản phẩm</span><b data-an-fmt="slash" data-an-v="${Number(s.visible||0)}" data-an-b="${Number(s.products||0)}">${num(s.visible)} / ${num(s.products)}</b><div class="k-sub"><span>Giá cụ thể: <b data-an-fmt="int" data-an-v="${Number(s.fixed||0)}">${num(s.fixed)}</b></span><span>· Liên hệ: <b data-an-fmt="int" data-an-v="${Number(s.contact||0)}">${num(s.contact)}</b></span></div></div>
+    <div class="k-card" style="--an-i:7"><span class="k-lbl">Chuẩn SEO &amp; Bài viết</span><b data-an-fmt="seo_pct" data-an-v="${Number(prodSeoPct||0)}">${prodSeoPct}% SP chuẩn SEO</b><div class="k-sub"><span>Bài đăng: <b data-an-fmt="int" data-an-v="${Number(seo.post_pub||0)}">${num(seo.post_pub)}</b></span><span>· Nháp/lịch: <b data-an-fmt="int" data-an-v="${Number(seo.post_draft||0)}">${num(seo.post_draft)}</b></span></div></div>
   </div>
 
-  <div class="an-panel">
+  <div class="an-panel an-anim" style="--an-i:1">
     <div class="an-panel-hd"><h3>Xu hướng truy cập &amp; đơn hàng theo ${granularity==='month'?'tháng':'ngày'} (${esc(periodTag)})</h3><small>${num(tr.pageviews)} lượt xem · ${num(biz.orders)} đơn hàng · Doanh thu tạm tính ${vndAdm(biz.gross_revenue)}</small></div>
     ${chartSvg}
   </div>
 
   <div class="an-grid-2">
-    <div class="an-panel">
+    <div class="an-panel an-anim" style="--an-i:2">
       <div class="an-panel-hd"><h3>Phễu chuyển đổi khách hàng (${esc(periodTag)})</h3></div>
-      <div class="an-funnel">${funnelSteps.map(([lbl,val,clr])=>{
+      <div class="an-funnel">${funnelSteps.map(([lbl,val,clr],idx)=>{
         const wPct=fnMax>0?Math.min(100,Math.max(val>0?4:0,Math.round((val*100)/fnMax))):0;
-        return`<div class="an-fn-step"><span>${lbl}</span><div class="an-fn-bar"><div class="an-fn-fill" style="width:${wPct}%;background:${clr}"></div></div><b>${num(val)}</b></div>`;
+        return`<div class="an-fn-step"><span>${lbl}</span><div class="an-fn-bar"><div class="an-fn-fill" style="width:0%;background:${clr};--an-i:${idx}" data-an-w="${wPct}%"></div></div><b data-an-fmt="int" data-an-v="${Number(val||0)}">${num(val)}</b></div>`;
       }).join('')}</div>
     </div>
-    <div class="an-panel">
+    <div class="an-panel an-anim" style="--an-i:3">
       <div class="an-panel-hd"><h3>Nguồn truy cập &amp; Thiết bị (${esc(periodTag)})</h3></div>
       ${renderBars(an?.sources||[],srcLabels,'#355e43')}
       <div style="border-top:1px solid #f0ebe3;padding-top:10px">${renderBars(an?.devices||[],devLabels,'#5a8668')}</div>
@@ -3348,35 +3360,91 @@ async dash(optArg){
   </div>
 
   <div class="an-grid-2">
-    <div class="an-panel">
+    <div class="an-panel an-anim" style="--an-i:4">
       <div class="an-panel-hd"><h3>Sản phẩm được quan tâm nhiều</h3><button type="button" class="an-go-btn" data-go="prod">Quản lý SP</button></div>
       <div class="an-tbl-wrap"><table class="an-mini-tbl"><colgroup><col><col style="width:76px"><col style="width:62px"><col style="width:64px"></colgroup><thead><tr><th>Sản phẩm</th><th class="num">Lượt xem</th><th class="num">Khách</th><th class="num">Đã bán</th></tr></thead><tbody>${(an?.top_products||[]).map(p=>`<tr><td><b>${esc(p.code?p.code+' · ':'')}${esc(p.name||p.slug)}</b></td><td class="num">${num(p.views)}</td><td class="num">${num(p.visitors)}</td><td class="num"><b>${num(p.sold)}</b></td></tr>`).join('')||'<tr><td colspan="4">Chưa ghi nhận lượt xem chi tiết sản phẩm trong kỳ.</td></tr>'}</tbody></table></div>
     </div>
-    <div class="an-panel">
+    <div class="an-panel an-anim" style="--an-i:5">
       <div class="an-panel-hd"><h3>Từ khóa khách tìm kiếm trên web</h3></div>
       <div class="an-tbl-wrap"><table class="an-mini-tbl"><colgroup><col><col style="width:72px"><col style="width:58px"><col style="width:98px"></colgroup><thead><tr><th>Từ khóa</th><th class="num">Lượt tìm</th><th class="num">KQ TB</th><th>Trạng thái</th></tr></thead><tbody>${(an?.top_searches||[]).map(k=>`<tr><td><b>${esc(k.display_keyword)}</b></td><td class="num">${num(k.searches)}</td><td class="num">${k.avg_results}</td><td>${k.zero_hits>0?`<span class="bd warn">${num(k.zero_hits)} lần 0 KQ</span>`:'<span class="bd">Có SP khớp</span>'}</td></tr>`).join('')||'<tr><td colspan="4">Chưa ghi nhận từ khóa tìm kiếm trong kỳ.</td></tr>'}</tbody></table></div>
     </div>
   </div>
 
   <div class="an-grid-2">
-    <div class="an-panel">
+    <div class="an-panel an-anim" style="--an-i:6">
       <div class="an-panel-hd"><h3>Trang &amp; Danh mục xem nhiều</h3></div>
       <div class="an-tbl-wrap"><table class="an-mini-tbl"><colgroup><col><col style="width:104px"><col style="width:78px"></colgroup><thead><tr><th>Đường dẫn</th><th>Nhóm</th><th class="num">Lượt xem</th></tr></thead><tbody>${(an?.top_pages||[]).map(pg=>`<tr><td><code class="an-path-code" title="${esc(pg.path)}">${esc(pg.path)}</code></td><td>${esc(pg.route_group)}</td><td class="num"><b>${num(pg.views)}</b></td></tr>`).join('')||'<tr><td colspan="3">Chưa có dữ liệu trang.</td></tr>'}</tbody></table></div>
     </div>
-    <div class="an-panel">
+    <div class="an-panel an-anim" style="--an-i:7">
       <div class="an-panel-hd"><h3>Sức khỏe SEO &amp; Nội dung cửa hàng</h3></div>
       <div class="an-bar-list">
-        <div class="an-bar-row"><div class="an-bar-top"><span>Sản phẩm có đủ SEO Title &amp; Description</span><b>${seo.prod_seo_ok||0}/${seo.prod_visible||0} (${prodSeoPct}%)</b></div><div class="an-bar-tr"><div class="an-bar-fl" style="width:${prodSeoPct}%"></div></div></div>
-        <div class="an-bar-row"><div class="an-bar-top"><span>Danh mục có bài viết SEO đầu trang</span><b>${seo.cat_seo_ok||0}/${seo.cat_visible||0} (${catSeoPct}%)</b></div><div class="an-bar-tr"><div class="an-bar-fl" style="width:${catSeoPct}%;background:#558c68"></div></div></div>
-        <div class="k-sub"><span>Sản phẩm đang bán thiếu ảnh: <b>${num(seo.prod_no_img)}</b></span><span>· Tải P95: <b>${pf.p95_load_ms?pf.p95_load_ms+'ms':'—'}</b></span></div>
+        <div class="an-bar-row"><div class="an-bar-top"><span>Sản phẩm có đủ SEO Title &amp; Description</span><b data-an-fmt="seo_bar" data-an-v="${Number(seo.prod_seo_ok||0)}" data-an-b="${Number(seo.prod_visible||0)}" data-an-p="${prodSeoPct}">${seo.prod_seo_ok||0}/${seo.prod_visible||0} (${prodSeoPct}%)</b></div><div class="an-bar-tr"><div class="an-bar-fl" style="width:0%;--an-i:0" data-an-w="${prodSeoPct}%"></div></div></div>
+        <div class="an-bar-row"><div class="an-bar-top"><span>Danh mục có bài viết SEO đầu trang</span><b data-an-fmt="seo_bar" data-an-v="${Number(seo.cat_seo_ok||0)}" data-an-b="${Number(seo.cat_visible||0)}" data-an-p="${catSeoPct}">${seo.cat_seo_ok||0}/${seo.cat_visible||0} (${catSeoPct}%)</b></div><div class="an-bar-tr"><div class="an-bar-fl" style="width:0%;background:#558c68;--an-i:1" data-an-w="${catSeoPct}%"></div></div></div>
+        <div class="k-sub"><span>Sản phẩm đang bán thiếu ảnh: <b data-an-fmt="int" data-an-v="${Number(seo.prod_no_img||0)}">${num(seo.prod_no_img)}</b></span><span>· Tải P95: <b>${pf.p95_load_ms?pf.p95_load_ms+'ms':'—'}</b></span></div>
       </div>
     </div>
   </div>
 
-  <div class="an-panel">
+  <div class="an-panel an-anim" style="--an-i:8">
     <div class="an-panel-hd"><h3>Gợi ý phát triển &amp; tối ưu chuyển đổi cho T Flora</h3></div>
     <div class="an-ins-list">${(an?.insights||[]).map(ins=>`<div class="an-ins ${esc(ins.level||'tip')}"><b>${esc(ins.title)}</b><span>${esc(ins.detail)}</span></div>`).join('')}</div>
   </div>`;
+
+  if(window._anDashRaf)cancelAnimationFrame(window._anDashRaf);
+  const reduceMotion=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const barEls=[...$('#v').querySelectorAll('[data-an-w]')];
+  const polyLine=$('#v').querySelector('.an-svg-line');
+  if(reduceMotion){
+    barEls.forEach(el=>{el.style.width=el.dataset.anW||'0%'});
+  }else{
+    if(polyLine&&typeof polyLine.getTotalLength==='function'){
+      const len=Math.ceil(polyLine.getTotalLength()||0);
+      if(len>0){
+        polyLine.style.strokeDasharray=String(len);
+        polyLine.style.strokeDashoffset=String(len);
+      }
+    }
+    const numEls=[...$('#v').querySelectorAll('[data-an-fmt]')].map(el=>({
+      el,
+      fmt:el.dataset.anFmt,
+      v:Number(el.dataset.anV||0),
+      b:Number(el.dataset.anB||0),
+      p:Number(el.dataset.anP||0),
+      finalTxt:el.textContent
+    }));
+    const fmtVal=(item,e)=>{
+      if(e>=1)return item.finalTxt;
+      const cur=item.v*e;
+      switch(item.fmt){
+        case'vnd':return vndAdm(Math.round(cur));
+        case'int':return num(Math.round(cur));
+        case'pct':return(String(item.v).includes('.')?(Math.round(cur*10)/10):Math.round(cur))+'%';
+        case'ms':return Math.round(cur)+'ms';
+        case'seo_pct':return Math.round(cur)+'% SP chuẩn SEO';
+        case'new':return num(Math.round(cur))+' mới';
+        case'slash':return num(Math.round(cur))+' / '+num(Math.round(item.b*e));
+        case'bar_sess':return num(Math.round(cur))+' phiên ('+Math.round(item.p*e)+'%)';
+        case'seo_bar':return num(Math.round(cur))+'/'+num(Math.round(item.b*e))+' ('+Math.round(item.p*e)+'%)';
+        default:return item.finalTxt;
+      }
+    };
+    numEls.forEach(it=>{it.el.textContent=fmtVal(it,0)});
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      barEls.forEach(el=>{el.style.width=el.dataset.anW||'0%'});
+      if(polyLine&&polyLine.style.strokeDashoffset)polyLine.style.strokeDashoffset='0';
+    }));
+    const dur=760;let t0=0;
+    const tick=ts=>{
+      if(!document.body.contains($('#v')))return;
+      if(!t0)t0=ts;
+      const raw=Math.min(1,(ts-t0)/dur);
+      const eased=1-Math.pow(1-raw,3);
+      numEls.forEach(it=>{it.el.textContent=fmtVal(it,eased)});
+      if(raw<1)window._anDashRaf=requestAnimationFrame(tick);
+      else window._anDashRaf=0;
+    };
+    window._anDashRaf=requestAnimationFrame(tick);
+  }
 
   bindDateFieldsVN($('#v'));
   $('#v').querySelectorAll('[data-an-d]').forEach(b=>b.onclick=()=>V.dash(Number(b.dataset.anD)));
